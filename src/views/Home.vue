@@ -443,6 +443,22 @@ const hueOf = (name: string) => {
           </div>
         </div>
 
+        <!-- 百科分组为空（如州市级无条目）时，提交入口卡独立成组，保证入口始终可见 -->
+        <div v-if="!localAtlasCrops.length" class="crop-group" v-reveal="120">
+          <div class="crop-group__head">
+            <span class="crop-group__dot crop-group__dot--atlas" />
+            <h3>本地特色 · 图谱收录</h3>
+            <span class="crop-group__hint">地标农产品，病害资料持续共建</span>
+          </div>
+          <div class="atlas-grid">
+            <button class="atlas-card atlas-card--add" @click="openSubmit()">
+              <span class="atlas-card__plus"><AppIcon name="plus" :size="18" /></span>
+              <span class="atlas-card__name">补充本地作物</span>
+              <span class="atlas-card__desc">提交家乡作物，专家审核后并入图谱</span>
+            </button>
+          </div>
+        </div>
+
         <div v-if="otherCrops.length" class="crop-group" v-reveal="140">
           <div class="crop-group__head">
             <span class="crop-group__dot crop-group__dot--other" />
