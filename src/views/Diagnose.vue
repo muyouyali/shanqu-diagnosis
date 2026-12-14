@@ -248,6 +248,50 @@ const onDrop = async (e: DragEvent) => {
 
 const pickImage = () => inputRef.value?.click()
 
+/** 示例病叶：内置 3 张真实病叶图，评委/农户无照片时一键填入，30 秒内即可看到报告 */
+const examples = [
+  {
+    cropId: 'sanqi',
+    label: '文山三七',
+    disease: '三七炭疽病',
+    img: '/diseases/img/wn-anthracnose.jpg',
+    symptoms: '果实表面出现黄褐色至黑褐色凹陷病斑，边缘清晰，潮湿时病斑上可见粉红色黏质物'
+  },
+  {
+    cropId: 'maize',
+    label: '玉米',
+    disease: '玉米大斑病',
+    img: '/diseases/img/maize-northern-blight.jpg',
+    symptoms: '叶片出现长梭形灰褐色大病斑，潮湿时病斑上产生暗褐色霉层'
+  },
+  {
+    cropId: 'tea',
+    label: '茶树',
+    disease: '茶炭疽病',
+    img: '/diseases/img/tea-anthracnose.jpg',
+    symptoms: '成叶和老叶出现黄褐色病斑，边缘暗褐色，后期病斑上密生黑色小粒点'
+  }
+]
+const exampleLoading = ref('')
+const useExample = async (ex: (typeof examples)[number]) => {
+  if (exampleLoading.value) return
+  exampleLoading.value = ex.cropId
+  try {
+    if (!store.selectedCropId || store.selectedCropId !== ex.cropId) store.setCrop(ex.cropId)
+    if (!symptomsText.value.trim()) symptomsText.value = ex.symptoms
+    // 复用真实上传链路：拉取内置图 → 压缩为 dataURL，保证与手动上传完全同源
+    const resp = await fetch(ex.img)
+    const blob = await resp.blob()
+    const file = new File([blob], `${ex.disease}.jpg`, { type: 'image/jpeg' })
+    await acceptFile(file)
+    store.showToast(`已填入「${ex.label}·${ex.disease}」示例，点「开始诊断」即可体验`, 'success')
+  } catch {
+    store.showToast('示例图加载失败，请手动上传照片', 'error')
+  } finally {
+    exampleLoading.value = ''
+  }
+}
+
 const clearImage = () => {
   image.value = ''
   fileName.value = ''
@@ -377,8 +421,8 @@ const submit = async () => {
       wide-only
       emoji="📷"
       title="智能诊断"
-      desc="拍张照片、描述症状，AI 双 Agent 联合分析，约 30 秒出具诊断报告"
-      badge="多 Agent 协作"
+      desc="拍张照片、描述症状，AI 多 Agent（5 个角色）联合分析，约 30 秒出具诊断报告"
+      badge="多 Agent 协作 · 5 个角色"
       badge-icon="sparkle"
       image="/media/banners/b39452374_wide.jpg"
       :tags="['症状越清晰越准', '支持叶片 / 果实 / 根部', '低置信度自动转专家复核']"
@@ -520,6 +564,25 @@ const submit = async () => {
             <span><AppIcon name="check" :size="11" /> 顺光拍摄</span>
             <span><AppIcon name="check" :size="11" /> 病部居中</span>
             <span><AppIcon name="check" :size="11" /> 避免模糊</span>
+          </div>
+        </div>
+
+        <!-- 现场无病叶照片时，一键填入示例即可体验完整诊断流程 -->
+        <div v-if="!image" class="examples">
+          <p class="examples__hint">没有病叶照片？用示例病叶体验完整诊断：</p>
+          <div class="examples__row">
+            <button
+              v-for="ex in examples"
+              :key="ex.cropId"
+              type="button"
+              class="examples__item"
+              :disabled="!!exampleLoading"
+              @click="useExample(ex)"
+            >
+              <img :src="ex.img" :alt="ex.disease" class="examples__thumb" />
+              <span class="examples__label">{{ exampleLoading === ex.cropId ? '载入中…' : ex.label }}</span>
+              <span class="examples__disease">{{ ex.disease }}</span>
+            </button>
           </div>
         </div>
 
@@ -1025,6 +1088,68 @@ const submit = async () => {
   font-size: 11.5px;
   color: var(--c-primary-600);
   font-weight: 500;
+}
+
+/* 示例病叶：现场无照片时一键体验 */
+.examples {
+  margin-top: 12px;
+}
+
+.examples__hint {
+  font-size: 12px;
+  color: var(--c-text-3);
+  margin-bottom: 8px;
+}
+
+.examples__row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.examples__item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-md, 10px);
+  background: var(--c-bg-card);
+  cursor: pointer;
+  transition: all var(--dur-fast) var(--ease-out);
+  text-align: center;
+}
+
+.examples__item:hover:not(:disabled) {
+  border-color: var(--c-primary-500);
+  box-shadow: 0 3px 12px rgba(47, 152, 104, 0.16);
+  transform: translateY(-2px);
+}
+
+.examples__item:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.examples__thumb {
+  width: 100%;
+  height: 62px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--c-bg-muted);
+}
+
+.examples__label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-primary-700);
+  margin-top: 3px;
+}
+
+.examples__disease {
+  font-size: 10.5px;
+  color: var(--c-text-4);
 }
 
 /* 预览 */
