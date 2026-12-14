@@ -6,6 +6,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
 import PageHero from '@/components/PageHero.vue'
 import QuickLookup from '@/components/QuickLookup.vue'
+import { diseaseImageOf } from '@/data/diseaseImages'
 import api from '@/api'
 import type { Disease } from '@/types'
 
@@ -220,27 +221,37 @@ watch(() => store.selectedCropId, load)
         v-for="d in filtered"
         :key="d.id"
         class="disease-card"
+        :class="{ 'has-thumb': !!diseaseImageOf(d.id) }"
         @click="router.push(`/knowledge/${d.id}`)"
       >
-        <div class="disease-card__top">
-          <div class="disease-card__name-row">
-            <h3 class="disease-card__name">{{ d.name }}</h3>
-            <span
-              class="disease-card__severity"
-              :style="{ color: severityMeta[d.severity].color, background: severityMeta[d.severity].bg }"
-            >
-              {{ severityMeta[d.severity].label }}
-            </span>
+        <img
+          v-if="diseaseImageOf(d.id)"
+          :src="diseaseImageOf(d.id)!"
+          :alt="`${d.name}典型症状`"
+          class="disease-card__thumb"
+          loading="lazy"
+        />
+        <div class="disease-card__body">
+          <div class="disease-card__top">
+            <div class="disease-card__name-row">
+              <h3 class="disease-card__name">{{ d.name }}</h3>
+              <span
+                class="disease-card__severity"
+                :style="{ color: severityMeta[d.severity].color, background: severityMeta[d.severity].bg }"
+              >
+                {{ severityMeta[d.severity].label }}
+              </span>
+            </div>
+            <span class="disease-card__type">{{ d.type }}</span>
           </div>
-          <span class="disease-card__type">{{ d.type }}</span>
-        </div>
 
-        <p v-if="d.alias" class="disease-card__alias">俗称：{{ d.alias }}</p>
+          <p v-if="d.alias" class="disease-card__alias">俗称：{{ d.alias }}</p>
 
-        <p class="disease-card__symptom text-clamp-2">{{ d.symptoms[0] }}</p>
+          <p class="disease-card__symptom text-clamp-2">{{ d.symptoms[0] }}</p>
 
-        <div class="disease-card__tags">
-          <span v-for="k in d.symptomKeywords.slice(0, 3)" :key="k">{{ k }}</span>
+          <div class="disease-card__tags">
+            <span v-for="k in d.symptomKeywords.slice(0, 3)" :key="k">{{ k }}</span>
+          </div>
         </div>
 
         <span class="disease-card__arrow"><AppIcon name="arrow-right" :size="15" /></span>
@@ -669,6 +680,9 @@ watch(() => store.selectedCropId, load)
 
 .disease-card {
   position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
   padding: 18px 44px 18px 20px;
   border-radius: var(--r-md);
   background: var(--c-bg-card);
@@ -676,6 +690,21 @@ watch(() => store.selectedCropId, load)
   box-shadow: var(--sh-xs);
   text-align: left;
   transition: all var(--dur-base) var(--ease-out);
+}
+
+.disease-card__thumb {
+  flex: 0 0 auto;
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--c-line-soft);
+  background: var(--c-bg-muted);
+}
+
+.disease-card__body {
+  flex: 1;
+  min-width: 0;
 }
 
 .disease-card:active {

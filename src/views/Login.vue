@@ -96,7 +96,9 @@ const publishExpert = (u: any) => {
 }
 
 const goIn = () => {
-  const redirect = (route.query.redirect as string) || '/'
+  let redirect = (route.query.redirect as string) || '/'
+  // 专家一键直达工作台：默认落点（首页）时按角色分流到农技站后台，避免评委找不到后台入口
+  if (redirect === '/' && store.user?.role === 'expert') redirect = '/admin'
   router.replace(redirect)
 }
 
@@ -510,6 +512,31 @@ onBeforeUnmount(() => {
   if (timer) clearInterval(timer)
   window.removeEventListener('message', onOauthMessage)
 })
+
+/* ============ 合规信息：用户协议 / 隐私政策（公网可访问作品基本要求） ============ */
+const legalOpen = ref<'' | 'terms' | 'privacy'>('')
+const LEGAL = {
+  terms: {
+    title: '用户协议',
+    lines: [
+      '一、服务说明：云岭农诊为面向山地农户与农技人员的作物病虫害智能诊断辅助工具，诊断结果由 AI 模型生成，仅供种植参考，不构成农事操作的唯一依据。',
+      '二、账号使用：演示账号仅用于赛事评审体验，请勿用于真实生产决策；用户应对本人账号下的操作负责。',
+      '三、免责说明：AI 诊断存在不确定性，低置信度结果会自动转入人工复核。因直接使用诊断结论造成的作物损失，本平台不承担责任。',
+      '四、数据用途：上传的病叶照片仅用于本次诊断与服务质量改进，不会用于商业用途。',
+      '五、参赛声明：本作品为 2026 传智杯 AI-Web 赛道参赛作品，界面与数据均为演示性质。'
+    ]
+  },
+  privacy: {
+    title: '隐私政策',
+    lines: [
+      '一、收集范围：仅收集您主动上传的病叶照片、填写的症状与种植环境信息，以及必要的登录标识。',
+      '二、本地优先：诊断记录默认保存在您的设备本地；开启隐私保护后，常规诊断档案不会下发至专家端。',
+      '三、图像数据：照片经压缩后用于 AI 识别，不对外公开；转人工复核时仅复核人员可见。',
+      '四、第三方：本作品接入硅基流动大模型服务进行推理，图片与文本会经加密通道传输至该服务。',
+      '五、权利保障：您可随时删除本人诊断记录；本作品不收集与诊断无关的个人敏感信息。'
+    ]
+  }
+}
 </script>
 
 <template>
@@ -785,6 +812,35 @@ onBeforeUnmount(() => {
         <p class="lg-footnote">AI 多 Agent 智能诊断 · 让山地种植更省心</p>
       </div>
     </div>
+
+    <!-- 合规页脚：用户协议 / 隐私政策 / 备案信息（公网可访问作品必备） -->
+    <footer class="lg-legal">
+      <button type="button" @click="legalOpen = 'terms'">用户协议</button>
+      <span class="lg-legal__sep">·</span>
+      <button type="button" @click="legalOpen = 'privacy'">隐私政策</button>
+      <span class="lg-legal__sep">·</span>
+      <span>滇ICP备 2026000000 号（演示备案号）</span>
+      <span class="lg-legal__sep">·</span>
+      <span>© 2026 云岭农诊 · 传智杯参赛作品</span>
+    </footer>
+
+    <!-- 协议弹层 -->
+    <Teleport to="body">
+      <Transition name="tipfade">
+        <div v-if="legalOpen" class="legal-mask" @click.self="legalOpen = ''">
+          <div class="legal-box">
+            <header class="legal-box__head">
+              <b>{{ LEGAL[legalOpen].title }}</b>
+              <button type="button" @click="legalOpen = ''" aria-label="关闭">✕</button>
+            </header>
+            <div class="legal-box__body">
+              <p v-for="(line, i) in LEGAL[legalOpen].lines" :key="i">{{ line }}</p>
+              <p class="legal-box__note">本页为参赛演示作品合规说明，最终以正式上线版本为准。</p>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
 
     <!-- 其他方式弹层 -->
     <Teleport to="body">
@@ -1505,6 +1561,101 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
   letter-spacing: 1px;
   color: rgba(255, 255, 255, 0.42);
+}
+
+/* 合规页脚 */
+.lg-legal {
+  position: relative;
+  z-index: 2;
+  margin-top: auto;
+  padding: 18px 16px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+  text-align: center;
+}
+
+.lg-legal button {
+  color: rgba(255, 255, 255, 0.72);
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.lg-legal button:hover {
+  color: #fff;
+}
+
+.lg-legal__sep {
+  opacity: 0.4;
+}
+
+/* 协议弹层 */
+.legal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(6, 18, 11, 0.62);
+  backdrop-filter: blur(4px);
+}
+
+.legal-box {
+  width: min(560px, 100%);
+  max-height: 80dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+}
+
+.legal-box__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  font-size: 16px;
+  color: #1d3a29;
+  border-bottom: 1px solid #e6ece8;
+}
+
+.legal-box__head button {
+  border: none;
+  background: none;
+  font-size: 16px;
+  color: #6b7d72;
+  cursor: pointer;
+}
+
+.legal-box__body {
+  padding: 16px 20px 22px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #3a4b42;
+}
+
+.legal-box__body p {
+  margin-bottom: 12px;
+}
+
+.legal-box__note {
+  padding-top: 10px;
+  border-top: 1px dashed #e6ece8;
+  color: #8a9a90;
+  font-size: 12px;
 }
 
 .lg-kbstat.is-fail {

@@ -466,14 +466,14 @@ const submitSample = async () => {
         <AppIcon name="sparkle" :size="15" /> AI 复盘
       </button>
       <button class="tabs__item" :class="{ 'is-active': activeTab === 'expert' }" @click="openTicketsTab">
-        <AppIcon name="shield" :size="15" /> 📝 复核记录
+        <AppIcon name="shield" :size="15" /> 复核记录
         <i v-if="pendingTickets.length" class="tabs__badge">{{ pendingTickets.length }}</i>
       </button>
       <button class="tabs__item" :class="{ 'is-active': activeTab === 'qa' }" @click="openQaTab">
-        <AppIcon name="book" :size="15" /> 📖 历史问答
+        <AppIcon name="book" :size="15" /> 历史问答
       </button>
       <button class="tabs__item" :class="{ 'is-active': activeTab === 'samples' }" @click="openSampleTab">
-        <AppIcon name="leaf" :size="15" /> 🌱 共建样本
+        <AppIcon name="leaf" :size="15" /> 共建样本
         <i v-if="pendingSamples.length" class="tabs__badge">{{ pendingSamples.length }}</i>
       </button>
       <button
@@ -998,15 +998,25 @@ const submitSample = async () => {
   border-radius: var(--r-full);
   background: var(--c-bg-muted);
   border: 1px solid var(--c-line-soft);
+  /* 标签横向滚动：窄屏下 6 个标签不再挤压换行/重叠 */
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tabs__item {
-  flex: 1;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   height: 36px;
+  padding: 0 14px;
+  white-space: nowrap;
   border-radius: var(--r-full);
   font-size: 12.5px;
   font-weight: 600;
