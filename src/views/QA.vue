@@ -312,12 +312,12 @@ const RAG_STEPS = [
     <!-- 宽屏横幅 -->
     <PageHero
       wide-only
-      emoji="💬"
+      variant="plain"
       title="农技问答"
       desc="基于本地植保知识库，大白话提问 · 有据可查 · 流式呈现"
-      badge="RAG 检索增强"
+      badge="回答有出处"
       badge-icon="book"
-      badge-tip="基于本地植保知识库检索，回答可溯源"
+      badge-tip="回答基于本地植保知识库，可逐条核对出处"
       image="/media/banners/b36813325_wide.jpg"
       :tags="['引用来源可展开', '支持语音朗读', '一键转问专家']"
       @badge-click="ragOpen = true"
@@ -607,6 +607,8 @@ const RAG_STEPS = [
   flex-direction: column;
   background: var(--c-bg-page);
   height: 100dvh;
+  /* 输入区固定在底栏之上，键盘弹起与中心凸起按钮均不遮挡 */
+  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
 }
 
 .hero-tips {
@@ -1244,6 +1246,10 @@ const RAG_STEPS = [
 /* 输入栏 */
 .composer {
   flex-shrink: 0;
+  /* sticky 兜底：即便上方有提示条、键盘或横幅把容器下移，输入区仍停在底栏之上 */
+  position: sticky;
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(16px);

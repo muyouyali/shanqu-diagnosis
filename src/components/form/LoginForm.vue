@@ -82,7 +82,7 @@ const onSubmit = () => {
   <form class="lform" novalidate @submit.prevent="onSubmit">
     <AppInput
       :model-value="account"
-      label="👤 账号"
+      label="账号"
       placeholder="请输入账号"
       autocomplete="username"
       :error="errAccount"
@@ -92,7 +92,7 @@ const onSubmit = () => {
     <AppInput
       :model-value="password"
       type="password"
-      label="🔒 密码"
+      label="密码"
       placeholder="密码"
       autocomplete="current-password"
       :error="errPassword"
@@ -120,7 +120,7 @@ const onSubmit = () => {
       :disabled="!canSubmit"
       @click="onSubmit"
     >
-      {{ busy ? '登录中…' : '🌿 登 录' }}
+      {{ busy ? '登录中…' : '登 录' }}
     </AppButton>
   </form>
 </template>

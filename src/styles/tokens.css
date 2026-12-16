@@ -11,6 +11,9 @@
   --c-primary-700: #1a6345;
   --c-primary-800: #184f39;
   --c-primary-900: #154131;
+  /* 主行动色：白字按钮专用，满足 WCAG 6.44:1 */
+  --c-primary-action: #1f6b4a;
+  --c-primary-action-hover: #185c3f;
 
   /* 辅助色：云南红壤暖棕，用于强调与警示 */
   --c-accent-100: #fdf0e4;
@@ -32,10 +35,10 @@
   --c-text-1: #101915;
   --c-text-2: #3d4a43;
   --c-text-3: #6b7873;
-  --c-text-4: #9aa5a0;
+  --c-text-4: #5e6b63;
   --c-line: #e6ebe8;
   --c-line-soft: #f0f4f2;
-  --c-bg-page: #f6f8f7;
+  --c-bg-page: #f7f5ef;
   --c-bg-card: #ffffff;
   --c-bg-muted: #f9fbfa;
 
@@ -154,7 +157,7 @@ body {
 }
 
 html {
-  background: #eef4f0;
+  background: #f7f5ef;
 }
 
 /* ===== 全局背景装饰：真实山景照片 + 渐变遮罩（农户端 / 专家端共用氛围） ===== */
@@ -210,6 +213,13 @@ select {
   border: none;
   outline: none;
   background: none;
+}
+
+/* 键盘可达：统一 2px 主绿焦点环（不影响鼠标点击） */
+:focus-visible {
+  outline: 2px solid var(--c-primary-action);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 button {
@@ -300,13 +310,14 @@ ol {
 }
 
 .btn--primary {
-  background: linear-gradient(135deg, var(--c-primary-500), var(--c-primary-700));
+  background: var(--c-primary-action);
   color: #fff;
-  box-shadow: var(--sh-glow);
+  box-shadow: 0 4px 14px -6px rgba(31, 107, 74, 0.5);
 }
 .btn--primary:hover:not(:disabled) {
-  filter: brightness(0.94);
-  box-shadow: 0 10px 32px rgba(47, 152, 104, 0.36);
+  background: var(--c-primary-action-hover);
+  filter: none;
+  box-shadow: 0 8px 22px -8px rgba(31, 107, 74, 0.55);
 }
 
 .btn--ghost {
@@ -490,4 +501,19 @@ button[class*='__submit']:hover:not(:disabled) {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ===== 三级页面原型：任务页/管理台回到实色纸感底 =====
+   品牌页（登录/首页）保留山野大图；其余页面撤掉固定照片，保证表格与正文对比稳定 */
+body[data-page='task']::before,
+body[data-page='task']::after,
+body[data-page='admin']::before,
+body[data-page='admin']::after {
+  display: none;
+}
+body[data-page='task'] #app {
+  background: #f7f5ef;
+}
+body[data-page='admin'] #app {
+  background: #f7f8f5;
 }

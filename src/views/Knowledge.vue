@@ -99,7 +99,7 @@ watch(() => store.selectedCropId, load)
 <template>
   <div class="kb">
     <PageHero
-      emoji="🌿"
+      variant="plain"
       title="病害图谱"
       desc="云南特色作物常见病虫害 · 图文对照速查，选作物或直接搜索症状"
       badge="图文速查"

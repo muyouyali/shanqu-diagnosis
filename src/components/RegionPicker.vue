@@ -665,4 +665,15 @@ const locateMe = async () => {
     border-radius: var(--r-xl);
   }
 }
+
+/* 320px：收掉「切换」文字，只留地区 + 下拉箭头，保证头部单行 */
+@media (max-width: 359px) {
+  .region-btn {
+    padding: 5px 8px;
+    white-space: nowrap;
+  }
+  .region-btn__switch {
+    display: none;
+  }
+}
 </style>

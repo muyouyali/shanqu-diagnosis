@@ -123,12 +123,12 @@ onMounted(load)
         <div class="weather__head">
           <span class="weather__title">
             <AppIcon name="map-pin" :size="13" />
-            {{ weather.region }} · 未来 7 天
-            <i v-if="live" class="weather__live">实时</i>
+            {{ weather.region }} · 天气与风险
+            <i v-if="live" class="weather__live"><b></b>实时</i>
             <i v-if="hasWarnings" class="weather__warn-dot"></i>
           </span>
           <span class="weather__risk" :style="{ color: riskTone.color, background: riskTone.bg }">
-            病害风险 {{ riskTone.text }} · {{ weather.riskPeak }}
+            病害风险：{{ riskTone.text.replace('风险', '') }} · 指数 {{ weather.riskPeak }}/100
           </span>
         </div>
 
@@ -137,12 +137,12 @@ onMounted(load)
             v-for="(d, i) in weather.days.slice(0, 7)"
             :key="i"
             class="wday"
-            :class="{ 'wday--sm-hide': i >= 5 }"
+            :class="{ 'wday--sm-hide': i >= 4 }"
           >
             <span class="wday__name">{{ d.day }}</span>
             <span class="wday__cond">{{ d.cond }}</span>
             <span class="wday__temp num-anim">{{ d.tempLow }}~{{ d.tempHigh }}°</span>
-            <span class="wday__rain">💧{{ d.rainProb }}%</span>
+            <span class="wday__rain">雨 {{ d.rainProb }}%</span>
           </div>
         </div>
 
@@ -197,7 +197,7 @@ onMounted(load)
               >
                 <div class="wcard__head">
                   <span class="wcard__type">{{ w.type }}</span>
-                  <span class="wcard__ai">🤖 AI 病害风险预测</span>
+                  <span class="wcard__ai">AI 病害风险预测</span>
                   <span class="wcard__day">{{ w.day }}</span>
                 </div>
                 <p class="wcard__desc">{{ w.desc }}</p>
@@ -680,6 +680,10 @@ onMounted(load)
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 13px;
   font-weight: 700;
   color: var(--c-text-1);
@@ -743,7 +747,10 @@ onMounted(load)
 }
 
 @media (max-width: 959px) {
-  /* 移动端收窄：只显示前 5 天，第 6/7 天隐藏 */
+  /* 移动端收窄：4 天横滑式一行，完整 7 天进详情弹层 */
+  .weather__strip {
+    grid-template-columns: repeat(4, 1fr);
+  }
   .wday--sm-hide {
     display: none;
   }
@@ -756,17 +763,23 @@ onMounted(load)
 }
 
 /* 实时气象徽标 */
+/* 实时状态：小圆点 + 文案，替代竖排胶囊 */
 .weather__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
   font-style: normal;
   font-size: 11.5px;
-  font-weight: 800;
-  letter-spacing: 0.4px;
-  color: #fff;
-  background: linear-gradient(135deg, #16a34a, #0d9488);
-  padding: 1px 6px;
-  border-radius: var(--r-full);
-  margin-left: 2px;
-  vertical-align: 1px;
+  font-weight: 600;
+  color: var(--c-text-3);
+  margin-left: 4px;
+}
+.weather__live b {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c-primary-action);
 }
 
 </style>

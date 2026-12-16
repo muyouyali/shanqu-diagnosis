@@ -253,9 +253,9 @@ const examples = [
   {
     cropId: 'sanqi',
     label: '文山三七',
-    disease: '三七炭疽病',
-    img: '/diseases/img/wn-anthracnose.jpg',
-    symptoms: '果实表面出现黄褐色至黑褐色凹陷病斑，边缘清晰，潮湿时病斑上可见粉红色黏质物'
+    disease: '三七黑斑病',
+    img: '/diseases/img/sq-black-spot.jpg',
+    symptoms: '叶片出现近圆形褐色病斑，边缘明显，病斑中心灰褐色具同心轮纹，潮湿时表面生黑色霉层'
   },
   {
     cropId: 'maize',
@@ -419,10 +419,10 @@ const submit = async () => {
     <!-- 宽屏横幅 -->
     <PageHero
       wide-only
-      emoji="📷"
+      variant="plain"
       title="智能诊断"
-      desc="拍张照片、描述症状，AI 多 Agent（5 个角色）联合分析，约 30 秒出具诊断报告"
-      badge="多 Agent 协作 · 5 个角色"
+      desc="拍张照片、描述症状，约 30 秒出具诊断报告"
+      badge="AI 诊断过程"
       badge-icon="sparkle"
       image="/media/banners/b39452374_wide.jpg"
       :tags="['症状越清晰越准', '支持叶片 / 果实 / 根部', '低置信度自动转专家复核']"
@@ -513,7 +513,7 @@ const submit = async () => {
             :class="{ 'is-active': isCustomCrop }"
             @click="isCustomCrop = !isCustomCrop"
           >
-            <span class="crop-chip__emoji">✏️</span>
+            <AppIcon name="plus" :size="13" />
             <span>其他作物</span>
           </button>
           <div v-if="isCustomCrop" class="field" style="margin-top: 10px">
@@ -1652,7 +1652,9 @@ const submit = async () => {
 /* 提交栏 */
 .submit-bar {
   position: sticky;
-  bottom: 0;
+  /* 底栏之上：390×844 下提交按钮完整可见、可点 */
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(transparent, var(--c-bg-page) 22%);
   margin-top: -12px;

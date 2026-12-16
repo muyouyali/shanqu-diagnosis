@@ -6,6 +6,8 @@
 import AppIcon from '@/components/AppIcon.vue'
 
 defineProps<{
+  /** brand = 品牌页深绿大图；plain = 任务页浅色页头（核心动作进第一屏） */
+  variant?: 'brand' | 'plain'
   emoji?: string
   title: string
   desc?: string
@@ -25,8 +27,8 @@ const emit = defineEmits<{ badgeClick: [] }>()
 </script>
 
 <template>
-  <header class="ph" :class="{ 'ph--wide-only': wideOnly, 'ph--has-img': !!image }">
-    <img v-if="image" :src="image" :alt="title" class="ph__photo" />
+  <header class="ph" :class="{ 'ph--wide-only': wideOnly, 'ph--has-img': !!image, 'ph--plain': variant === 'plain' }">
+    <img v-if="image && variant !== 'plain'" :src="image" :alt="title" class="ph__photo" />
     <!-- 渐变叠层：有图时压暗，无图时着色 -->
     <div class="ph__veil" />
     <!-- 山脊剪影 -->
@@ -51,7 +53,7 @@ const emit = defineEmits<{ badgeClick: [] }>()
           <span class="ph__title-txt">{{ title }}</span>
         </h1>
         <p v-if="desc" class="ph__desc">{{ desc }}</p>
-        <div v-if="tags?.length" class="ph__tags">
+        <div v-if="tags?.length && variant !== 'plain'" class="ph__tags">
           <span v-for="t in tags" :key="t" class="ph__tag">{{ t }}</span>
         </div>
         <div v-if="$slots.default" class="ph__extra"><slot /></div>
@@ -338,6 +340,92 @@ const emit = defineEmits<{ badgeClick: [] }>()
   .ph__badge {
     padding: 9px 15px;
     font-size: 12px;
+  }
+}
+
+/* ===== 任务页浅色页头：不放大图、不占首屏 ===== */
+.ph.ph--plain {
+  margin-bottom: 14px;
+  padding: 10px 20px;
+  border-radius: 0 0 14px 14px;
+  color: var(--c-text-1);
+  background: #ffffff;
+  border-bottom: 1px solid var(--c-line);
+  box-shadow: 0 1px 3px rgba(16, 25, 21, 0.04);
+}
+.ph--plain .ph__photo,
+.ph--plain .ph__veil,
+.ph--plain .ph__ridge,
+.ph--plain .ph__glow,
+.ph--plain .ph__deco {
+  display: none;
+}
+.ph--plain .ph__title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-shadow: none;
+}
+.ph--plain .ph__title-txt {
+  background: none;
+  -webkit-text-fill-color: var(--c-text-1);
+}
+.ph--plain .ph__emoji {
+  display: none;
+}
+.ph--plain .ph__desc {
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--c-text-3);
+  text-shadow: none;
+}
+.ph--plain .ph__tags,
+.ph--plain .ph__extra {
+  display: none;
+}
+.ph--plain .ph__tag {
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-primary-700);
+  background: var(--c-primary-50);
+  border: 1px solid var(--c-primary-100);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.ph--plain .ph__tag::before {
+  color: var(--c-primary-600);
+}
+.ph--plain .ph__badge {
+  padding: 8px 14px;
+  font-size: 12.5px;
+  color: var(--c-primary-700);
+  background: #fff;
+  border: 1px solid var(--c-primary-200);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.ph--plain .ph__badge:hover {
+  background: var(--c-primary-50);
+  transform: none;
+  box-shadow: none;
+}
+.ph--plain .ph__badge-tip {
+  background: var(--c-primary-900);
+}
+.ph--plain .ph__badge-tip::after {
+  border-top-color: var(--c-primary-900);
+}
+@media (max-width: 720px) {
+  .ph.ph--plain {
+    padding: 11px 16px;
+    border-radius: 0 0 12px 12px;
+  }
+  .ph--plain .ph__title {
+    font-size: 18px;
   }
 }
 

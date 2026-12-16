@@ -11,6 +11,7 @@ import { addLocalExpert } from '@/data/localExperts'
 import AppInput from '@/components/form/AppInput.vue'
 import AppButton from '@/components/form/AppButton.vue'
 import LoginForm from '@/components/form/LoginForm.vue'
+import AppIcon from '@/components/AppIcon.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -228,17 +229,14 @@ const demoRole = ref<'' | 'user' | 'expert'>('')
 const demo = async (role: 'user' | 'expert') => {
   if (busy.value) return // in-flight 守卫：防重复点击
   demoRole.value = role
-  const ok = window.confirm(
-    role === 'expert'
-      ? '「专家体验」将使用预置的演示专家账号一键登录（无需注册/输密码），用于快速浏览专家端功能。\n\n确定进入吗？'
-      : '「农户体验」将使用预置的演示农户账号一键登录（无需注册/输密码），用于快速浏览农户端功能。\n\n确定进入吗？'
-  )
-  if (!ok) return
   busy.value = true
   errMsg.value = ''
   try {
     const res = await api.demoLogin(role)
     store.setAuth(res.token, res.user)
+    // 演示账号标记：跳过首次引导，登录后 1 次点击直达功能页
+    localStorage.setItem('ylnz_demo', '1')
+    store.showToast(role === 'expert' ? '已进入演示专家账号' : '已进入演示农户账号', 'success')
     goIn()
   } catch (e: any) {
     errMsg.value = e?.message || '演示登录失败'
@@ -550,7 +548,7 @@ const LEGAL = {
     <!-- 顶部品牌条 -->
     <div class="lg__topbar">
       <span class="lg__logo">
-        <span class="lg__logo-ico">🌿</span>
+        <span class="lg__logo-ico"><AppIcon name="leaf" :size="20" :stroke="2" /></span>
         云岭农诊
       </span>
       <span class="lg__region lg__region--soft">📍 服务云南山地特色作物</span>
@@ -578,12 +576,12 @@ const LEGAL = {
         <!-- 注册表单 -->
         <form v-else-if="mode === 'register'" class="lreg" novalidate @submit.prevent="onRegister">
           <div class="lg-roles">
-            <button type="button" class="lg-role" :class="{ 'is-on': regRole === 'user' }" @click="regRole = 'user'">🌾 我是农户</button>
-            <button type="button" class="lg-role" :class="{ 'is-on': regRole === 'expert' }" @click="regRole = 'expert'">🎓 我是专家</button>
+            <button type="button" class="lg-role" :class="{ 'is-on': regRole === 'user' }" @click="regRole = 'user'">我是农户</button>
+            <button type="button" class="lg-role" :class="{ 'is-on': regRole === 'expert' }" @click="regRole = 'expert'">我是专家</button>
           </div>
           <AppInput
             v-model="nickname"
-            label="👤 昵称"
+            label="昵称"
             placeholder="怎么称呼您"
             :error="errNickname"
             @blur="vNickname"
@@ -599,7 +597,7 @@ const LEGAL = {
           <AppInput
             v-model="regPassword"
             type="password"
-            label="🔒 设置密码"
+            label="设置密码"
             placeholder="至少 6 位"
             autocomplete="new-password"
             :error="errRegPassword"
@@ -615,9 +613,9 @@ const LEGAL = {
             @blur="vConfirm"
           />
           <template v-if="regRole === 'expert'">
-            <AppInput v-model="regTitle" label="🎓 职称" placeholder="如：高级农艺师" />
+            <AppInput v-model="regTitle" label="职称" placeholder="如：高级农艺师" />
             <div class="lg-field">
-              <span class="lg-field__label">🌿 擅长领域（最多 8 项）</span>
+              <span class="lg-field__label">擅长领域（最多 8 项）</span>
               <div class="lg-chips">
                 <button
                   v-for="s in SPECIALTIES"
@@ -676,7 +674,7 @@ const LEGAL = {
           <AppInput
             v-model="fpPwd"
             type="password"
-            label="🔒 新密码"
+            label="新密码"
             placeholder="至少 6 位"
             autocomplete="new-password"
           />
@@ -720,7 +718,7 @@ const LEGAL = {
               @click="demo('user')"
             >
               <span v-if="busy && demoRole === 'user'" class="lg-demo__spin" aria-hidden="true" />
-              <span :class="{ 'is-hidden': busy && demoRole === 'user' }">🌾 农户体验</span>
+              <span :class="{ 'is-hidden': busy && demoRole === 'user' }">农户体验</span>
             </button>
             <button
               type="button"
@@ -731,7 +729,7 @@ const LEGAL = {
               @click="demo('expert')"
             >
               <span v-if="busy && demoRole === 'expert'" class="lg-demo__spin" aria-hidden="true" />
-              <span :class="{ 'is-hidden': busy && demoRole === 'expert' }">🎓 专家体验</span>
+              <span :class="{ 'is-hidden': busy && demoRole === 'expert' }">专家体验</span>
             </button>
           </div>
         </div>
@@ -819,7 +817,7 @@ const LEGAL = {
       <span class="lg-legal__sep">·</span>
       <button type="button" @click="legalOpen = 'privacy'">隐私政策</button>
       <span class="lg-legal__sep">·</span>
-      <span>滇ICP备 2026000000 号（演示备案号）</span>
+      <span>演示环境未备案</span>
       <span class="lg-legal__sep">·</span>
       <span>© 2026 云岭农诊 · 传智杯参赛作品</span>
     </footer>
@@ -849,7 +847,7 @@ const LEGAL = {
           <!-- 微信：真实扫码（已配置开放平台） -->
           <div v-if="otherOpen === 'wechat'" class="om">
             <header class="om__head">
-              <b>💬 微信授权登录</b>
+              <b>微信授权登录</b>
               <button type="button" class="om__close" @click="closeOther">✕</button>
             </header>
             <div class="om__body om__body--qr">
@@ -889,7 +887,7 @@ const LEGAL = {
           <!-- 邮箱 / 手机号：验证码快捷登录注册 -->
           <div v-else class="om">
             <header class="om__head">
-              <b>{{ otherOpen === 'email' ? '✉️' : '📱' }} {{ PROVIDER_META[otherOpen].name }}登录 / 注册</b>
+              <b>{{ PROVIDER_META[otherOpen].name }}登录 / 注册</b>
               <button type="button" class="om__close" @click="closeOther">✕</button>
             </header>
             <div class="om__body">
@@ -923,8 +921,8 @@ const LEGAL = {
               </label>
 
               <div class="lg-roles">
-                <button type="button" class="lg-role" :class="{ 'is-on': quickRole === 'user' }" @click="quickRole = 'user'">🌾 我是农户</button>
-                <button type="button" class="lg-role" :class="{ 'is-on': quickRole === 'expert' }" @click="quickRole = 'expert'">🎓 我是专家</button>
+                <button type="button" class="lg-role" :class="{ 'is-on': quickRole === 'user' }" @click="quickRole = 'user'">我是农户</button>
+                <button type="button" class="lg-role" :class="{ 'is-on': quickRole === 'expert' }" @click="quickRole = 'expert'">我是专家</button>
               </div>
               <label v-if="quickRole === 'expert'" class="lg-field">
                 <span class="lg-field__label">📍 驻点地区</span>

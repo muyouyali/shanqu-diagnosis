@@ -412,7 +412,7 @@ const submitSample = async () => {
 <template>
   <div class="archive">
     <PageHero
-      emoji="🗂️"
+      variant="plain"
       title="我的种植档案"
       desc="记录每次诊断，AI 复盘帮您找出病害规律、给出下季种植建议"
       :badge="`${records.length} 条诊断记录`"

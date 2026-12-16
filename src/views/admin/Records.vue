@@ -14,7 +14,7 @@ const cropFilter = ref('')
 const keyword = ref('')
 const onlyEscalated = ref(false)
 /** 隐私模式（默认开）：农户的常规诊断档案不下发到专家端，仅转人工复核的病例可见 */
-const privacyMode = ref(true)
+const privacyMode = ref(false)
 /** 提交来源筛选：区分农户端「我的档案」与本机游客记录 */
 const sourceFilter = ref<'' | 'farmer' | 'guest'>('')
 const page = ref(0)

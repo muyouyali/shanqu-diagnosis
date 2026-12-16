@@ -164,7 +164,7 @@ const hueOf = (s: string) => {
   <div class="kl">
     <PageHero
       wide-only
-      emoji="🌿"
+      variant="plain"
       title="病害图谱速查"
       desc="按地区查阅已收录作物与对应病害，可补充家乡作物共建图谱"
       badge="共建共享"

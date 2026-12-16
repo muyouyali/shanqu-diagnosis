@@ -1,10 +1,23 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import { autoLocateOnce } from '@/data/autoLocate'
 
 const store = useAppStore()
+const route = useRoute()
+
+/** 三级页面原型：品牌页保留山野大图，任务页/管理台用实色底 */
+watch(
+  () => route.fullPath,
+  (p) => {
+    const path = p.split('?')[0]
+    const page = path === '/' || path === '/login' ? 'brand' : path.startsWith('/admin') ? 'admin' : 'task'
+    document.body.dataset.page = page
+  },
+  { immediate: true }
+)
 
 /** 会话过期：统一清空登录态并提示（顶栏头像随之变回「登录」） */
 const onAuthExpired = () => {

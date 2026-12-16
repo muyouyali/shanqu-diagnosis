@@ -89,7 +89,7 @@ const goDiagnose = (cropId?: string) => {
   router.push('/diagnose')
 }
 
-const badges = ['多模态识图', 'RAG 检索增强', '双 Agent 协作', '流式输出', '天气工具联动']
+const badges = ['30 秒出结果', '低置信转人工', '有来源可查']
 
 // ===== Hero 图片轮播 =====
 const banners = [
@@ -248,10 +248,7 @@ const hueOf = (name: string) => {
       <div class="hero__content">
         <div class="hero__top">
           <div class="hero__brand">
-            <div class="hero__logo">
-              <AppIcon name="leaf" :size="18" :stroke="2.2" />
-            </div>
-            <span class="hero__name">云岭农诊</span>
+            <span class="hero__brand-tag">文山 · 三七产区</span>
           </div>
           <RegionPicker />
           <!-- 移动端用户区（宽屏时隐藏：顶部导航已有同一组件，避免重复） -->
@@ -339,7 +336,6 @@ const hueOf = (name: string) => {
       <div class="section__head">
         <h2 class="section__title">
           <span class="section__title-cn">{{ localProvince }}·{{ store.region }} 作物图谱</span>
-          <span class="section__title-en">CROP ATLAS<i></i></span>
           <span class="section__local">{{ tabCount.local }} 种在地作物</span>
         </h2>
         <span class="section__more" @click="router.push('/knowledge')">
@@ -529,7 +525,6 @@ const hueOf = (name: string) => {
     <section class="section">
       <h2 class="section__title">
         <span class="section__title-cn">常用功能</span>
-        <span class="section__title-en">QUICK TOOLS<i></i></span>
       </h2>
       <div class="feature-list" v-reveal="100">
         <button class="feature" @click="router.push('/qa')">
@@ -758,30 +753,39 @@ const hueOf = (name: string) => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
   margin-bottom: 26px;
+}
+.hero__top > * {
+  flex-shrink: 0;
+}
+.hero__top > .hero__brand {
+  flex: 1 1 auto;
+  flex-shrink: 1;
 }
 
 .hero__brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  min-width: 0;
 }
 
-.hero__logo {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  background: rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-}
-
-.hero__name {
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 1.2px;
+/* 品牌页不再重复 logo：改为一行产区信息，320px 也不竖排 */
+.hero__brand-tag {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
 /* 宽屏隐藏 Hero 内用户区：顶栏已有同款，避免重复 */
@@ -1817,6 +1821,17 @@ const hueOf = (name: string) => {
   }
   .foot__inner {
     max-width: 100%;
+  }
+}
+
+/* 320px 头部：单行、不竖排、不溢出 */
+@media (max-width: 359px) {
+  .hero__top {
+    gap: 4px;
+  }
+  .hero__brand-tag {
+    font-size: 10.5px;
+    padding: 3px 7px;
   }
 }
 </style>
