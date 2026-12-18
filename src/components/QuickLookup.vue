@@ -246,7 +246,7 @@ const severityLabel: Record<string, string> = { critical: '毁灭性', high: '�
         <div class="ql">
           <header class="ql__head">
             <b><AppIcon name="book" :size="16" /> 图文速查</b>
-            <button class="ql__close" @click="emit('close')">✕</button>
+            <button class="ql__close" aria-label="关闭速查" @click="emit('close')"><AppIcon name="x" :size="16" /></button>
           </header>
 
           <div class="ql__body">
@@ -268,7 +268,7 @@ const severityLabel: Record<string, string> = { critical: '毁灭性', high: '�
               </div>
             </div>
 
-            <p v-if="aiErr" class="ql__err">⚠️ {{ aiErr }}</p>
+            <p v-if="aiErr" class="ql__err"><AppIcon name="alert" :size="13" /> {{ aiErr }}</p>
 
             <!-- ② 症状自由描述 -->
             <div class="ql__sym">
@@ -289,7 +289,7 @@ const severityLabel: Record<string, string> = { critical: '毁灭性', high: '�
 
             <!-- ③ 确认症状后再识别 -->
             <button class="ql__go" :disabled="!canRun" @click="runAI">
-              {{ busy ? `⏳ AI 识别中… ${elapsed}s（多 Agent 分析约 30–90 秒）` : '🔍 开始识别' }}
+              {{ busy ? `AI 识别中… ${elapsed}s（多 Agent 分析约 30–90 秒）` : '开始识别' }}
             </button>
             <p v-if="!canRun && !busy" class="ql__go-hint">请先上传照片或输入至少 2 个字的症状描述</p>
 
@@ -439,7 +439,7 @@ const severityLabel: Record<string, string> = { critical: '毁灭性', high: '�
 }
 
 .ql__upload small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -533,7 +533,7 @@ const severityLabel: Record<string, string> = { critical: '毁灭性', high: '�
   border-radius: 999px;
   border: 1px dashed var(--c-primary-200);
   background: var(--c-primary-50);
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-primary-700);
   transition: all 0.13s;
 }
@@ -578,7 +578,7 @@ const severityLabel: Record<string, string> = { critical: '毁灭性', high: '�
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
 }
 
@@ -659,13 +659,13 @@ const severityLabel: Record<string, string> = { critical: '毁灭性', high: '�
 }
 
 .ql__match-hits {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-primary-700);
 }
 
 .ql__match-sev {
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 6px;
@@ -735,7 +735,7 @@ const severityLabel: Record<string, string> = { critical: '毁灭性', high: '�
 
 .ql__go-hint {
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   text-align: center;
 }
@@ -743,7 +743,7 @@ const severityLabel: Record<string, string> = { critical: '毁灭性', high: '�
 /* 跨库匹配的作物名标签 */
 .ql__crop-tag {
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-primary-700);
   background: var(--c-primary-50);
@@ -755,7 +755,7 @@ const severityLabel: Record<string, string> = { critical: '毁灭性', high: '�
 .ql__result-sub {
   display: block;
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   line-height: 1.5;
 }

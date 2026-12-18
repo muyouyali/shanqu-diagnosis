@@ -2,9 +2,11 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
 import api from '@/api'
 import type { RecordItem } from '@/types'
+import { fmtDateTime } from '@/data/time'
 
 const store = useAppStore()
 const records = ref<RecordItem[]>([])
@@ -77,10 +79,7 @@ onMounted(async () => {
 // 切换地区后重新拉取（服务端按州市→省→全局三级回退过滤）
 watch(() => store.region, () => { page.value = 0; load() })
 
-const fmt = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const fmt = (iso: string) => fmtDateTime(iso)
 
 /** 记录提交来源：区分注册农户 / 游客体验，避免与农户端「我的档案」混淆 */
 const isGuest = (r: any) => !r.userId || String(r.userId).startsWith('u_')
@@ -94,8 +93,33 @@ const sourceOf = (r: any) => {
 
 const confTone = (v: number) => (v >= 0.65 ? 'high' : v >= 0.4 ? 'medium' : 'low')
 
+const confirmOpen = ref(false)
+const confirmMode = ref<'one' | 'all'>('one')
+const pendingRecord = ref<RecordItem | null>(null)
+const confirmTitle = computed(() =>
+  confirmMode.value === 'all' ? `清空全部 ${total.value} 条诊断记录` : '删除这条诊断记录'
+)
+const confirmDesc = computed(() =>
+  confirmMode.value === 'all'
+    ? '删除后不可恢复，请确认已导出需要留存的数据。'
+    : `将删除「${pendingRecord.value?.diagnosis?.results?.[0]?.name || '未命名'}」这条诊断记录，删除后不可恢复。`
+)
+const confirmImpact = computed(() =>
+  confirmMode.value === 'all'
+    ? ['影响当前筛选库中的全部诊断记录', '首页统计、区域预警与数据看板将同步变化', '操作将写入管理审计日志']
+    : ['仅影响该条记录及其关联的复核工单展示', '农户端「我的档案」将同步移除', '操作将写入管理审计日志']
+)
+const askRemove = (r: RecordItem) => {
+  pendingRecord.value = r
+  confirmMode.value = 'one'
+  confirmOpen.value = true
+}
+const askClearAll = () => {
+  confirmMode.value = 'all'
+  confirmOpen.value = true
+}
+
 const removeRecord = async (r: RecordItem) => {
-  if (!confirm(`确定删除「${r.diagnosis?.results?.[0]?.name}」这条记录吗？`)) return
   try {
     await api.deleteRecord(r.id)
     store.showToast('已删除', 'success')
@@ -108,7 +132,6 @@ const removeRecord = async (r: RecordItem) => {
 /** 一键清空全部诊断记录 */
 const clearing = ref(false)
 const clearAll = async () => {
-  if (!confirm(`确定一键删除全部 ${total.value} 条诊断记录吗？删除后不可恢复！`)) return
   clearing.value = true
   try {
     const res = await api.clearRecords()
@@ -120,6 +143,13 @@ const clearAll = async () => {
   } finally {
     clearing.value = false
   }
+}
+
+const runConfirm = async () => {
+  if (confirmMode.value === 'all') await clearAll()
+  else if (pendingRecord.value) await removeRecord(pendingRecord.value)
+  confirmOpen.value = false
+  pendingRecord.value = null
 }
 
 const changePage = async (delta: number) => {
@@ -167,7 +197,7 @@ const changePage = async (delta: number) => {
 
       <span class="count-badge">显示 {{ filtered.length }} / {{ total }} 条</span>
 
-      <button class="toggle-btn toggle-btn--danger" :disabled="clearing || !total" @click="clearAll">
+      <button v-if="store.user?.canManage" class="toggle-btn toggle-btn--danger" :disabled="clearing || !total" @click="askClearAll">
         <AppIcon name="trash" :size="14" />
         {{ clearing ? '清空中…' : '一键清空' }}
       </button>
@@ -245,7 +275,7 @@ const changePage = async (delta: number) => {
               </span>
             </td>
             <td>
-              <button class="row-btn row-btn--danger" @click.stop="removeRecord(r)">
+              <button v-if="store.user?.canManage" class="row-btn row-btn--danger" @click.stop="askRemove(r)">
                 <AppIcon name="x" :size="14" />
               </button>
             </td>
@@ -355,6 +385,16 @@ const changePage = async (delta: number) => {
       </div>
     </transition>
   </div>
+  <ConfirmDialog
+    :open="confirmOpen"
+    :title="confirmTitle"
+    :description="confirmDesc"
+    :impact="confirmImpact"
+    :confirm-text="confirmMode === 'all' ? '确认清空' : '确认删除'"
+    :busy="clearing"
+    @confirm="runConfirm"
+    @cancel="confirmOpen = false"
+  />
 </template>
 
 <style scoped>
@@ -513,7 +553,7 @@ const changePage = async (delta: number) => {
 .mono {
   font-variant-numeric: tabular-nums;
   color: var(--c-text-4);
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 .muted {
@@ -559,7 +599,7 @@ const changePage = async (delta: number) => {
 }
 
 .alt-count {
-  font-size: 11.5px;
+  font-size: 12.5px;
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--c-bg-muted);
@@ -594,7 +634,7 @@ const changePage = async (delta: number) => {
   gap: 3px;
   padding: 3px 8px;
   border-radius: var(--r-full);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -728,7 +768,7 @@ const changePage = async (delta: number) => {
 }
 
 .d-section__title {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-4);
   letter-spacing: 0.4px;
@@ -757,7 +797,7 @@ const changePage = async (delta: number) => {
   place-items: center;
   background: var(--c-primary-600);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -777,7 +817,7 @@ const changePage = async (delta: number) => {
 
 .d-result__list li {
   position: relative;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--c-text-3);
 }
@@ -812,7 +852,7 @@ const changePage = async (delta: number) => {
 }
 
 .d-grid span {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -833,13 +873,13 @@ const changePage = async (delta: number) => {
 }
 
 .d-chem p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
   margin: 2px 0 4px;
 }
 
 .d-chem__safe {
-  font-size: 11.5px;
+  font-size: 12.5px;
   padding: 2px 7px;
   border-radius: 4px;
   background: var(--c-primary-50);
@@ -850,7 +890,7 @@ const changePage = async (delta: number) => {
 .d-flag {
   padding: 8px 11px;
   border-radius: var(--r-sm);
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.6;
   margin-bottom: 6px;
 }
@@ -887,12 +927,12 @@ const changePage = async (delta: number) => {
 }
 
 .d-trace__agent {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-2);
 }
 
 .d-trace__ms {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   font-variant-numeric: tabular-nums;
 }

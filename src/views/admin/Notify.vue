@@ -6,8 +6,10 @@
 import { ref, onMounted } from 'vue'
 import api from '@/api'
 import AppIcon from '@/components/AppIcon.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useAppStore } from '@/stores/app'
 import type { Message } from '@/types'
+import { fmtDateTime } from '@/data/time'
 
 const store = useAppStore()
 
@@ -52,18 +54,19 @@ const send = async () => {
   }
 }
 
-const fmt = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const fmt = (iso: string) => fmtDateTime(iso)
 
 /** 删除一条已发送消息 */
+const pendingSent = ref<Message | null>(null)
+const askRemoveSent = (m: Message) => {
+  pendingSent.value = m
+}
 const removeSent = async (m: Message) => {
-  if (!confirm(`确定删除「${m.title}」吗？用户端将同步移除。`)) return
   try {
     await api.deleteSentMessage(m.id)
     store.showToast('已删除', 'success')
     if (active.value?.id === m.id) active.value = null
+    pendingSent.value = null
     await load()
   } catch (e: any) {
     store.showToast(e?.message || '删除失败', 'error')
@@ -92,7 +95,7 @@ const removeSent = async (m: Message) => {
         <label class="nt-field">
           <span>接收对象</span>
           <select v-model="form.userId" class="nt-select">
-            <option value="all">📢 全体用户（公告）</option>
+            <option v-if="store.user?.canManage" value="all">全体用户（公告）</option>
             <option :value="9002">李农户（演示用户）</option>
           </select>
         </label>
@@ -129,9 +132,10 @@ const removeSent = async (m: Message) => {
           <h4>{{ m.title }}<AppIcon name="arrow-right" :size="13" class="nt-msg__arrow" /></h4>
           <p>{{ m.content }}</p>
           <button
+            v-if="store.user?.canManage"
             class="nt-msg__del"
             title="删除这条消息"
-            @click.stop="removeSent(m)"
+            @click.stop="askRemoveSent(m)"
           >
             <AppIcon name="trash" :size="13" /> 删除
           </button>
@@ -147,7 +151,7 @@ const removeSent = async (m: Message) => {
             <header class="nd__head">
               <div>
                 <span class="nd__to" :class="{ 'is-all': active.userId === 'all' }">
-                  {{ active.userId === 'all' ? '📢 全体公告' : `发送给用户 #${active.userId}` }}
+                  {{ active.userId === 'all' ? '全体公告' : `发送给用户 #${active.userId}` }}
                 </span>
                 <h3>{{ active.title }}</h3>
                 <small>{{ fmt(active.createdAt) }}</small>
@@ -160,6 +164,15 @@ const removeSent = async (m: Message) => {
       </Transition>
     </Teleport>
   </div>
+  <ConfirmDialog
+    :open="!!pendingSent"
+    title="删除这条已发送消息"
+    :description="`将删除「${pendingSent?.title || ''}」，用户端将同步移除。`"
+    :impact="['用户端的消息中心与未读数会同步变化', '仅影响该条消息，不影响其他公告', '操作将写入管理审计日志']"
+    confirm-text="确认删除"
+    @confirm="pendingSent && removeSent(pendingSent)"
+    @cancel="pendingSent = null"
+  />
 </template>
 
 <style scoped>
@@ -383,7 +396,7 @@ const removeSent = async (m: Message) => {
 }
 
 .nt-msg__to {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 3px 10px;
   border-radius: var(--r-full);
@@ -476,7 +489,7 @@ const removeSent = async (m: Message) => {
 
 .nd__to {
   display: inline-block;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 3px 10px;
   border-radius: var(--r-full);

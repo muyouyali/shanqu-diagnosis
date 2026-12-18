@@ -10,6 +10,7 @@ import api from '@/api'
 import AppIcon from '@/components/AppIcon.vue'
 import { useAppStore } from '@/stores/app'
 import type { Message } from '@/types'
+import { fmtDateTime } from '@/data/time'
 
 const props = defineProps<{ open: boolean; message: Message | null }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -51,10 +52,7 @@ const tone = computed(() => {
   return { icon: 'user', color: '#1a7f45', bg: '#e8f7ee', label: '专家' }
 })
 
-const fmt = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const fmt = (iso: string) => fmtDateTime(iso)
 
 const sendReply = async () => {
   const m = props.message
@@ -108,7 +106,7 @@ const sendReply = async () => {
 
             <!-- 复核结果消息：一键直达复核记录 -->
             <button v-if="isReviewMsg && !store.isExpert" class="md__review-link" @click="gotoReviewRecords">
-              📝 查看复核结果（我的种植档案 - 专家复核记录）→
+              查看复核结果（我的种植档案 - 专家复核记录）→
             </button>
 
             <p v-if="message.from === 'system'" class="md__note">
@@ -246,7 +244,7 @@ const sendReply = async () => {
 }
 
 .md__state {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 2px 8px;
   border-radius: var(--r-full);

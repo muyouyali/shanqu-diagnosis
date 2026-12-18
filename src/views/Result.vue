@@ -7,6 +7,7 @@ import CropEmoji from '@/components/CropEmoji.vue'
 import ConfidenceRing from '@/components/ConfidenceRing.vue'
 import api from '@/api'
 import type { RecordItem, DiagnoseResponse } from '@/types'
+import { fmtDateTime } from '@/data/time'
 
 const route = useRoute()
 const router = useRouter()
@@ -102,8 +103,8 @@ onMounted(async () => {
       diagnosis: r.diagnosis,
       gate: r.gate,
       treatment: r.treatment,
-      validationViolations: [],
-      kbSources: [],
+      validationViolations: r.validationViolations || [],
+      kbSources: r.kbSources || [],
       trace: r.trace || [],
       meta: {
         totalMs: r.meta?.totalMs ?? 0,
@@ -192,7 +193,7 @@ const submitReview = async () => {
             <CropEmoji class="summary__crop-emoji" :emoji="store.crops.find((c) => c.id === result!.cropId)?.emoji || '🌿'" :name="result.cropName" :size="36" />
             <div>
               <span class="summary__crop-name">{{ result.cropName }}</span>
-              <span class="summary__time">{{ new Date(record?.createdAt || Date.now()).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}</span>
+              <span class="summary__time">{{ fmtDateTime(record?.createdAt) }}</span>
             </div>
           </div>
           <span v-if="top" class="summary__urgency" :style="{ color: urgencyMap[top.urgency].color, background: urgencyMap[top.urgency].bg }">
@@ -206,7 +207,10 @@ const submitReview = async () => {
             <h2 class="summary__disease">{{ top?.name }}</h2>
             <p class="summary__obs">{{ result.diagnosis.observations }}</p>
           </div>
-          <ConfidenceRing v-if="top" :model-value="top.confidence" :level="top.confidenceLevel" size="lg" />
+          <div class="summary__conf">
+            <ConfidenceRing v-if="top" :model-value="top.confidence" :level="top.confidenceLevel" size="lg" />
+            <span class="summary__conf-note">模型把握度（模型自评，非经校准概率）</span>
+          </div>
         </div>
 
         <!-- 安全警示 -->
@@ -289,7 +293,7 @@ const submitReview = async () => {
 
         <!-- 知识库来源 -->
         <div v-if="result.kbSources?.length" class="kb-source">
-          <p class="kb-source__title"><AppIcon name="database" :size="13" /> 知识库检索来源</p>
+          <p class="kb-source__title"><AppIcon name="database" :size="13" /> 知识库检索来源 · 括号内为检索相关度</p>
           <div class="kb-source__list">
             <span v-for="s in result.kbSources" :key="s.name" class="kb-source__chip">
               {{ s.name }}
@@ -450,7 +454,7 @@ const submitReview = async () => {
                     <div class="tl-src__head">
                       <strong>{{ s.name }}</strong>
                       <span class="tl-src__meta">
-                        {{ s.cropName ? s.cropName + ' · ' : '' }}相关度 {{ Math.round((s.score || 0) * 100) }}%
+                        {{ s.cropName ? s.cropName + ' · ' : '' }}检索相关度 {{ Math.round((s.score || 0) * 100) }}%
                       </span>
                     </div>
                     <p class="tl-src__snip">{{ s.snippet }}</p>
@@ -470,7 +474,7 @@ const submitReview = async () => {
           <span>
             本系统采用「视觉识别 Agent → 安全闸门 → RAG 检索 Agent → 用药生成 Agent」四段式工作流，
             各 Agent 之间以结构化契约传递结果，不是单条固定返回。
-            RAG 环节会到本地植保知识库召回原文片段（可展开溯源），低置信度结果自动转人工复核。
+            RAG 环节会到本地植保知识库召回原文片段（可展开溯源）；模型把握度偏低时请申请人工复核，不要只凭百分比下结论。
           </span>
         </div>
       </div>
@@ -658,7 +662,7 @@ const submitReview = async () => {
 }
 
 .summary__time {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   font-variant-numeric: tabular-nums;
 }
@@ -682,6 +686,22 @@ const submitReview = async () => {
 .summary__info {
   flex: 1;
   min-width: 0;
+}
+
+.summary__conf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.summary__conf-note {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #475569;
+  text-align: center;
+  max-width: 130px;
 }
 
 .summary__label {
@@ -720,7 +740,7 @@ const submitReview = async () => {
   gap: 8px;
   padding: 9px 11px;
   border-radius: var(--r-sm);
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.6;
   align-items: flex-start;
 }
@@ -814,7 +834,7 @@ const submitReview = async () => {
   place-items: center;
   background: var(--c-bg-muted);
   color: var(--c-text-3);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -850,7 +870,7 @@ const submitReview = async () => {
   border-radius: 4px;
   background: var(--c-warning-bg);
   color: #92400e;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -918,7 +938,7 @@ const submitReview = async () => {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-primary-700);
   margin-bottom: 6px;
@@ -1050,7 +1070,7 @@ const submitReview = async () => {
 
 .kb-source__chip i {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-primary-600);
   font-weight: 700;
 }
@@ -1108,7 +1128,7 @@ const submitReview = async () => {
 }
 
 .treat-section__hint {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 400;
   color: var(--c-primary-600);
   background: var(--c-primary-50);
@@ -1180,7 +1200,7 @@ const submitReview = async () => {
   border-radius: 5px;
   background: var(--c-primary-50);
   color: var(--c-primary-700);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1194,7 +1214,7 @@ const submitReview = async () => {
 }
 
 .measure__body p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.65;
   color: var(--c-text-3);
 }
@@ -1229,7 +1249,7 @@ const submitReview = async () => {
 }
 
 .chem__target {
-  font-size: 11.5px;
+  font-size: 12.5px;
   padding: 2px 8px;
   border-radius: var(--r-full);
   background: var(--c-accent-100);
@@ -1250,7 +1270,7 @@ const submitReview = async () => {
 }
 
 .chem__grid dt {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-bottom: 1px;
 }
@@ -1269,7 +1289,7 @@ const submitReview = async () => {
   gap: 6px;
   padding: 8px 10px;
   border-radius: var(--r-xs);
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.55;
   margin-bottom: 6px;
 }
@@ -1406,7 +1426,7 @@ const submitReview = async () => {
 }
 
 .expert p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.65;
   color: #b91c1c;
 }
@@ -1443,7 +1463,7 @@ const submitReview = async () => {
 }
 
 .trace-head__label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -1521,7 +1541,7 @@ const submitReview = async () => {
 }
 
 .tl-item__detail {
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--c-text-3);
   margin-bottom: 6px;
@@ -1580,7 +1600,7 @@ const submitReview = async () => {
 }
 
 .tl-src__meta {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3, #7d8f86);
 }
 
@@ -1595,7 +1615,7 @@ const submitReview = async () => {
   display: inline-block;
   padding: 1px 7px;
   border-radius: 4px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   background: var(--c-primary-50);
   color: var(--c-primary-700);
@@ -1642,7 +1662,7 @@ const submitReview = async () => {
   justify-content: center;
   gap: 5px;
   padding: 14px 24px 0;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--c-text-4);
   text-align: center;

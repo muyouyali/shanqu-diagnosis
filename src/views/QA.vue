@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick, computed } from 'vue'
+import { ref, reactive, onMounted, nextTick, computed } from 'vue'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
@@ -25,6 +25,9 @@ interface Msg {
   noHit?: boolean
   pending?: boolean
   streaming?: boolean
+  /** 真实流式阶段：检索资料 → 生成回答 → 完成 */
+  phase?: 'retrieving' | 'generating' | 'done'
+  stopped?: boolean
 }
 
 const store = useAppStore()
@@ -92,7 +95,7 @@ const scrollToBottom = async () => {
 const welcomeText = computed(() => {
   const crop = store.crops.find((c) => c.id === store.selectedCropId)
   const name = crop?.name?.replace(/^(云南|高原|昭通|普洱|富源|蒙自)/, '') || '作物'
-  return `您好！我是云岭农诊的农技问答助手。\n\n当前选中「${name}」，关于${name}的病虫害、用药、施肥问题，您都可以用大白话问我，也可以直接点下方推荐问题。其他作物也能问——点上方「✏️ 其他作物」填一下作物名即可。回答都来自植保手册和技术资料，不会乱编，回答过程逐字流式呈现。`
+  return `您好！我是云岭农诊的农技问答助手。\n\n当前选中「${name}」，关于${name}的病虫害、用药、施肥问题，您都可以用大白话问我，也可以直接点下方推荐问题。其他作物也能问——点上方「其他作物」填一下作物名即可。回答都来自植保手册和技术资料，不会乱编，回答过程逐字流式呈现。`
 })
 
 const HISTORY_KEY = 'ylnz_qa_history'
@@ -144,6 +147,23 @@ onMounted(async () => {
   messages.value.push({ role: 'assistant', content: welcomeText.value })
 })
 
+/** 停止生成：中断 SSE 连接，保留已生成内容 */
+let abortCtrl: AbortController | null = null
+const stopGenerating = () => {
+  if (!abortCtrl) return
+  abortCtrl.abort()
+  abortCtrl = null
+}
+/** 重新生成：移除上一轮问答后按原问题再问一次 */
+const regenerate = (m: Msg) => {
+  const idx = messages.value.indexOf(m)
+  if (idx < 1 || sending.value) return
+  const q = messages.value[idx - 1]?.content
+  if (!q) return
+  messages.value.splice(idx - 1, 2)
+  send(q)
+}
+
 const send = async (text?: string) => {
   const q = (text ?? input.value).trim()
   if (!q || sending.value) return
@@ -154,15 +174,14 @@ const send = async (text?: string) => {
   await scrollToBottom()
 
   sending.value = true
-  const placeholder: Msg = { role: 'assistant', id: Date.now(), content: '', pending: true, streaming: true }
-  messages.value.push(placeholder)
+  // 每条消息本身是响应式对象：delta 直接改 msg.content 即可逐字渲染
+  const msg = reactive<Msg>({
+    role: 'assistant', id: Date.now(), content: '', pending: true,
+    streaming: true, phase: 'retrieving'
+  })
+  messages.value.push(msg)
   await scrollToBottom()
-
-  let full = ''
-  const finalize = (patch: Partial<Msg>) => {
-    const idx = messages.value.indexOf(placeholder)
-    if (idx !== -1) messages.value[idx] = { id: placeholder.id, role: 'assistant', content: full, sources: placeholder.sources, ...patch }
-  }
+  abortCtrl = new AbortController()
 
   try {
     await api.qaStream(
@@ -173,26 +192,41 @@ const send = async (text?: string) => {
       },
       (type, data) => {
         if (type === 'sources') {
-          placeholder.sources = data.sources
+          msg.sources = data.sources || []
+          msg.phase = 'generating'
+          scrollToBottom()
         } else if (type === 'delta') {
-          full += data.delta
-          placeholder.content = full
+          msg.content += data.delta || ''
+          msg.phase = 'generating'
           scrollToBottom()
         } else if (type === 'done') {
-          finalize({ usedFallback: data.usedFallback, noHit: !!data.noHit, streaming: false })
+          msg.pending = false
+          msg.streaming = false
+          msg.phase = 'done'
+          msg.usedFallback = data.usedFallback
+          msg.noHit = !!data.noHit
         }
-      }
+      },
+      abortCtrl.signal
     )
-    // 兜底：若服务端未发 done（连接中断）
-    if (messages.value.indexOf(placeholder) !== -1) {
-      finalize({ streaming: false })
+    // 兜底：连接中断未发 done
+    if (msg.pending) {
+      msg.pending = false
+      msg.streaming = false
+      msg.phase = 'done'
     }
   } catch (err) {
-    finalize({
-      content: full || `抱歉，回答失败了：${(err as Error).message}`,
-      streaming: false
-    })
+    const stopped = (err as Error)?.name === 'AbortError'
+    if (stopped) msg.stopped = true
+    if (!msg.content) {
+      msg.content = stopped ? '已停止生成，可点击「重新生成」再试。' : `抱歉，回答失败了：${(err as Error).message}`
+    }
+    msg.pending = false
+    msg.streaming = false
+    msg.phase = 'done'
+    if (!stopped) store.showToast((err as Error).message, 'error')
   } finally {
+    abortCtrl = null
     sending.value = false
     saveHistory()
     await scrollToBottom()
@@ -239,7 +273,7 @@ const toggleCite = (m: any) => {
   citeOpenId.value = citeOpenId.value === (m.id ?? -1) ? null : (m.id ?? -1)
 }
 
-/** 引用条目的出处文案：手册名 ・ 病害名（匹配度） */
+/** 引用条目的出处文案：手册名 ・ 病害名（检索相关度） */
 const citeRef = (s: any) => {
   const book = s.references?.[0] || (s.cropName ? `${s.cropName}植保知识库` : '平台植保知识库')
   return `${book} ・ ${s.name}`
@@ -291,7 +325,7 @@ const RAG_STEPS = [
   { icon: 'search', title: '知识检索', desc: '在本地植保知识库中按相关性召回 top-5 条目' },
   { icon: 'book', title: '提示词增强', desc: '命中资料注入系统提示词，限定模型只依据资料作答' },
   { icon: 'sparkle', title: '流式生成', desc: '大模型逐字生成回答，越库内容不掺入' },
-  { icon: 'check-circle', title: '引用溯源', desc: '回答下方展示引用条目与匹配度，可展开核对' }
+  { icon: 'check-circle', title: '引用溯源', desc: '回答下方展示引用条目与检索相关度，可展开核对' }
 ]
 </script>
 
@@ -426,7 +460,7 @@ const RAG_STEPS = [
           :class="{ 'is-open': customCropMode }"
           @click="customCropMode = !customCropMode"
         >
-          ✏️ 其他作物
+          其他作物
         </button>
       </div>
       <button v-if="messages.length > 1" class="crop-switch-bar__clear" @click="clearChat">
@@ -468,12 +502,15 @@ const RAG_STEPS = [
 
         <div class="msg__content">
           <div v-if="m.pending && !m.content" class="msg__bubble msg__bubble--loading">
-            <template v-if="!m.sources?.length">
+            <p v-if="m.phase === 'retrieving'" class="msg__searching">
+              <AppIcon name="database" :size="13" />
+              正在检索本地植保知识库…
               <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-            </template>
+            </p>
             <p v-else class="msg__searching">
-              <AppIcon name="database" :size="12" />
-              正在检索知识库：{{ m.sources[0]?.name }} 等 {{ m.sources.length }} 条相关资料…
+              <AppIcon name="sparkle" :size="13" />
+              已找到 {{ m.sources?.length || 0 }} 条资料，正在生成回答…
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
             </p>
           </div>
 
@@ -497,7 +534,7 @@ const RAG_STEPS = [
               </button>
             </div>
 
-            <!-- 📑 引用溯源区块（每条 AI 回答底部固定展示，点击展开原始片段） -->
+            <!-- 引用溯源区块（每条 AI 回答底部固定展示，点击展开原始片段） -->
             <div v-if="m.sources?.length" class="msg__cite">
               <button class="msg__cite-toggle" @click="toggleCite(m)">
                 <AppIcon name="book" :size="12" />
@@ -509,18 +546,18 @@ const RAG_STEPS = [
                   <p class="cite-item__ref">▶ {{ citeRef(s) }}</p>
                   <pre class="cite-item__excerpt">{{ s.excerpt || s.symptoms?.join('；') || '（暂无原文片段）' }}</pre>
                   <p class="cite-item__score">
-                    匹配度 {{ Math.round(s.score * 100) }}%<template v-if="s.cropName"> · {{ s.cropName }}</template>
+                    检索相关度 {{ Math.round(s.score * 100) }}%<template v-if="s.cropName"> · {{ s.cropName }}</template>
                   </p>
                   <!-- 跳转外部检索：百度 / 百度文库 -->
                   <div class="cite-item__links">
                     <a
                       :href="`https://www.baidu.com/s?wd=${encodeURIComponent((s.cropName ? s.cropName + ' ' : '') + (s.name || citeRef(s)))}`"
                       target="_blank" rel="noopener" class="cite-link cite-link--baidu"
-                    >🔍 百度搜索</a>
+                    >百度搜索（站外）</a>
                     <a
                       :href="`https://wenku.baidu.com/search?word=${encodeURIComponent((s.name || citeRef(s)).replace(/[《》]/g, ''))}`"
                       target="_blank" rel="noopener" class="cite-link cite-link--wenku"
-                    >📄 百度文库</a>
+                    >百度文库（站外）</a>
                   </div>
                 </div>
                 <p class="msg__cite-note">以上为知识库原文片段，回答内容均据此生成，可对照核查。点击「百度搜索 / 百度文库」可跳转外部资料延伸阅读。</p>
@@ -535,6 +572,9 @@ const RAG_STEPS = [
               <button class="msg__tool" :class="{ 'is-speaking': speakingId === (m.id ?? -1) }" @click="toggleSpeak(m)">
                 <AppIcon :name="speakingId === (m.id ?? -1) ? 'volume' : 'volume-off'" :size="12" />
                 {{ speakingId === (m.id ?? -1) ? '停止' : '朗读' }}
+              </button>
+              <button class="msg__tool" :disabled="sending" @click="regenerate(m)">
+                <AppIcon name="refresh" :size="12" /> 重新生成
               </button>
               <button
                 v-if="m.usedFallback && !m.noHit"
@@ -555,7 +595,7 @@ const RAG_STEPS = [
               <div v-for="s in m.sources" :key="s.name" class="kb-panel__item">
                 <div class="kb-panel__top">
                   <strong>{{ s.name }}</strong>
-                  <span class="kb-panel__score">{{ Math.round(s.score * 100) }}% 匹配</span>
+                  <span class="kb-panel__score">检索相关度 {{ Math.round(s.score * 100) }}%</span>
                 </div>
                 <p class="kb-panel__sym">{{ s.symptoms?.join('；') || '暂无症状描述' }}</p>
               </div>
@@ -564,16 +604,15 @@ const RAG_STEPS = [
           </template>
         </div>
       </div>
-    </div>
-
-    <!-- 快捷问题 -->
-    <div v-if="messages.length <= 1" class="quick">
-      <p class="quick__title">试试这样问</p>
-      <div class="quick__list">
-        <button v-for="q in quickQuestions" :key="q" class="quick__item" @click="send(q)">
-          {{ q }}
-          <AppIcon name="arrow-right" :size="13" />
-        </button>
+      <!-- 推荐问题放在消息流内，不独占固定视口高度 -->
+      <div v-if="messages.length <= 1" class="quick">
+        <p class="quick__title">试试这样问</p>
+        <div class="quick__list">
+          <button v-for="q in quickQuestions" :key="q" class="quick__item" @click="send(q)">
+            {{ q }}
+            <AppIcon name="arrow-right" :size="13" />
+          </button>
+        </div>
       </div>
     </div>
 
@@ -585,13 +624,17 @@ const RAG_STEPS = [
           v-model="input"
           class="composer__input"
           rows="1"
-          placeholder="用大白话描述您的问题…（Enter 发送，Shift+Enter 换行）"
+          placeholder="说说作物怎么了…"
           maxlength="200"
           :disabled="sending"
+          title="Enter 发送，Shift+Enter 换行"
           @input="autoGrow"
           @keydown.enter.exact.prevent="send()"
         ></textarea>
-        <button class="composer__send" :disabled="!input.trim() || sending" @click="send()">
+        <button v-if="sending" class="composer__stop" aria-label="停止生成" @click="stopGenerating">
+          <AppIcon name="x" :size="14" /> 停止生成
+        </button>
+        <button v-else class="composer__send" aria-label="发送问题" :disabled="!input.trim()" @click="send()">
           <AppIcon name="arrow-right" :size="17" :stroke="2.2" />
         </button>
       </div>
@@ -659,7 +702,7 @@ const RAG_STEPS = [
 }
 
 .page-head__sub {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -804,8 +847,9 @@ const RAG_STEPS = [
 /* 消息列表 */
 .msg-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 20px 20px 10px;
+  padding: 20px 20px 16px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -951,7 +995,7 @@ const RAG_STEPS = [
   gap: 5px;
   padding: 8px 10px;
   border-radius: var(--r-full);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: #1d4ed8;
   background: #eff6ff;
@@ -963,7 +1007,7 @@ const RAG_STEPS = [
   background: #dbeafe;
 }
 
-/* ===== 📑 引用溯源区块（折叠可展开） ===== */
+/* ===== 引用溯源区块（折叠可展开） ===== */
 .msg__cite {
   margin-top: 10px;
 }
@@ -988,7 +1032,7 @@ const RAG_STEPS = [
 
 .msg__cite-arrow {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   transition: transform var(--dur-base) var(--ease-out);
 }
@@ -1104,6 +1148,7 @@ const RAG_STEPS = [
 }
 
 .msg__tool {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1121,7 +1166,7 @@ const RAG_STEPS = [
 }
 
 .msg__fallback {
-  font-size: 11.5px;
+  font-size: 12.5px;
   padding: 2px 7px;
   border-radius: 4px;
   background: var(--c-warning-bg);
@@ -1202,7 +1247,7 @@ const RAG_STEPS = [
 
 /* 快捷问题 */
 .quick {
-  padding: 4px 16px 12px;
+  padding: 0;
   flex-shrink: 0;
 }
 
@@ -1274,7 +1319,7 @@ const RAG_STEPS = [
 
 .composer__input {
   flex: 1;
-  min-height: 44px;
+  min-height: 48px;
   max-height: 112px;
   padding: 11px 0;
   font-size: 15px;
@@ -1294,8 +1339,8 @@ const RAG_STEPS = [
 }
 
 .composer__send {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   margin-bottom: 2px;
   border-radius: 50%;
   display: grid;
@@ -1309,6 +1354,24 @@ const RAG_STEPS = [
 .composer__send:disabled {
   background: var(--c-line);
   color: var(--c-text-4);
+}
+
+.composer__stop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  min-width: 88px;
+  padding: 0 12px;
+  margin-bottom: 2px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-full);
+  background: #fff;
+  color: var(--c-text-2);
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
 }
 
 .composer__tip {
@@ -1440,7 +1503,7 @@ const RAG_STEPS = [
   position: absolute;
   top: 7px;
   left: 8px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-primary-300);
 }
@@ -1463,7 +1526,7 @@ const RAG_STEPS = [
 }
 
 .rag-step small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.5;
   color: var(--c-text-3);
 }
@@ -1566,7 +1629,7 @@ const RAG_STEPS = [
   flex-shrink: 0;
   padding: 2px 7px;
   border-radius: 7px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   letter-spacing: 0.5px;
   color: var(--c-primary-700);
@@ -1587,7 +1650,7 @@ const RAG_STEPS = [
 
 .rag-hit__name em {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--c-text-3);
   padding: 1px 6px;
@@ -1600,7 +1663,7 @@ const RAG_STEPS = [
 
 .rag-hit__sym {
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
   white-space: nowrap;
   overflow: hidden;

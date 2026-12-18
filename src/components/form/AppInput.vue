@@ -168,7 +168,7 @@ const realType = computed(() =>
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: #b33a30;
   margin: 5px 2px 0;
   text-align: left;
@@ -184,7 +184,7 @@ const realType = computed(() =>
   background: #fbe4e1;
   border: 1px solid #e8b8b1;
   color: #b33a30;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   display: grid;
   place-items: center;

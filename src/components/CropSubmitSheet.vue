@@ -288,7 +288,7 @@ const submit = async () => {
 }
 
 .cs__sub {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-top: 3px;
 }
@@ -322,7 +322,7 @@ const submit = async () => {
 }
 
 .cs__label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-2);
 }
@@ -359,7 +359,7 @@ const submit = async () => {
   position: absolute;
   right: 10px;
   bottom: 8px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 

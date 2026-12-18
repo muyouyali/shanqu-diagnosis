@@ -9,6 +9,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import SceneryBanner from '@/components/SceneryBanner.vue'
 import AuthSheet from '@/components/AuthSheet.vue'
 import { useAppStore } from '@/stores/app'
+import { fmtDateTime, fmtDateOnly } from '@/data/time'
 import { provinceOfRegion } from '@/data/regions'
 import { myLocalSubs } from '@/data/localSubs'
 import CropEmoji from '@/components/CropEmoji.vue'
@@ -194,7 +195,7 @@ const pendingCount = computed(() =>
 /** 概览四项指标 */
 const overview = computed(() => {
   const total = records.value.length
-  const days = new Set(records.value.map((r) => r.createdAt.slice(0, 10))).size
+  const days = new Set(records.value.map((r) => fmtDateOnly(r.createdAt))).size
   const crops = new Set(records.value.map((r) => r.cropId)).size
   const high = records.value.filter((r) => r.gate?.needHumanReview).length
   return [
@@ -216,7 +217,7 @@ const recoveryStat = computed(() => {
   return { total: marked.length, better, rate: Math.round((better / marked.length) * 100) }
 })
 
-const fmtDate = (s: string) => (s || '').slice(5, 16).replace('T', ' ')
+const fmtDate = (s: string) => fmtDateTime(s)
 
 // ===== 我的作物共建（提交记录 / 审核进度 / 审核结果） =====
 const mySubs = ref<CropSubmission[]>([])
@@ -304,11 +305,11 @@ onMounted(async () => {
           <div class="pf-hero__info">
             <h1>
               {{ store.user.nickname }}
-              <span v-if="store.isExpert" class="pf-role pf-role--expert">🎓 专家</span>
-              <span v-else class="pf-role">🌾 农户</span>
+              <span v-if="store.isExpert" class="pf-role pf-role--expert">专家</span>
+              <span v-else class="pf-role">农户</span>
             </h1>
             <p><AppIcon name="map-pin" :size="11" /> {{ store.user.region || store.region }} · {{ defaults[store.user.region] || '山地种植户' }}</p>
-            <p><AppIcon name="clock" :size="11" /> 加入于 {{ store.user.createdAt.slice(0, 10) }}</p>
+            <p><AppIcon name="clock" :size="11" /> 加入于 {{ fmtDateOnly(store.user.createdAt) }}</p>
           </div>
         </div>
         <button v-if="pendingCount > 0" class="pf-hero__notice" @click="router.push('/messages-page')">
@@ -698,7 +699,7 @@ onMounted(async () => {
 }
 
 .pf-role {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 2px 9px;
   border-radius: var(--r-full);
@@ -825,14 +826,14 @@ onMounted(async () => {
 
 .pf-stat__value em {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--c-text-4);
   margin-left: 2px;
 }
 
 .pf-stat__label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -882,13 +883,13 @@ onMounted(async () => {
 }
 
 .pf-latest__body small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
 .pf-overview__empty {
   margin-top: 12px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   text-align: center;
   padding: 12px;
@@ -933,7 +934,7 @@ onMounted(async () => {
 }
 
 .pf-recover small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -954,7 +955,7 @@ onMounted(async () => {
   border-radius: 15px;
   background: var(--c-bg-card);
   border: 1px solid var(--c-line-soft);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-2);
   box-shadow: var(--sh-xs);
@@ -1107,13 +1108,13 @@ onMounted(async () => {
 }
 
 .pf-row__body small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
 .pf-row__badge {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #fff;
   background: var(--c-danger);
@@ -1284,7 +1285,7 @@ onMounted(async () => {
 }
 
 .pf-contrib__loading {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   padding: 6px 0;
 }
@@ -1358,7 +1359,7 @@ onMounted(async () => {
 
 .pf-sub__body em {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: var(--r-full);
@@ -1369,7 +1370,7 @@ onMounted(async () => {
 .pf-sub__body small {
   display: block;
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   line-height: 1.5;
 }
@@ -1398,7 +1399,7 @@ onMounted(async () => {
 
 .pf-sub__status {
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   padding: 3px 9px;
   border-radius: var(--r-full);
@@ -1419,7 +1420,7 @@ onMounted(async () => {
 }
 
 .pf-contrib__empty small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 

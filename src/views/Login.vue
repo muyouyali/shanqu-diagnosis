@@ -110,7 +110,7 @@ const onLogin = async (payload: { account: string; password: string; remember: b
   errMsg.value = ''
   try {
     const res = await api.login({ account: payload.account, password: payload.password })
-    store.setAuth(res.token, res.user)
+    store.setAuth(res.token, res.user, payload.remember)
     store.showToast(`欢迎回来，${res.user.nickname || '农户朋友'}`, 'success')
     goIn()
     // 成功后不复位 busy：路由即将切换，保持按钮禁用堵住切换间隙的重复提交窗口
@@ -249,6 +249,8 @@ const demo = async (role: 'user' | 'expert') => {
 type QuickProvider = 'wechat' | 'email' | 'phone'
 const otherOpen = ref<QuickProvider | null>(null)
 const wechatReal = ref(false)
+/** 微信开放平台是否真实启用：未启用时入口灰显为「即将开放」 */
+const wechatEnabled = ref<boolean | null>(null)
 const wechatQrUrl = ref('')
 const wechatErr = ref('')
 const wechatMissing = ref<string[]>([])
@@ -277,6 +279,7 @@ const otherLogin = async (p: QuickProvider) => {
     otherOpen.value = p
     try {
       const cfg = await api.wechatConfig()
+      wechatEnabled.value = !!cfg.enabled
       wechatMissing.value = cfg.missing || []
       if (cfg.enabled) {
         const qr = await api.wechatQr()
@@ -496,6 +499,7 @@ onMounted(() => {
     tipIdx.value = (tipIdx.value + 1) % TIPS.length
   }, 4200)
   window.addEventListener('message', onOauthMessage)
+  api.wechatConfig().then((c) => { wechatEnabled.value = !!c.enabled }).catch(() => { wechatEnabled.value = false })
   // 知识库统计动态拉取（失败走兜底文案）
   api
     .kbStats()
@@ -551,7 +555,7 @@ const LEGAL = {
         <span class="lg__logo-ico"><AppIcon name="leaf" :size="20" :stroke="2" /></span>
         云岭农诊
       </span>
-      <span class="lg__region lg__region--soft">📍 服务云南山地特色作物</span>
+      <span class="lg__region lg__region--soft">服务云南山地特色作物</span>
     </div>
 
     <!-- 登录卡 -->
@@ -738,7 +742,13 @@ const LEGAL = {
         <div class="lg-other">
           <small>其他方式登录 / 注册</small>
           <div class="lg-other__btns">
-            <button type="button" class="lg-other__item" title="微信登录" @click="otherLogin('wechat')">
+            <button
+              type="button"
+              class="lg-other__item"
+              :class="{ 'lg-other__item--pending': wechatEnabled === false }"
+              :title="wechatEnabled === false ? '微信开放平台尚未配置，正式上线后开放' : '微信登录'"
+              @click="otherLogin('wechat')"
+            >
               <span class="lg-other__ico">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M9.5 4C5.9 4 3 6.4 3 9.4c0 1.7 1 3.3 2.5 4.3l-.6 2.3 2.6-1.3c.6.2 1.3.3 2 .3" />
@@ -749,7 +759,7 @@ const LEGAL = {
                   <circle cx="16.5" cy="12" r="0.4" fill="currentColor" />
                 </svg>
               </span>
-              <em>微信</em>
+              <em>{{ wechatEnabled === false ? '微信·即将开放' : '微信' }}</em>
             </button>
             <button type="button" class="lg-other__item" title="邮箱登录 / 注册" @click="otherLogin('email')">
               <span class="lg-other__ico">
@@ -817,7 +827,7 @@ const LEGAL = {
       <span class="lg-legal__sep">·</span>
       <button type="button" @click="legalOpen = 'privacy'">隐私政策</button>
       <span class="lg-legal__sep">·</span>
-      <span>演示环境未备案</span>
+      <span>演示环境 · 数据仅用于功能体验</span>
       <span class="lg-legal__sep">·</span>
       <span>© 2026 云岭农诊 · 传智杯参赛作品</span>
     </footer>
@@ -829,7 +839,7 @@ const LEGAL = {
           <div class="legal-box">
             <header class="legal-box__head">
               <b>{{ LEGAL[legalOpen].title }}</b>
-              <button type="button" @click="legalOpen = ''" aria-label="关闭">✕</button>
+              <button type="button" @click="legalOpen = ''" aria-label="关闭"><AppIcon name="x" :size="16" /></button>
             </header>
             <div class="legal-box__body">
               <p v-for="(line, i) in LEGAL[legalOpen].lines" :key="i">{{ line }}</p>
@@ -847,8 +857,8 @@ const LEGAL = {
           <!-- 微信：真实扫码（已配置开放平台） -->
           <div v-if="otherOpen === 'wechat'" class="om">
             <header class="om__head">
-              <b>微信授权登录</b>
-              <button type="button" class="om__close" @click="closeOther">✕</button>
+              <b>微信授权登录{{ wechatReal ? '' : '（演示模拟）' }}</b>
+              <button type="button" class="om__close" aria-label="关闭" @click="closeOther"><AppIcon name="x" :size="16" /></button>
             </header>
             <div class="om__body om__body--qr">
               <template v-if="wechatReal">
@@ -871,13 +881,13 @@ const LEGAL = {
                   <div class="qr__grid">
                     <i v-for="n in 49" :key="n" :class="{ on: pseudoQr(n) }" />
                   </div>
-                  <div class="qr__scan">{{ scanning ? '✓ 已授权' : '请使用微信扫一扫' }}</div>
+                  <div class="qr__scan">{{ scanning ? '已授权' : '请使用微信扫一扫' }}</div>
                 </div>
                 <p class="om__note om__note--center">
                   当前为演示版本，微信登录采用模拟体验模式
                 </p>
                 <AppButton block variant="primary" :loading="scanning" @click="oauthSubmit">
-                  {{ scanning ? '✓ 授权成功，正在进入…' : '模拟微信扫码成功' }}
+                  {{ scanning ? '授权成功，正在进入…' : '模拟微信扫码成功' }}
                 </AppButton>
               </template>
               <p v-if="wechatErr" class="om__note" style="color: #ffb3ab">{{ wechatErr }}</p>
@@ -888,7 +898,7 @@ const LEGAL = {
           <div v-else class="om">
             <header class="om__head">
               <b>{{ PROVIDER_META[otherOpen].name }}登录 / 注册</b>
-              <button type="button" class="om__close" @click="closeOther">✕</button>
+              <button type="button" class="om__close" aria-label="关闭" @click="closeOther"><AppIcon name="x" :size="16" /></button>
             </header>
             <div class="om__body">
               <label class="lg-field">
@@ -925,7 +935,7 @@ const LEGAL = {
                 <button type="button" class="lg-role" :class="{ 'is-on': quickRole === 'expert' }" @click="quickRole = 'expert'">我是专家</button>
               </div>
               <label v-if="quickRole === 'expert'" class="lg-field">
-                <span class="lg-field__label">📍 驻点地区</span>
+                <span class="lg-field__label">驻点地区</span>
                 <input v-model="quickRegion" class="lg-field__input" placeholder="如：文山市" />
               </label>
 
@@ -1296,7 +1306,7 @@ const LEGAL = {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: #6e7c73;
   letter-spacing: 1px;
   white-space: nowrap;
@@ -1461,7 +1471,7 @@ const LEGAL = {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: #6e7c73;
   letter-spacing: 1px;
   white-space: nowrap;
@@ -1513,6 +1523,20 @@ const LEGAL = {
 .lg-other__item:active .lg-other__ico {
   transform: scale(0.94);
 }
+
+/* 微信未配置：灰显并标注「即将开放」，不与已启用渠道同等展示 */
+.lg-other__item--pending .lg-other__ico {
+  color: #7d8a81;
+  border-color: #e2e8e4;
+  background: #f4f6f4;
+}
+.lg-other__item--pending:hover .lg-other__ico {
+  background: #f4f6f4;
+  border-color: #e2e8e4;
+  transform: none;
+  box-shadow: none;
+}
+.lg-other__item--pending em { color: #7d8a81; }
 
 .lg-other__item em {
   font-style: normal;
@@ -1569,7 +1593,7 @@ const LEGAL = {
   border-radius: 12px;
   background: #f7f9f5;
   border: 1px solid #e8eee4;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.7;
   color: #4e5d54;
   text-align: left;
@@ -1580,7 +1604,7 @@ const LEGAL = {
   margin-right: 7px;
   padding: 1px 7px;
   border-radius: 6px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   background: #1f6b4a;
   color: #fff;
 }
@@ -1592,7 +1616,7 @@ const LEGAL = {
   justify-content: center;
   gap: 7px;
   margin-top: 10px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   letter-spacing: 0.4px;
   color: #5e6b63;
 }
@@ -1632,7 +1656,7 @@ const LEGAL = {
 /* 卡内页脚（弱化） */
 .lg-footnote {
   margin-top: 7px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   letter-spacing: 1px;
   color: #8a9a90;
 }
@@ -1648,7 +1672,7 @@ const LEGAL = {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.74);
   text-align: center;
 }
@@ -1877,7 +1901,7 @@ const LEGAL = {
 }
 
 .om__note {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: #5e6b63;
   line-height: 1.7;
   margin-bottom: 12px;
@@ -2060,7 +2084,7 @@ const LEGAL = {
   justify-content: center;
   gap: 4px 14px;
   margin-top: 8px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   color: #8a9a90;
 }

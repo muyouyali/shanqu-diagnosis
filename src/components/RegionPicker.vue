@@ -278,7 +278,7 @@ const locateMe = async () => {
 }
 
 .region-btn__switch {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
@@ -338,7 +338,7 @@ const locateMe = async () => {
 }
 
 .sheet__head p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-top: 3px;
 }
@@ -417,7 +417,7 @@ const locateMe = async () => {
 }
 
 .locate-btn__txt small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: rgba(255, 255, 255, 0.72);
 }
 
@@ -554,7 +554,7 @@ const locateMe = async () => {
 
 .prov-tab__badge {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 4px;
@@ -567,7 +567,7 @@ const locateMe = async () => {
 }
 
 .sheet__note {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-bottom: 4px;
 }

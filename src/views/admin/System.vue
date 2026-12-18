@@ -2,7 +2,9 @@
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import api from '@/api'
+import { fmtTime } from '@/data/time'
 import type { HealthResponse, MetricsResponse } from '@/types'
 
 const store = useAppStore()
@@ -35,14 +37,19 @@ const refreshStatus = async () => {
   }
 }
 
+const resetOpen = ref(false)
+const resetting = ref(false)
 const resetDemo = async () => {
-  if (!confirm('重置演示数据？将恢复为初始的多样化模拟诊断记录。')) return
+  resetting.value = true
   try {
     await api.resetDemo()
     store.showToast('演示数据已重置', 'success')
+    resetOpen.value = false
     await load()
   } catch (err) {
     store.showToast((err as Error).message, 'error')
+  } finally {
+    resetting.value = false
   }
 }
 
@@ -120,7 +127,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="kv">
               <span class="kv__k">密钥</span>
-              <span class="kv__v mono">{{ health?.ai.keyMasked }}</span>
+              <span class="kv__v mono">{{ health?.ai.keyStatus || (health?.ai.configured ? '已配置' : '未配置') }}</span>
             </div>
             <div class="kv">
               <span class="kv__k">协议</span>
@@ -189,7 +196,7 @@ onBeforeUnmount(() => {
           <div v-for="(h, i) in metrics.history.slice(-8).reverse()" :key="i" class="call-item">
             <span class="call-item__dot"></span>
             <span class="call-item__model mono">{{ h.model }}</span>
-            <span class="call-item__time">{{ new Date(h.at).toLocaleTimeString('zh-CN') }}</span>
+            <span class="call-item__time">{{ fmtTime(h.at) }}</span>
             <span class="call-item__latency">{{ h.latencyMs }}ms</span>
             <span class="call-item__token">{{ h.tokens }} tokens</span>
           </div>
@@ -206,19 +213,29 @@ onBeforeUnmount(() => {
           <button class="btn btn--outline" :disabled="refreshing" @click="refreshStatus">
             <AppIcon name="refresh" :size="16" /> {{ refreshing ? '刷新中…' : '刷新状态' }}
           </button>
-          <button class="btn btn--outline" @click="resetDemo">
+          <button v-if="store.user?.canManage" class="btn btn--outline" @click="resetOpen = true">
             <AppIcon name="database" :size="16" /> 重置演示数据
           </button>
         </div>
         <div class="hint-box hint-box--warn">
           <AppIcon name="alert" :size="13" />
           <span>
-            演示数据标记为 isDemo，与真实诊断记录区分存储。正式使用时建议清空演示数据，避免影响统计真实性。
+            演示数据标记为 isDemo，与真实诊断记录区分存储。演示专家账号为只读，重置/清空等运维操作仅管理员可执行。
           </span>
         </div>
       </div>
     </template>
   </div>
+  <ConfirmDialog
+    :open="resetOpen"
+    title="重置演示数据"
+    description="将恢复为初始的多样化模拟诊断记录，当前演示记录会被覆盖。"
+    :impact="['仅影响标记为 isDemo 的演示数据', '真实诊断记录、知识库与账号数据不受影响', '操作将写入管理审计日志']"
+    confirm-text="确认重置"
+    :busy="resetting"
+    @confirm="resetDemo"
+    @cancel="resetOpen = false"
+  />
 </template>
 
 <style scoped>
@@ -303,7 +320,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: flex-end;
   gap: 3px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   flex-shrink: 0;
 }
@@ -348,7 +365,7 @@ onBeforeUnmount(() => {
 }
 
 .panel__sub {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -429,7 +446,7 @@ onBeforeUnmount(() => {
 }
 
 .stat__label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   text-align: center;
 }
@@ -474,7 +491,7 @@ onBeforeUnmount(() => {
   padding: 10px 13px;
   border-radius: var(--r-sm);
   background: var(--c-bg-muted);
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 .call-item__dot {

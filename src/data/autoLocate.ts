@@ -14,31 +14,17 @@ export const autoLocateOnce = async () => {
   if (localStorage.getItem(AUTO_FLAG) || localStorage.getItem(PIN_FLAG)) return
   localStorage.setItem(AUTO_FLAG, '1')
   try {
-    let name = ''
-    try {
-      const r = await fetch('https://api.bigdatacloud.net/data/client-info', {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(6000)
-      })
-      if (r.ok) {
-        const j = await r.json()
-        name = j.city || j.principalSubdivision || ''
+    // 统一走自家 /api/geo/ip 服务端中转：浏览器不直连外部服务，控制台不出现 CORS/ERR_ABORTED
+    const r = await fetch('/api/geo/ip', { signal: AbortSignal.timeout(5000) })
+    if (r.ok) {
+      const j = await r.json()
+      const names: string[] = j.names || []
+      const name = names.find((n) => matchRegionOf(n)) || ''
+      if (name && store.region !== matchRegionOf(name)) {
+        const matched = matchRegionOf(name)!
+        store.setRegion(matched)
+        store.showToast(`已按当前网络位置定位到 ${matched}，天气与作物随之更新`, 'success')
       }
-    } catch { /* 下一个 */ }
-    if (!name) {
-      try {
-        const r = await fetch('https://ipapi.co/json/', { signal: AbortSignal.timeout(6000) })
-        if (r.ok) {
-          const j = await r.json()
-          name = j.city || j.region || ''
-        }
-      } catch { /* 放弃 */ }
-    }
-    if (!name) return
-    const matched = matchRegionOf(name)
-    if (matched && matched !== store.region) {
-      store.setRegion(matched)
-      store.showToast(`已按当前网络位置定位到 ${matched}，天气与作物随之更新`, 'success')
     }
   } catch {
     /* 静默失败，保留默认地区 */

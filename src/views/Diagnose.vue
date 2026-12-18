@@ -52,6 +52,18 @@ interface AgentLog {
 const agentLogs = ref<AgentLog[]>([])
 const agentOpen = ref(true)
 const agentRunning = computed(() => submitting.value)
+/** 真实阶段进度：只展示服务端工作流上报的事件，不自行推进 Agent */
+const stageEvents = ref<{ stage: string; agent: string; status: string; publicMessage: string; durationMs?: number; at: number }[]>([])
+const publicMessage = ref('')
+const elapsedMs = ref(0)
+const eta = ref<{ p50Sec: number; p95Sec: number; basedOn: number } | null>(null)
+const diagTaskId = ref('')
+const cancelling = ref(false)
+const cancelled = ref(false)
+const STAGE_ICON: Record<string, string> = { triage: 'camera', safety_gate: 'shield', treatment: 'flask', complete: 'check' }
+const STAGE_STEP: Record<string, number> = { triage: 0, safety_gate: 1, treatment: 2, complete: 3 }
+const elapsedText = computed(() => `${Math.round(elapsedMs.value / 1000)} 秒`)
+const etaText = computed(() => eta.value ? `参考近期真实耗时：约 ${eta.value.p50Sec}–${eta.value.p95Sec} 秒（基于 ${eta.value.basedOn} 次实测）` : '正在统计近期真实耗时，稍后给出参考区间')
 /** 低置信度（<85%）→ 显示「提交专家人工复核」蓝色主按钮 */
 const needReview = ref(false)
 const reviewSubmitting = ref(false)
@@ -77,26 +89,28 @@ const finishLog = (text: string, state: AgentLogState = 'done') => {
   last.ts = nowTs()
 }
 
-/** 结果到达后，把三个 Agent 的结论按顺序流式点亮（模拟真实推理时序）；返回置信度百分比 */
-const streamAgentLogs = async (result: any): Promise<number> => {
+/** 用服务端真实阶段事件增量渲染日志：running→进行中，done→完成，绝不补写不存在的 Agent */
+const syncStages = (events: typeof stageEvents.value) => {
+  events.forEach((ev, idx) => {
+    if (idx < stageEvents.value.length) return
+    stageEvents.value.push(ev)
+    const icon = STAGE_ICON[ev.stage] || 'sparkle'
+    if (ev.status === 'running') {
+      pushLog(icon, ev.agent, ev.publicMessage, 'loading')
+    } else {
+      const last = agentLogs.value[agentLogs.value.length - 1]
+      if (last && last.state === 'loading' && last.agent === ev.agent) finishLog(ev.publicMessage, 'done')
+      else pushLog(icon, ev.agent, ev.publicMessage, 'done')
+    }
+    activeStep.value = STAGE_STEP[ev.stage] ?? activeStep.value
+  })
+  if (events.length) publicMessage.value = events[events.length - 1].publicMessage
+}
+
+/** 结果到达后只做结论判定，不再伪造阶段日志 */
+const applyResult = (result: any): number => {
   const top = result.diagnosis?.results?.[0]
-  const kbCount = result.kbSources?.length || 0
-  const similar = result.diagnosis?.results?.[1]?.name
-  const lesion =
-    result.diagnosis?.noticed?.[0] || top?.symptomMatch?.[0] || '病斑特征区域'
-
-  finishLog(`识别作物：${result.cropName}；检测病灶部位：${lesion}`)
-  await sleep(650)
-  pushLog('📚', 'RAG 检索 Agent', '基于作物与病灶，检索本地植保知识库…')
-  await sleep(550)
-  finishLog(`检索得到 ${kbCount} 条相关植保知识库片段`)
-  await sleep(650)
-  pushLog('✅', '置信复核 Agent', '正在计算病害置信分数，校验相似病害…')
-  await sleep(550)
   const pct = Math.round((top?.confidence ?? 0) * 100)
-  finishLog(`识别置信度：${pct}%；排除相似病害：${similar || '无高相似干扰项'}`)
-
-  // 置信度 ≥85% 直接出报告；<85% 日志末尾黄色警告 + 蓝色复核按钮
   needReview.value = pct < 85
   lastRecord.value = {
     recordId: result.recordId,
@@ -105,11 +119,21 @@ const streamAgentLogs = async (result: any): Promise<number> => {
     aiDisease: top?.name || '',
     image: image.value || ''
   }
-  if (needReview.value) {
-    await sleep(420)
-    pushLog('⚠️', '置信复核 Agent', '置信度偏低，建议提交农技专家人工复核', 'warn')
-  }
   return pct
+}
+
+/** 取消诊断：通知服务端不落库，前端停止轮询 */
+const cancelDiagnose = async () => {
+  if (!diagTaskId.value || cancelling.value) return
+  cancelling.value = true
+  try {
+    await api.cancelDiagnose(diagTaskId.value)
+    cancelled.value = true
+  } catch {
+    store.showToast('取消失败，请稍后重试', 'error')
+  } finally {
+    cancelling.value = false
+  }
 }
 
 /** 提交专家人工复核（低置信度路径，先弹确认弹窗） */
@@ -134,7 +158,7 @@ const submitReview = async () => {
       aiConfidence: lastRecord.value.confidencePct / 100
     })
     reviewDone.value = true
-    pushLog('📨', '复核调度 Agent', '复核工单已推送至专家端，专家意见将通过消息通知您', 'done')
+    pushLog('mail', '复核调度 Agent', '复核工单已推送至专家端，专家意见将通过消息通知您', 'done')
     store.showToast('工单已提交成功，请等待专家处理', 'success')
     setTimeout(() => router.replace(`/result/${lastRecord.value!.recordId}`), 1100)
   } catch (e) {
@@ -176,7 +200,47 @@ onMounted(async () => {
 })
 
 /** 图片压缩：保证上传体积可控，同时不损失诊断所需的细节 */
-const compressImage = (file: File): Promise<string> =>
+/** 上传前质量自检：亮度（过暗/过曝）、清晰度（梯度能量）、病部细节占比，均为提示不拦截 */
+const inspectQuality = (source: HTMLCanvasElement): string[] => {
+  const sw = Math.min(160, source.width)
+  const sh = Math.max(1, Math.round((source.height * sw) / source.width))
+  const probe = document.createElement('canvas')
+  probe.width = sw
+  probe.height = sh
+  const pctx = probe.getContext('2d', { willReadFrequently: true })
+  if (!pctx) return []
+  pctx.drawImage(source, 0, 0, sw, sh)
+  const { data } = pctx.getImageData(0, 0, sw, sh)
+  const n = sw * sh
+  const gray = new Float32Array(n)
+  let sum = 0
+  for (let i = 0; i < n; i++) {
+    const o = i * 4
+    const g = 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2]
+    gray[i] = g
+    sum += g
+  }
+  const mean = sum / n
+  let energy = 0
+  let edge = 0
+  const cells = Math.max(1, (sw - 1) * (sh - 1))
+  for (let y = 1; y < sh; y++) {
+    for (let x = 1; x < sw; x++) {
+      const i = y * sw + x
+      const g = Math.abs(gray[i] - gray[i - 1]) + Math.abs(gray[i] - gray[i - sw])
+      energy += g
+      if (g > 24) edge++
+    }
+  }
+  const issues: string[] = []
+  if (mean < 55) issues.push('画面偏暗，建议顺光重拍')
+  else if (mean > 210) issues.push('画面过曝，建议避开强光直射')
+  if (energy / cells < 6) issues.push('画面可能模糊，请对焦后重拍')
+  if (edge / cells < 0.02) issues.push('病部细节偏少，建议让病叶占据画面主体')
+  return issues
+}
+
+const compressImage = (file: File): Promise<{ dataUrl: string; issues: string[] }> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = (e) => {
@@ -195,7 +259,7 @@ const compressImage = (file: File): Promise<string> =>
         const ctx = canvas.getContext('2d')
         if (!ctx) return reject(new Error('canvas 不可用'))
         ctx.drawImage(img, 0, 0, width, height)
-        resolve(canvas.toDataURL('image/jpeg', 0.86))
+        resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.86), issues: inspectQuality(canvas) })
       }
       img.onerror = () => reject(new Error('图片解析失败'))
       img.src = e.target?.result as string
@@ -205,7 +269,8 @@ const compressImage = (file: File): Promise<string> =>
   })
 
 /** 文件接入统一入口：点击选择 / 拖拽放入共用（类型与大小前置校验 + 压缩） */
-const acceptFile = async (file: File) => {
+const qualityTips = ref<string[]>([])
+const acceptFile = async (file: File, checkQuality = true) => {
   // 前置校验①：文件类型（只允许 jpg/png/jpeg，拦截 heic/gif 等）
   const okType =
     ['image/jpeg', 'image/png'].includes(file.type) ||
@@ -221,8 +286,13 @@ const acceptFile = async (file: File) => {
   }
 
   try {
-    image.value = await compressImage(file)
+    const { dataUrl, issues } = await compressImage(file)
+    image.value = dataUrl
     fileName.value = file.name
+    qualityTips.value = checkQuality ? issues : []
+    if (checkQuality && issues.length) {
+      store.showToast('照片质量可能影响识别，建议查看提示后重拍', 'error')
+    }
   } catch (err) {
     store.showToast((err as Error).message, 'error')
   }
@@ -283,7 +353,7 @@ const useExample = async (ex: (typeof examples)[number]) => {
     const resp = await fetch(ex.img)
     const blob = await resp.blob()
     const file = new File([blob], `${ex.disease}.jpg`, { type: 'image/jpeg' })
-    await acceptFile(file)
+    await acceptFile(file, false)
     store.showToast(`已填入「${ex.label}·${ex.disease}」示例，点「开始诊断」即可体验`, 'success')
   } catch {
     store.showToast('示例图加载失败，请手动上传照片', 'error')
@@ -295,6 +365,7 @@ const useExample = async (ex: (typeof examples)[number]) => {
 const clearImage = () => {
   image.value = ''
   fileName.value = ''
+  qualityTips.value = []
 }
 
 const resetForm = () => {
@@ -324,21 +395,22 @@ const submit = async () => {
 
   submitting.value = true
   activeStep.value = 0
-  // 复位推理日志面板：默认展开并输出第一条 Agent 日志
   agentLogs.value = []
+  stageEvents.value = []
   needReview.value = false
   reviewDone.value = false
   lastRecord.value = null
+  cancelled.value = false
+  elapsedMs.value = 0
+  eta.value = null
+  publicMessage.value = '任务已提交，等待服务端返回真实阶段…'
   agentOpen.value = true
-  pushLog('🧠', '视觉识别 Agent', '正在解析图片，识别作物种类，定位病灶区域…')
 
-  // 模拟阶段推进（真实耗时由后端返回，此处仅做视觉反馈）
-  const stepTimer = setInterval(() => {
-    if (activeStep.value < steps.length - 1) activeStep.value++
-  }, 1400)
+  // 仅做本地计时，不自行推进 Agent 阶段
+  const startedAt = Date.now()
+  const clock = setInterval(() => { elapsedMs.value = Date.now() - startedAt }, 1000)
 
   try {
-    // 优先异步任务模式：提交立即返回，后台执行，避免托管网关 60s 掐断（504）
     const payload = {
       cropId: isCustomCrop.value ? 'auto' : currentCrop.value?.id || 'auto',
       customCrop: isCustomCrop.value ? customCropName.value.trim() || undefined : undefined,
@@ -354,51 +426,59 @@ const submit = async () => {
     let result: any = null
     try {
       const { taskId } = await api.submitDiagnose(payload)
+      diagTaskId.value = taskId
       for (let i = 0; i < 250; i++) {
-        await new Promise((r) => setTimeout(r, 1200))
+        if (cancelled.value) break
+        await sleep(1000)
         const st = await api.pollDiagnoseTask(taskId)
+        if (st.stages) syncStages(st.stages)
+        if (typeof st.elapsedMs === 'number') elapsedMs.value = st.elapsedMs
+        if (st.eta) eta.value = st.eta
         if (st.status === 'done') {
           result = st as any
           break
         }
+        if (st.status === 'cancelled') break
         if (st.status === 'error') {
-          // 业务错误（AI 样例拦截：非植株/无病灶、任务失败等）：标记后直接抛出，禁止降级重试
           const bizErr = new Error(st.error || '诊断失败，请重试') as Error & { bizError?: boolean }
           bizErr.bizError = true
           throw bizErr
         }
       }
+      if (cancelled.value) {
+        store.showToast('诊断已取消，未写入档案', 'info')
+        return
+      }
       if (!result) throw new Error('TASK_TIMEOUT')
     } catch (e: any) {
       if (e?.bizError) throw e
       if (e?.message === 'TASK_TIMEOUT') throw new Error('诊断超时，请稍后重试')
-      // 限流 / 超时等 HTTP 层错误：直接提示，不降级（降级会造成重复真实诊断）
       if (e?.httpStatus === 429 || e?.message?.includes('超时')) throw e
-      // 仅当异步接口不可用（纯静态部署 404 / 网络异常）→ 同步调用兜底
       if (e?.httpStatus && e.httpStatus !== 404) throw e
       result = await api.diagnose(payload)
     }
 
     store.setLastResult(result, image.value)
-    clearInterval(stepTimer)
+    clearInterval(clock)
     activeStep.value = steps.length
+    publicMessage.value = '诊断报告已生成'
 
-    // 三个 Agent 结论依次流式点亮（视觉识别 → RAG 检索 → 置信复核）
-    const pct = await streamAgentLogs(result)
-
-    // 诊断完成后统一进入完整诊断报告；低置信度在报告页内可一键申请人工复核（功能不丢失）
+    const pct = applyResult(result)
     submitting.value = false
     store.showToast(
-      needReview.value ? `诊断完成，置信度 ${pct}%，可在报告中申请人工复核` : '诊断完成',
+      needReview.value ? `诊断完成，模型把握度 ${pct}%，可在报告中申请人工复核` : '诊断完成',
       needReview.value ? 'info' : 'success'
     )
     setTimeout(() => router.replace(`/result/${result.recordId}`), 700)
   } catch (err) {
-    clearInterval(stepTimer)
+    clearInterval(clock)
     activeStep.value = -1
     submitting.value = false
     finishLog(`诊断中断：${(err as Error).message || '未知错误'}`, 'warn')
     store.showToast((err as Error).message, 'error')
+  } finally {
+    clearInterval(clock)
+    diagTaskId.value = ''
   }
 }
 </script>
@@ -436,7 +516,7 @@ const submit = async () => {
           <div class="flow">
             <header class="flow__head">
               <b><AppIcon name="sparkle" :size="15" /> 多 Agent 协作 · 工作原理</b>
-              <button class="flow__close" @click="flowOpen = false">✕</button>
+              <button class="flow__close" aria-label="关闭说明" @click="flowOpen = false"><AppIcon name="x" :size="16" /></button>
             </header>
             <div class="flow__body">
               <div v-for="(s, i) in steps" :key="s.key" class="flow__item">
@@ -607,12 +687,20 @@ const submit = async () => {
             </button>
           </div>
         </div>
+
+        <div v-if="image && qualityTips.length" class="quality-tip" role="status">
+          <AppIcon name="alert" :size="15" />
+          <div class="quality-tip__body">
+            <p>照片质量提示（不阻断诊断，重拍可提高准确率）</p>
+            <span v-for="t in qualityTips" :key="t">{{ t }}</span>
+          </div>
+        </div>
       </section>
 
-      <!-- 🔍 AI 多 Agent 推理过程日志面板（默认展开） -->
+      <!-- AI 诊断阶段进度日志面板（默认展开） -->
       <section class="block">
         <button class="agent-head" @click="agentOpen = !agentOpen">
-          <span class="agent-head__title">🔍 AI 多 Agent 推理过程</span>
+          <span class="agent-head__title"><AppIcon name="sparkle" :size="15" /> AI 诊断阶段进度（真实链路）</span>
           <span class="agent-head__meta">
             <i v-if="agentRunning" class="agent-head__live">推理中</i>
             <AppIcon name="arrow-right" :size="15" class="agent-head__arrow" :class="{ 'is-open': agentOpen }" />
@@ -620,9 +708,22 @@ const submit = async () => {
         </button>
 
         <div v-show="agentOpen" class="agent-body">
+          <div v-if="agentRunning" class="agent-progress">
+            <div class="agent-progress__row">
+              <AppIcon name="clock" :size="13" />
+              <span>{{ publicMessage }}</span>
+            </div>
+            <div class="agent-progress__meta">
+              <span>已用 {{ elapsedText }}</span>
+              <span>{{ etaText }}</span>
+              <button class="agent-progress__cancel" :disabled="cancelling" @click="cancelDiagnose">
+                {{ cancelling ? '取消中…' : '取消诊断' }}
+              </button>
+            </div>
+          </div>
           <div ref="logListRef" class="agent-logs">
             <p v-if="!agentLogs.length" class="agent-logs__empty">
-              📡 上传照片并点击「开始 AI 诊断」后，这里将实时展示每个 Agent 的推理过程
+              <AppIcon name="camera" :size="14" /> 上传照片并点击「开始 AI 诊断」，这里将实时展示服务端返回的真实阶段
             </p>
             <div
               v-for="(l, i) in agentLogs"
@@ -630,7 +731,7 @@ const submit = async () => {
               class="alog"
               :class="'alog--' + l.state"
             >
-              <span class="alog__icon">{{ l.icon }}</span>
+              <span class="alog__icon"><AppIcon :name="l.icon" :size="14" /></span>
               <div class="alog__main">
                 <div class="alog__top">
                   <b>【{{ l.agent }}】</b>
@@ -638,7 +739,7 @@ const submit = async () => {
                 </div>
                 <p class="alog__text">
                   <span v-if="l.state === 'loading'" class="alog__spin" aria-hidden="true"></span>
-                  <template v-else>{{ l.state === 'done' ? '✅ ' : '⚠️ ' }}</template>
+                  <template v-else><AppIcon :name="l.state === 'done' ? 'check' : 'alert'" :size="12" /></template>
                   {{ l.text }}
                 </p>
               </div>
@@ -653,10 +754,10 @@ const submit = async () => {
             @click="openReviewConfirm"
           >
             <AppIcon name="shield" :size="16" />
-            {{ reviewSubmitting ? '⏳ 正在提交复核…' : '提交专家人工复核' }}
+            {{ reviewSubmitting ? '正在提交复核…' : '提交专家人工复核' }}
           </button>
           <p v-if="reviewDone" class="agent-review__done">
-            ✅ 已提交专家人工复核，专家意见将通过消息通知您
+            <AppIcon name="check-circle" :size="13" /> 已提交专家人工复核，专家意见将通过消息通知您
           </p>
           <button v-if="needReview" class="agent-report-link" @click="gotoReport">
             查看完整诊断报告 →
@@ -770,7 +871,7 @@ const submit = async () => {
       <Transition name="fade">
         <div v-if="reviewConfirmOpen" class="rc-mask" @click.self="reviewConfirmOpen = false">
           <div class="rc-dialog">
-            <div class="rc-dialog__icon">🧑‍🔬</div>
+            <div class="rc-dialog__icon"><AppIcon name="shield" :size="22" /></div>
             <h3 class="rc-dialog__title">提交专家人工复核</h3>
             <p class="rc-dialog__text">
               将把<b>照片、AI 初步诊断结果</b>提交给农技专家复核；提交后可在
@@ -819,7 +920,10 @@ const submit = async () => {
             </div>
           </div>
 
-          <p class="progress-card__hint">首次使用可能需要 10–30 秒</p>
+          <p class="progress-card__hint">{{ etaText }} · 已用 {{ elapsedText }}</p>
+          <button class="progress-card__cancel" :disabled="cancelling" @click="cancelDiagnose">
+            {{ cancelling ? '取消中…' : '取消诊断' }}
+          </button>
         </div>
       </div>
     </transition>
@@ -894,7 +998,8 @@ const submit = async () => {
 
 .scroll-area {
   flex: 1;
-  padding: 16px 16px 20px;
+  /* 为粘性提交栏 + 底部 Tabbar 预留空间，避免 CTA 盖住示例病叶卡等末尾内容 */
+  padding: 16px 16px calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
 /* 区块 */
@@ -1015,7 +1120,7 @@ const submit = async () => {
 
 .remote-tip {
   margin: 8px 0 0;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--c-text-4);
 }
@@ -1071,7 +1176,7 @@ const submit = async () => {
 }
 
 .uploader__sub {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
   margin-bottom: 14px;
 }
@@ -1085,7 +1190,7 @@ const submit = async () => {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-primary-600);
   font-weight: 500;
 }
@@ -1148,7 +1253,7 @@ const submit = async () => {
 }
 
 .examples__disease {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--c-text-4);
 }
 
@@ -1178,7 +1283,7 @@ const submit = async () => {
 }
 
 .preview__name {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: rgba(255, 255, 255, 0.92);
 }
 
@@ -1199,12 +1304,44 @@ const submit = async () => {
   background: rgba(0, 0, 0, 0.52);
   backdrop-filter: blur(8px);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
 }
 
 .preview__btn--danger {
   background: rgba(200, 50, 50, 0.72);
+}
+
+/* 上传前图片质量提示 */
+.quality-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: var(--r-md);
+  border: 1px solid #f0dcae;
+  background: #fff9ec;
+  color: #8a6218;
+}
+.quality-tip > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.quality-tip__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.quality-tip__body p {
+  font-size: 13px;
+  font-weight: 700;
+}
+.quality-tip__body span {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #96743a;
 }
 
 /* 文本域 */
@@ -1326,7 +1463,7 @@ const submit = async () => {
   border-radius: var(--r-sm);
   background: var(--c-accent-100);
   color: var(--c-accent-600);
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.65;
 }
 
@@ -1362,7 +1499,7 @@ const submit = async () => {
 
 .agent-head__live {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   padding: 1px 8px;
   border-radius: var(--r-full);
@@ -1392,6 +1529,50 @@ const submit = async () => {
   border: 1px solid var(--c-line-soft);
   box-shadow: var(--sh-xs);
 }
+
+.agent-progress {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--c-primary-50, #eef7f1);
+  border: 1px solid var(--c-line-soft);
+  font-size: 13px;
+  color: var(--c-text-2);
+}
+
+.agent-progress__row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.agent-progress__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--c-text-3);
+}
+
+.agent-progress__cancel,
+.progress-card__cancel {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--c-line);
+  background: #fff;
+  color: var(--c-text-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.agent-progress__cancel:disabled,
+.progress-card__cancel:disabled { opacity: .6; cursor: default; }
 
 .agent-logs {
   display: flex;
@@ -1433,8 +1614,12 @@ const submit = async () => {
 }
 
 .alog__icon {
-  font-size: 16px;
-  line-height: 1.3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--c-primary-600);
   flex-shrink: 0;
 }
 
@@ -1457,7 +1642,7 @@ const submit = async () => {
 }
 
 .alog__ts {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -1656,8 +1841,10 @@ const submit = async () => {
   bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
   z-index: 90;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(transparent, var(--c-bg-page) 22%);
-  margin-top: -12px;
+  background: var(--c-bg-card);
+  border-top: 1px solid var(--c-line-soft);
+  box-shadow: 0 -8px 22px rgba(20, 40, 30, 0.08);
+  margin-top: 0;
 }
 
 /* 进度遮罩 */
@@ -1783,7 +1970,7 @@ const submit = async () => {
 }
 
 .step__body small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -1805,8 +1992,14 @@ const submit = async () => {
 
 .progress-card__hint {
   margin-top: 16px;
-  font-size: 11.5px;
-  color: var(--c-text-4);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--c-text-3);
+}
+
+.progress-card__cancel {
+  margin-top: 10px;
+  width: 100%;
 }
 
 .fade-enter-active,
@@ -1889,7 +2082,7 @@ const submit = async () => {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #fff;
   background: var(--c-primary-600);
@@ -1917,7 +2110,7 @@ const submit = async () => {
 }
 
 .flow__txt p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.7;
   color: var(--c-text-3);
 }
@@ -1927,7 +2120,7 @@ const submit = async () => {
   padding: 11px 13px;
   border-radius: 12px;
   background: var(--c-primary-50);
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.8;
   color: var(--c-primary-800);
 }

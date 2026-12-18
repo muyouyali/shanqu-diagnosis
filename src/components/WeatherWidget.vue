@@ -3,7 +3,6 @@ import { ref, computed, watch, onMounted } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import SceneryBanner from '@/components/SceneryBanner.vue'
 import { provinceOfRegion } from '@/data/regions'
-import { fetchRealWeather } from '@/data/liveWeather'
 import api from '@/api'
 import type { WeatherData } from '@/types'
 
@@ -77,15 +76,7 @@ const load = async () => {
   loading.value = true
   const region = props.region
   const cropId = props.cropId
-  // 优先浏览器直连 Open-Meteo（更快且与地区严格对应），失败再走后端
-  const real = await fetchRealWeather(region, cropId)
-  if (region !== props.region) return
-  if (real) {
-    weather.value = real
-    live.value = true
-    loading.value = false
-    return
-  }
+  // 统一走自家 /api/weather 服务端中转：浏览器不直连 Open-Meteo，避免 CORS/ERR_ABORTED 污染控制台
   try {
     const res = await api.weather(region, cropId)
     if (region !== props.region) return
@@ -96,7 +87,7 @@ const load = async () => {
   } finally {
     if (region === props.region) {
       loading.value = false
-      // 双通道（浏览器直连 + 后端接口）都失败时给出兜底提示
+      // 天气接口失败时给出兜底提示，不阻断页面其余内容
       loadFail.value = !weather.value
     }
   }
@@ -132,18 +123,23 @@ onMounted(load)
           </span>
         </div>
 
-        <div class="weather__strip">
-          <div
-            v-for="(d, i) in weather.days.slice(0, 7)"
-            :key="i"
-            class="wday"
-            :class="{ 'wday--sm-hide': i >= 4 }"
-          >
-            <span class="wday__name">{{ d.day }}</span>
-            <span class="wday__cond">{{ d.cond }}</span>
-            <span class="wday__temp num-anim">{{ d.tempLow }}~{{ d.tempHigh }}°</span>
-            <span class="wday__rain">雨 {{ d.rainProb }}%</span>
+        <div class="weather__scroll" @click.stop>
+          <div class="weather__strip">
+            <div
+              v-for="(d, i) in weather.days.slice(0, 7)"
+              :key="i"
+              class="wday"
+            >
+              <span class="wday__name">{{ d.day }}</span>
+              <span class="wday__cond">{{ d.cond }}</span>
+              <span class="wday__temp num-anim">{{ d.tempLow }}~{{ d.tempHigh }}°</span>
+              <span class="wday__rain">雨 {{ d.rainProb }}%</span>
+            </div>
           </div>
+          <span class="weather__scroll-hint" aria-hidden="true">
+            右滑看 7 天
+            <AppIcon name="arrow-right" :size="11" />
+          </span>
         </div>
 
         <p class="weather__note">{{ weather.cropNote }}</p>
@@ -161,7 +157,7 @@ onMounted(load)
 
     <!-- 兜底：双通道都拉取失败 -->
     <div v-else class="weather__fail">
-      <p>⚠️ 天气与病害预测数据加载失败，请稍后重试</p>
+      <p><AppIcon name="alert" :size="13" /> 天气与病害预测数据加载失败，请稍后重试</p>
       <button type="button" @click="load">重新加载</button>
     </div>
 
@@ -179,7 +175,7 @@ onMounted(load)
               <div>
                 <h3>{{ weather.region }}未来 7 天天气与病害风险预警</h3>
                 <p class="wdetail__firstline" :class="{ 'is-hot': weather.riskPeak >= 75 }">
-                  <template v-if="weather.riskPeak >= 75">⚠️ </template>{{ firstLine }}
+                  <template v-if="weather.riskPeak >= 75"><AppIcon name="alert" :size="12" /> </template>{{ firstLine }}
                 </p>
               </div>
               <button class="wdetail__close" title="关闭" aria-label="关闭" @click="showDetail = false">
@@ -237,7 +233,7 @@ onMounted(load)
             </div>
 
             <!-- 农户决策提示（贴合农业产品文案） -->
-            <p class="wdetail__hint">💡 建议结合田间实际巡查、作物品种和病害发生情况，采取对应防控措施；也可结合「病害图谱」「农技问答」进一步确认防治方案</p>
+            <p class="wdetail__hint">建议结合田间实际巡查、作物品种和病害发生情况，采取对应防控措施；也可结合「病害图谱」「农技问答」进一步确认防治方案</p>
 
             <p class="wdetail__foot">
               {{ weather.source }} · 病害风险指数由温湿度与降水概率综合计算<br />
@@ -347,7 +343,7 @@ onMounted(load)
 }
 
 .wdetail__head p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
   margin-top: 3px;
   line-height: 1.6;
@@ -408,7 +404,7 @@ onMounted(load)
   border-radius: var(--r-full);
   background: var(--scb);
   color: var(--sc);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
 }
 
@@ -419,7 +415,7 @@ onMounted(load)
 
 /* AI 驱动标识（AI-Web 赛道加分点） */
 .wcard__ai {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #0d9488;
   background: rgba(13, 148, 136, 0.08);
@@ -455,7 +451,7 @@ onMounted(load)
 .wcard__actions li {
   display: flex;
   gap: 7px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.55;
   color: var(--c-text-3);
 }
@@ -697,11 +693,19 @@ onMounted(load)
   white-space: nowrap;
 }
 
+.weather__scroll {
+  position: relative;
+}
+
 .weather__strip {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 6px;
   margin-bottom: 10px;
+}
+
+.weather__scroll-hint {
+  display: none;
 }
 
 .wday {
@@ -716,7 +720,7 @@ onMounted(load)
 }
 
 .wday__name {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--c-text-2);
 }
@@ -728,18 +732,18 @@ onMounted(load)
 }
 
 .wday__temp {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-2);
   font-weight: 600;
 }
 
 .wday__rain {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: #5566d8;
 }
 
 .weather__note {
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--c-text-3);
   padding-top: 9px;
@@ -747,12 +751,51 @@ onMounted(load)
 }
 
 @media (max-width: 959px) {
-  /* 移动端收窄：4 天横滑式一行，完整 7 天进详情弹层 */
+  /* 移动端：一次露出 2~3 天，横滑查看 7 天，右侧渐隐提示可滑；字号不下探到 12px 以下 */
   .weather__strip {
-    grid-template-columns: repeat(4, 1fr);
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 31%;
+    grid-template-columns: none;
+    gap: 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-right: 34px;
   }
-  .wday--sm-hide {
+  .weather__strip::-webkit-scrollbar {
     display: none;
+  }
+  .wday {
+    scroll-snap-align: start;
+    padding: 9px 4px;
+  }
+  .weather__scroll::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 10px;
+    width: 46px;
+    pointer-events: none;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.92));
+    border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  }
+  .weather__scroll-hint {
+    position: absolute;
+    right: 2px;
+    bottom: 12px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--c-primary-700);
+    pointer-events: none;
+    white-space: nowrap;
   }
 }
 
@@ -770,7 +813,7 @@ onMounted(load)
   gap: 4px;
   flex-shrink: 0;
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--c-text-3);
   margin-left: 4px;

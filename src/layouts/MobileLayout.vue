@@ -219,7 +219,7 @@ const go = (path: string) => {
 }
 
 .tabbar__label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
   letter-spacing: 0.2px;
 }
@@ -339,7 +339,7 @@ const go = (path: string) => {
     margin-left: 2px;
     padding: 2.5px 8px;
     border-radius: var(--r-full);
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 1px;
     color: var(--c-primary-700);
@@ -421,10 +421,11 @@ const go = (path: string) => {
 .backtop {
   position: fixed;
   right: 22px;
-  bottom: 96px;
+  /* 抬到粘性主操作栏之上，避免两个底部操作层互相压盖 */
+  bottom: calc(var(--tabbar-h) + 96px + env(safe-area-inset-bottom, 0px));
   z-index: 180;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--r-full);
   display: grid;
   place-items: center;
@@ -472,7 +473,7 @@ const go = (path: string) => {
 }
 .tour-card__step {
   display: inline-block;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--c-primary-action);
   letter-spacing: 0.5px;
@@ -487,7 +488,7 @@ const go = (path: string) => {
   text-overflow: ellipsis;
 }
 .tour-card__desc {
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.45;
   color: var(--c-text-3);
   margin-top: 3px;
@@ -504,7 +505,7 @@ const go = (path: string) => {
   flex-shrink: 0;
 }
 .tour-card__skip {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
   padding: 3px 8px;
 }

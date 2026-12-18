@@ -38,6 +38,8 @@ export interface User {
   region: string
   title?: string
   specialty?: string[]
+  /** 服务端裁决的管理员标记（用于隐藏破坏性运维入口） */
+  canManage?: boolean
   createdAt: string
 }
 
@@ -308,6 +310,9 @@ export interface RecordItem {
   gate: Gate
   treatment: Treatment
   trace?: TraceItem[]
+  /** 检索来源随记录持久化，刷新后引用区不丢失 */
+  kbSources?: { name: string; score: number }[]
+  validationViolations?: string[]
   meta?: { totalMs: number; usedFallback: boolean; aiConfigured?: boolean }
   recovery?: 'improved' | 'stable' | 'worse' | null
   note?: string
@@ -330,9 +335,25 @@ export interface StatsResponse {
 export interface AlertResponse {
   headline: string
   level: 'red' | 'orange' | 'yellow' | 'green'
+  /** 是否达到最小样本量、允许评级 */
+  rated?: boolean
   analysis: string
   actions: string[]
-  stats: { total: number; days: number; escalatedRate: number }
+  stats: {
+    total: number
+    days: number
+    escalatedRate: number
+    region?: string
+    rated?: boolean
+    cases?: number
+    sharePct?: number
+    demoExcluded?: number
+    ruleVersion?: string
+    source?: string
+    updatedAt?: string
+  }
+  evidence?: Record<string, unknown>
+  scope?: string
 }
 
 export interface KbHit {
@@ -371,16 +392,17 @@ export interface ReviewResponse {
 export interface HealthResponse {
   ok: boolean
   version: string
+  status?: string
   ai: {
     configured: boolean
-    baseUrl: string
-    visionModel: string
-    textModel: string
-    keyMasked: string
+    baseUrl?: string
+    visionModel?: string
+    textModel?: string
+    keyStatus?: string
     supportsVision: boolean
   }
-  kb: { crops: number; diseases: number; docs: number; pesticides: number }
-  uptime: number
+  kb: { crops: number; diseases: number; docs: number; pesticides?: number }
+  uptime?: number
   timestamp: string
 }
 

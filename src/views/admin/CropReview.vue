@@ -12,6 +12,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import { useAppStore } from '@/stores/app'
 import { listLocalSubsFiltered, reviewLocalSub } from '@/data/localSubs'
 import type { CropSubmission, DiseaseSample } from '@/types'
+import { fmtDateTime } from '@/data/time'
 
 const store = useAppStore()
 const router = useRouter()
@@ -114,13 +115,9 @@ const review = async (next: 'approved' | 'rejected') => {
   }
 }
 
-const fmt = (iso: string) => {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const fmt = (iso: string) => fmtDateTime(iso)
 
-/* ==================== 🌱 病害样本审核 ==================== */
+/* ==================== 病害样本审核 ==================== */
 const sList = ref<DiseaseSample[]>([])
 const sLoading = ref(false)
 const sStatus = ref<'pending' | 'approved' | 'rejected' | 'all'>('pending')
@@ -223,10 +220,10 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
     <!-- 模式切换：作物共建 / 病害样本 -->
     <div class="mode-switch">
       <button class="mode-btn" :class="{ 'is-on': mode === 'crops' }" @click="switchMode('crops')">
-        🌾 作物共建
+        作物共建
       </button>
       <button class="mode-btn" :class="{ 'is-on': mode === 'samples' }" @click="switchMode('samples')">
-        🌱 病害样本
+        病害样本
         <i v-if="sCounts.pending">{{ sCounts.pending }}</i>
       </button>
     </div>
@@ -287,7 +284,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
     <div v-if="loading" class="cp__empty">正在加载…</div>
 
     <div v-else-if="!list.length" class="cp__empty">
-      <span class="cp__empty-icon">🌾</span>
+      <span class="cp__empty-icon"><AppIcon name="leaf" :size="26" /></span>
       <p>当前没有{{ STATUS_TABS.find((t) => t.key === status)?.label }}的提交</p>
       <small>农户在「我的档案 · 作物共建」提交后，会出现在这里等待核验</small>
     </div>
@@ -329,7 +326,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
 
     </template>
 
-    <!-- ===== 🌱 病害样本审核（农户共建闭环） ===== -->
+    <!-- ===== 病害样本审核（农户共建闭环） ===== -->
     <template v-else>
       <header class="cp__hero cp__hero--sample">
         <div class="cp__hero-text">
@@ -399,7 +396,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
           </div>
           <div class="sub-card__body">
             <div class="sub-card__top">
-              <h3>🌿 {{ s.cropName }}</h3>
+              <h3>{{ s.cropName }}</h3>
               <span
                 class="sub-card__status"
                 :style="{ color: S_STATUS_META[s.status].color, background: S_STATUS_META[s.status].bg }"
@@ -487,14 +484,14 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
         </div>
       </Transition>
     </Teleport>
-    <!-- 🌱 样本审核抽屉 -->
+    <!-- 样本审核抽屉 -->
     <Teleport to="body">
       <Transition name="fade">
         <div v-if="sActive" class="rv-mask" @click.self="sActive = null">
           <div class="rv">
             <header class="rv__head">
               <div class="rv__title">
-                <span class="rv__emoji rv__emoji--txt">🌿</span>
+                <span class="rv__emoji rv__emoji--txt"><AppIcon name="leaf" :size="18" /></span>
                 <div>
                   <h2>{{ sActive.cropName }} 病害样本</h2>
                   <p>#SP{{ String(sActive.id).padStart(4, '0') }} · {{ sActive.userName }} 提交于 {{ fmt(sActive.createdAt) }}</p>
@@ -748,7 +745,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
 
 .cp__tab i {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 1px 8px;
   border-radius: var(--r-full);
@@ -904,7 +901,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
   align-items: center;
   gap: 5px;
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-accent-600);
   background: var(--c-accent-100);
   padding: 6px 9px;
@@ -980,7 +977,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
 }
 
 .rv__title p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-top: 2px;
 }
@@ -1016,7 +1013,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
 
 .rv__grid small {
   display: block;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-bottom: 2px;
 }
@@ -1067,7 +1064,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
 }
 
 .rv__checklist li {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-primary-700);
   padding-left: 14px;
   position: relative;
@@ -1079,7 +1076,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
   position: absolute;
   left: 0;
   font-weight: 800;
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 .rv__footer {
@@ -1163,7 +1160,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
   height: 17px;
   padding: 0 5px;
   border-radius: var(--r-full);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   display: grid;
   place-items: center;
@@ -1227,7 +1224,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
   align-items: center;
   gap: 5px;
   margin-top: 7px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-danger);
   background: var(--c-danger-bg, #fdeceb);
   padding: 6px 9px;
@@ -1264,7 +1261,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
 
 .rv__req {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--c-danger);
   margin-left: 6px;
@@ -1294,7 +1291,7 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
 
 .rv__meta {
   margin-top: 10px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 

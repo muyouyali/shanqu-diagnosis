@@ -382,9 +382,12 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
 export const runDiagnosisWorkflow = async (input) => {
   const started = Date.now()
   const trace = []
+  // 真实阶段事件回调：供异步任务状态接口暴露给前端，取代前端自行编造的进度动画
+  const report = typeof input.onStage === 'function' ? input.onStage : () => {}
 
   // ---- Stage 1: 视觉识别 ----
   const t1 = Date.now()
+  report({ stage: 'triage', agent: '视觉识别 Agent', status: 'running', publicMessage: '正在解析图片，识别作物种类并定位病灶区域…' })
   const triage = await runTriageAgent(input)
   trace.push({
     stage: 'triage',
@@ -394,6 +397,12 @@ export const runDiagnosisWorkflow = async (input) => {
     detail: triage.usedFallback
       ? '视觉模型不可用，已降级为症状关键词规则匹配'
       : `多模态视觉模型完成病斑识别，输出 ${triage.diagnosis.results.length} 个候选病害并给出置信度`
+  })
+  report({
+    stage: 'triage', agent: '视觉识别 Agent', status: 'done', durationMs: Date.now() - t1,
+    publicMessage: triage.usedFallback
+      ? '视觉模型不可用，已降级为症状关键词规则匹配'
+      : `视觉识别完成，输出 ${triage.diagnosis.results.length} 个候选病害`
   })
 
   // ---- Stage 2: 安全闸门 ----
@@ -409,6 +418,10 @@ export const runDiagnosisWorkflow = async (input) => {
         ? `已升级人工复核：${gate.flags.map((f) => f.type).join(', ')}`
         : '通过安全检查'
   })
+  report({
+    stage: 'safety_gate', agent: '安全闸门', status: 'done', durationMs: Date.now() - t2,
+    publicMessage: gate.decision === 'escalate' ? '安全闸门已触发人工复核建议' : '安全闸门校验通过'
+  })
 
   // ---- auto 模式：按识别出的病害反查真实作物，用药指导与返回信息随之对应 ----
   let resolvedCropId = input.cropId
@@ -418,8 +431,9 @@ export const runDiagnosisWorkflow = async (input) => {
     resolvedCropId = hit?.cropId || 'auto'
   }
 
-  // ---- Stage 3: 用药指导 ----
+  // ---- Stage 3: 用药指导（内部含 RAG 检索） ----
   const t3 = Date.now()
+  report({ stage: 'treatment', agent: '用药生成 Agent', status: 'running', publicMessage: '正在检索本地植保知识库并生成分级用药方案…' })
   const treatment = await runTreatmentAgent({
     cropId: resolvedCropId,
     diagnosis: triage.diagnosis,
@@ -428,6 +442,10 @@ export const runDiagnosisWorkflow = async (input) => {
     stage: input.stage
   })
   const treatmentMs = Date.now() - t3
+  report({
+    stage: 'treatment', agent: '用药生成 Agent', status: 'done', durationMs: treatmentMs,
+    publicMessage: `检索到 ${treatment.kbHits?.length || 0} 条资料，分级用药方案已生成`
+  })
 
   // ---- Stage 3: RAG 检索（召回知识库原文，作为用药生成的依据） ----
   if (treatment.kbHits?.length) {
@@ -461,6 +479,7 @@ export const runDiagnosisWorkflow = async (input) => {
     status: 'success',
     detail: `全流程完成，共 ${trace.filter((t) => t.agent !== '工作流').length} 个环节`
   })
+  report({ stage: 'complete', agent: '工作流', status: 'done', durationMs: totalMs, publicMessage: '诊断报告已生成' })
 
   return {
     cropId: resolvedCropId,

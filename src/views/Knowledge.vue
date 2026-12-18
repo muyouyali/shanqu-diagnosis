@@ -17,7 +17,7 @@ const diseases = ref<Disease[]>([])
 const loading = ref(true)
 const keyword = ref('')
 const lookupOpen = ref(false)
-/** 🌱 社区共建样本（农户提交 → 专家审核通过 → 自动并入图谱） */
+/** 社区共建样本（农户提交 → 专家审核通过 → 自动并入图谱） */
 const community = ref<(Disease & { submitter?: string })[]>([])
 /** 严重度筛选：'' 全部 / high 高发(含毁灭性) / medium 中等 / low 轻微 */
 const severityFilter = ref('')
@@ -30,9 +30,9 @@ const remoteCrops = computed(() => store.otherCrops.filter((c) => c.diagnosable 
 
 const sevChips = [
   { key: '', label: '全部' },
-  { key: 'high', label: '🔥 高发' },
-  { key: 'medium', label: '⚠️ 中等' },
-  { key: 'low', label: '✓ 轻微' }
+  { key: 'high', label: '高发' },
+  { key: 'medium', label: '中等' },
+  { key: 'low', label: '轻微' }
 ]
 const sevOf = (s: string) => (s === 'critical' ? 'high' : s)
 
@@ -212,7 +212,7 @@ watch(() => store.selectedCropId, load)
       <p>没有找到相关病害</p>
       <small>换个关键词试试，或切换作物</small>
       <button class="empty__ask" @click="router.push('/qa')">
-        💬 去农技问答问其他作物（AI 支持任意作物）
+        去农技问答问其他作物（AI 支持任意作物）
       </button>
     </div>
 
@@ -258,10 +258,10 @@ watch(() => store.selectedCropId, load)
       </button>
     </div>
 
-    <!-- 🌱 社区共建样本（专家审核通过后自动并入） -->
+    <!-- 社区共建样本（专家审核通过后自动并入） -->
     <div v-if="!loading && communityFiltered.length" class="community">
       <h2 class="community__title">
-        <span class="community__icon">🌱</span> 社区共建样本
+        <AppIcon name="leaf" :size="14" /> 社区共建样本
         <em>{{ communityFiltered.length }}</em>
       </h2>
       <div class="community__grid">
@@ -667,7 +667,7 @@ watch(() => store.selectedCropId, load)
 }
 
 .empty small {
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 /* 病害卡 */
@@ -782,12 +782,12 @@ watch(() => store.selectedCropId, load)
 .kb__foot {
   padding: 26px 20px 10px;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.8;
   color: var(--c-text-4);
 }
 
-/* 🌱 社区共建样本区块 */
+/* 社区共建样本区块 */
 .community {
   padding: 0 20px;
   margin-top: 26px;

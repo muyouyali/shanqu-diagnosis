@@ -106,7 +106,7 @@ defineEmits<{ (e: 'click'): void }>()
 .abtn--primary:disabled {
   background: #e9eee9;
   border-color: #dfe8e0;
-  color: #88988d;
+  color: #44584c;
   box-shadow: none;
 }
 

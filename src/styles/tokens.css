@@ -147,7 +147,7 @@ body {
 body {
   font-family: var(--font-sans);
   font-size: var(--fs-base);
-  line-height: 1.6;
+  line-height: 1.7;
   color: var(--c-text-1);
   /* 背景统一由 ::before 装饰层绘制（真实山景 + 遮罩），body 保持透明避免遮挡 */
   background: transparent;
@@ -304,9 +304,17 @@ ol {
 }
 
 .btn:disabled {
-  opacity: 0.5;
+  opacity: 1;
   cursor: not-allowed;
   transform: none;
+}
+
+/* 未满足条件的按钮用「浅色描边 + 可读文字」表达待完成，不再半透明像故障 */
+.btn--primary:disabled {
+  background: #e8efe9;
+  color: #44584c;
+  border: 1.5px solid #c8d9cd;
+  box-shadow: none;
 }
 
 .btn--primary {
@@ -516,4 +524,53 @@ body[data-page='task'] #app {
 }
 body[data-page='admin'] #app {
   background: #f7f8f5;
+}
+
+/* ===== 移动端可访问性基线（WCAG 2.2 AA / 老年农户友好） =====
+   1. 正文 ≥14px、辅助 ≥12px；2. 主要触控目标 ≥44×44px；
+   3. 键盘焦点可见；4. 风险等级不只靠颜色表达（各页另配文字/图标） */
+@media (max-width: 900px) {
+  .msg__bubble,
+  .record__symptom,
+  .uploader__sub,
+  .co-build small,
+  .alog__text,
+  .quick__item,
+  .cite-item__excerpt,
+  .kb-panel__sym {
+    font-size: 14px !important;
+  }
+
+  .page-head__back,
+  .page-head__reset,
+  .region-btn,
+  .mini-chip,
+  .collapse-head,
+  .crop-switch__more,
+  .remote-toggle,
+  .filter,
+  .ph__badge,
+  .msg__tool,
+  .seg,
+  .toggle-btn {
+    min-height: 44px !important;
+    min-width: 44px !important;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--c-primary-600);
+    outline-offset: 2px;
+  }
+}
+
+/* 数字（指数、置信度、温度、相关度）统一等宽数字，避免跳动与对齐错位 */
+[class*='__num'],
+[class*='__pct'],
+[class*='__score'],
+[class*='__count'],
+.conf__num,
+.overview__num,
+.kpi__v,
+.num-anim {
+  font-variant-numeric: tabular-nums;
 }

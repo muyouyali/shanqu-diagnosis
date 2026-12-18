@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
-import * as echarts from 'echarts'
+import echarts, { type ChartInstance } from '@/data/echarts'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import api from '@/api'
 import type { AlertResponse, StatsResponse } from '@/types'
 
@@ -12,7 +13,7 @@ const stats = ref<StatsResponse | null>(null)
 const loading = ref(true)
 const days = ref(14)
 const mapRef = ref<HTMLElement | null>(null)
-let chart: echarts.ECharts | null = null
+let chart: ChartInstance | null = null
 
 const levelMeta: Record<string, { label: string; color: string; bg: string; grad: string }> = {
   red: { label: '红色预警', color: '#b91c1c', bg: '#fee2e2', grad: 'linear-gradient(135deg,#fee2e2,#fff5f5)' },
@@ -25,13 +26,15 @@ const level = computed(() => levelMeta[alert.value?.level || 'green'])
 
 /** 一键推送预警公告：专家端与农户端消息中心同时收到 */
 const publishing = ref(false)
+const publishOpen = ref(false)
 const publishAlert = async () => {
   if (!alert.value || publishing.value) return
   publishing.value = true
   try {
     const content = [alert.value.analysis, '', '防控建议：', ...alert.value.actions.map((a, i) => `${i + 1}. ${a}`)].join('\n')
-    await api.publishAlert(alert.value.headline, content)
-    store.showToast('预警公告已推送给专家端与农户端', 'success')
+    const r = await api.publishAlert(alert.value.headline, content)
+    store.showToast((r as any)?.message || '预警公告已推送给专家端与农户端', 'success')
+    publishOpen.value = false
   } catch (e: any) {
     store.showToast(e?.message || '推送失败', 'error')
   } finally {
@@ -143,7 +146,7 @@ onBeforeUnmount(() => {
           近 {{ d }} 天
         </button>
       </div>
-      <span class="toolbar__hint">基于区域诊断数据自动生成 · AI 分析 + 规则兜底</span>
+      <span class="toolbar__hint">基于真实诊断样本的确定性规则引擎 · 示例数据不参与评级 · 规则 {{ alert?.stats?.ruleVersion || '2026.12-r1' }}</span>
     </div>
 
     <div v-if="loading" class="loading-state">
@@ -161,10 +164,11 @@ onBeforeUnmount(() => {
           </span>
           <h2 class="alert-hero__headline">{{ alert.headline }}</h2>
           <p class="alert-hero__analysis">{{ alert.analysis }}</p>
-          <button class="alert-hero__push" :disabled="publishing" @click="publishAlert">
+          <button v-if="store.user?.canManage" class="alert-hero__push" :disabled="publishing" @click="publishOpen = true">
             <AppIcon name="volume" :size="13" />
             {{ publishing ? '推送中…' : '一键推送预警公告（专家端 + 农户端）' }}
           </button>
+          <span v-else class="alert-hero__readonly">演示账号只读 · 公告发布仅管理员可执行</span>
         </div>
         <div class="alert-hero__right">
           <div class="alert-hero__stat">
@@ -254,6 +258,16 @@ onBeforeUnmount(() => {
       </div>
     </template>
   </div>
+  <ConfirmDialog
+    :open="publishOpen"
+    title="推送预警公告"
+    :description="`将把「${alert?.headline || ''}」推送到专家端与农户端消息中心。`"
+    :impact="['全体用户会收到一条系统公告与未读提醒', '同一预警在冷却期内不会重复推送', '操作将写入管理审计日志']"
+    confirm-text="确认推送"
+    :busy="publishing"
+    @confirm="publishAlert"
+    @cancel="publishOpen = false"
+  />
 </template>
 
 <style scoped>
@@ -295,7 +309,7 @@ onBeforeUnmount(() => {
 }
 
 .toolbar__hint {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -348,7 +362,7 @@ onBeforeUnmount(() => {
   border-radius: var(--r-full);
   background: rgba(255, 255, 255, 0.72);
   color: var(--tone);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   margin-bottom: 11px;
 }
@@ -366,6 +380,19 @@ onBeforeUnmount(() => {
   font-size: 13px;
   line-height: 1.75;
   color: var(--c-text-2);
+}
+
+.alert-hero__readonly {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 12px;
+  min-height: 32px;
+  font-size: 12px;
+  color: #475569;
+  background: rgba(255,255,255,.65);
+  border: 1px solid rgba(15,23,42,.08);
+  border-radius: var(--r-full);
+  padding: 0 14px;
 }
 
 .alert-hero__push {
@@ -416,7 +443,7 @@ onBeforeUnmount(() => {
 }
 
 .alert-hero__label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
 }
 
@@ -450,7 +477,7 @@ onBeforeUnmount(() => {
 }
 
 .panel__sub {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -478,7 +505,7 @@ onBeforeUnmount(() => {
   place-items: center;
   background: var(--c-primary-600);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -510,7 +537,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -542,7 +569,7 @@ onBeforeUnmount(() => {
   place-items: center;
   background: var(--c-bg-muted);
   color: var(--c-text-4);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -578,7 +605,7 @@ onBeforeUnmount(() => {
 }
 
 .rank-item__count {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-3);
   font-variant-numeric: tabular-nums;
@@ -613,7 +640,7 @@ onBeforeUnmount(() => {
 }
 
 .notice-panel p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.75;
   color: var(--c-text-3);
 }

@@ -4,8 +4,10 @@ import { ref, onMounted, computed } from 'vue'
 import api from '@/api'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useAppStore } from '@/stores/app'
 import type { ReviewRequest, Consult } from '@/types'
+import { fmtDateTime } from '@/data/time'
 
 const store = useAppStore()
 const tab = ref<'review' | 'consult'>('review')
@@ -27,8 +29,35 @@ const openDetail = (kindIn: 'review' | 'consult', item: ReviewRequest | Consult)
   detailKind.value = kindIn
   detail.value = item
 }
+type PendingDelete =
+  | { kind: 'consult'; item: Consult }
+  | { kind: 'review'; item: ReviewRequest }
+  | null
+const pendingDelete = ref<PendingDelete>(null)
+const confirmTitle = computed(() =>
+  pendingDelete.value?.kind === 'consult' ? '删除这条农户咨询' : '删除这条复核工单'
+)
+const confirmDesc = computed(() => {
+  const p = pendingDelete.value
+  if (!p) return ''
+  return p.kind === 'consult'
+    ? `将删除「${p.item.userName}」提交的这条咨询，删除后不可恢复。`
+    : `将删除工单 #TK${String(p.item.id).padStart(4, '0')}，删除后不可恢复。`
+})
+const confirmImpact = computed(() =>
+  pendingDelete.value?.kind === 'consult'
+    ? ['该咨询将从专家端待处理队列移除', '农户端的咨询历史会同步变化', '操作将写入管理审计日志']
+    : ['该工单从复核队列移除', '已发出的复核意见不会撤回', '操作将写入管理审计日志']
+)
+const runDelete = async () => {
+  const p = pendingDelete.value
+  if (!p) return
+  if (p.kind === 'consult') await removeConsult(p.item)
+  else await removeHandle(p.item)
+  pendingDelete.value = null
+}
+
 const removeConsult = async (c: Consult) => {
-  if (!confirm(`确定删除「${c.userName}」的这条咨询吗？`)) return
   try {
     await api.deleteConsult(c.id)
     store.showToast('咨询已删除', 'success')
@@ -101,7 +130,6 @@ const closeHandle = () => {
 
 /** 删除复核工单（已复核的队列清理） */
 const removeHandle = async (r: ReviewRequest) => {
-  if (!window.confirm(`确定删除工单 #TK${String(r.id).padStart(4, '0')} 吗？删除后不可恢复。`)) return
   try {
     await api.deleteReviewRequest(r.id)
     reviews.value = reviews.value.filter((x) => x.id !== r.id)
@@ -117,10 +145,7 @@ const onEscKey = (e: KeyboardEvent) => {
 }
 window.addEventListener('keydown', onEscKey)
 
-const fmt = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const fmt = (iso: string) => fmtDateTime(iso)
 
 /** 复核请求的默认意见模板 */
 const fillTemplate = (item: ReviewRequest) => {
@@ -196,7 +221,7 @@ onMounted(async () => {
       <div v-if="!reviews.length" class="rv__empty">
         <EmptyState
           variant="review"
-          title="暂无待处理复核工单 🎉"
+          title="暂无待处理复核工单"
           desc="农户低置信诊断提交复核后会出现在这里，处理完可稍作休息"
         />
       </div>
@@ -243,7 +268,7 @@ onMounted(async () => {
               <AppIcon name="edit" :size="13" /> 重新复核
             </button>
           </template>
-          <button class="rv-card__btn rv-card__btn--danger" @click="removeHandle(r)">
+          <button class="rv-card__btn rv-card__btn--danger" @click="pendingDelete = { kind: 'review', item: r }">
             <AppIcon name="trash" :size="13" /> 删除
           </button>
         </div>
@@ -275,7 +300,7 @@ onMounted(async () => {
           <button v-if="c.status === 'pending'" class="rv-card__btn" @click="openHandle('consult', c)">
             <AppIcon name="chat" :size="13" /> 回复农户
           </button>
-          <button class="rv-card__btn rv-card__btn--danger" @click="removeConsult(c)">
+          <button class="rv-card__btn rv-card__btn--danger" @click="pendingDelete = { kind: 'consult', item: c }">
             <AppIcon name="trash" :size="13" /> 删除
           </button>
         </div>
@@ -353,14 +378,14 @@ onMounted(async () => {
                     :disabled="!opinion.trim() || !finalDisease.trim() || sending"
                     @click="decision = 'confirm'; submitHandle()"
                   >
-                    {{ sending && decision === 'confirm' ? '提交中…' : '✅ 确认诊断' }}
+                    {{ sending && decision === 'confirm' ? '提交中…' : '确认诊断' }}
                   </button>
                   <button
                     class="rv-dialog__btn rv-dialog__btn--reject"
                     :disabled="!opinion.trim() || sending"
                     @click="decision = 'reject'; submitHandle()"
                   >
-                    {{ sending && decision === 'reject' ? '提交中…' : '⚠️ 驳回' }}
+                    {{ sending && decision === 'reject' ? '提交中…' : '驳回' }}
                   </button>
                 </div>
                 <small class="rv-dialog__reject-tip">驳回适用于样本质量差、无法判断的情况，将建议农户重新拍照</small>
@@ -436,6 +461,15 @@ onMounted(async () => {
       </Transition>
     </Teleport>
   </div>
+  <ConfirmDialog
+    :open="!!pendingDelete"
+    :title="confirmTitle"
+    :description="confirmDesc"
+    :impact="confirmImpact"
+    confirm-text="确认删除"
+    @confirm="runDelete"
+    @cancel="pendingDelete = null"
+  />
 </template>
 
 <style scoped>
@@ -480,7 +514,7 @@ onMounted(async () => {
 
 .rv__tabs i {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   min-width: 17px;
   height: 17px;
@@ -515,7 +549,7 @@ onMounted(async () => {
 }
 
 .rv__empty small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -539,7 +573,7 @@ onMounted(async () => {
   margin-top: 8px;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #1a7f45;
   background: #e8f7ee;
@@ -553,7 +587,7 @@ onMounted(async () => {
 }
 
 .rv-card__badge {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 2px 8px;
   border-radius: var(--r-full);
@@ -585,13 +619,13 @@ onMounted(async () => {
 }
 
 .rv-card__title small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   font-weight: 400;
 }
 
 .rv-card__time {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   flex-shrink: 0;
 }
@@ -652,7 +686,7 @@ onMounted(async () => {
 }
 
 .rv-card__caseinfo b {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-4);
   background: var(--c-bg-card);
@@ -662,7 +696,7 @@ onMounted(async () => {
 }
 
 .rv-card__conf {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #15803d;
   background: #dcfce7;
@@ -714,7 +748,7 @@ onMounted(async () => {
 }
 
 .rv-dialog__ai b {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-4);
   background: var(--c-bg-card);
@@ -730,7 +764,7 @@ onMounted(async () => {
 
 .rv-dialog__field span {
   display: block;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-3);
   margin-bottom: 6px;
@@ -791,7 +825,7 @@ onMounted(async () => {
 .rv-dialog__reject-tip {
   display: block;
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   text-align: center;
 }
@@ -804,7 +838,7 @@ onMounted(async () => {
   height: 30px;
   padding: 0 14px;
   border-radius: var(--r-full);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #fff;
   background: var(--c-primary-600);
@@ -894,7 +928,7 @@ onMounted(async () => {
 }
 
 .rv-dialog__tpl {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-primary-700);
   background: var(--c-primary-50);

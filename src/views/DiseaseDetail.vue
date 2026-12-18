@@ -6,6 +6,7 @@ import api from '@/api'
 import { cropImageOf } from '@/data/cropImages'
 import { diseaseImageOf } from '@/data/diseaseImages'
 import { diseaseVideosOf } from '@/data/diseaseVideos'
+import { KB_STATIC } from '@/data/crops-static'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,6 +31,13 @@ const douyinSearch = computed(() => `https://www.douyin.com/search/${encodeURICo
 const fmtPlay = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(1)}万` : String(n))
 /** 症状要点（图上标注 2 条，便于对照拍摄） */
 const symptomHints = computed(() => (disease.value?.symptomKeywords || []).slice(0, 3))
+/** 条目适用范围：直接取知识库作物的产区列表，不虚构审核者/更新时间 */
+const cropInfo = computed(() => KB_STATIC.find((c) => c.name === cropLabel.value) || null)
+const regionText = computed(() => {
+  const r = cropInfo.value?.regions || []
+  if (!r.length) return '以当地农技部门指导为准'
+  return `${r.slice(0, 5).join('、')}${r.length > 5 ? ` 等 ${r.length} 个省区` : ''}`
+})
 
 const severityMeta: Record<string, { label: string; color: string; bg: string }> = {
   critical: { label: '毁灭性病害', color: '#b91c1c', bg: '#fee2e2' },
@@ -45,7 +53,10 @@ const load = async () => {
   loading.value = true
   try {
     const res: any = await api.crops()
-    const crops: any[] = Array.isArray(res) ? res : res?.items || []
+    // 地区百科（atlas-*）是展示型条目，无病害列表；请求它们会产生一串 404 污染控制台
+    const crops: any[] = (Array.isArray(res) ? res : res?.items || []).filter(
+      (c: any) => c.source !== 'atlas' && !String(c.id).startsWith('atlas-')
+    )
     const lists = await Promise.all(crops.map((c) => api.diseases(c.id).catch(() => [])))
     lists.forEach((list, i) => {
       const found = (list as any[]).find((d) => d.id === id)
@@ -109,7 +120,7 @@ const broadcast = () => {
     </div>
 
     <div v-else-if="!disease" class="missing">
-      <div class="missing__icon">🌱</div>
+      <div class="missing__icon"><AppIcon name="leaf" :size="24" /></div>
       <p class="missing__title">未找到该病害</p>
       <p class="missing__hint">条目可能尚未收录或已下架，去病害图谱看看其他病害吧</p>
       <button class="missing__btn" @click="router.replace('/knowledge')">返回病害图谱</button>
@@ -176,7 +187,7 @@ const broadcast = () => {
         <div v-if="!mainVideo" class="video-card__links video-card__links--solo">
           <span class="video-card__links-label">视频学习：</span>
           <a :href="bilibiliSearch" target="_blank" rel="noopener" class="video-card__link">▶ 哔哩哔哩看病害讲解</a>
-          <a :href="douyinSearch" target="_blank" rel="noopener" class="video-card__link video-card__link--dy">♪ 抖音搜索</a>
+          <a :href="douyinSearch" target="_blank" rel="noopener" class="video-card__link video-card__link--dy">抖音搜索（站外）</a>
         </div>
       </section>
 
@@ -250,6 +261,29 @@ const broadcast = () => {
         <p>{{ disease.safetyNote }}</p>
       </div>
 
+      <!-- 条目信息与适用范围 -->
+      <section class="entry-meta">
+        <h4 class="entry-meta__title">条目信息与适用范围</h4>
+        <dl>
+          <div class="entry-meta__row">
+            <dt>内容来源</dt>
+            <dd>公开植保技术资料整理 · AI 辅助归纳 · 平台专家复核；社区提交条目经审核后入库</dd>
+          </div>
+          <div class="entry-meta__row">
+            <dt>适用地区</dt>
+            <dd>{{ regionText }}</dd>
+          </div>
+          <div class="entry-meta__row">
+            <dt>更新机制</dt>
+            <dd>随知识库版本发布同步更新，不标注未经核实的审核人与时间</dd>
+          </div>
+          <div class="entry-meta__row">
+            <dt>用药提示</dt>
+            <dd>农药登记范围会调整，实际用药以最新农药标签与当地农技部门指导为准</dd>
+          </div>
+        </dl>
+      </section>
+
       <!-- 参考文献与扩展学习 -->
       <section class="refs">
         <h4 class="refs__title">资料来源</h4>
@@ -258,13 +292,13 @@ const broadcast = () => {
         </ul>
         <div class="refs__links">
           <button class="refs__link" @click="router.push('/knowledge')">
-            📚 本站病害图谱 · {{ cropName }}全部病害
+            本站病害图谱 · {{ cropName }}全部病害
           </button>
           <a class="refs__link" :href="bilibiliSearch" target="_blank" rel="noopener">
             ▶ 哔哩哔哩 · {{ disease.name }}防治视频
           </a>
           <a class="refs__link" :href="douyinSearch" target="_blank" rel="noopener">
-            ♪ 抖音 · {{ disease.name }}防治视频
+            站外搜索 · {{ disease.name }}防治视频
           </a>
         </div>
       </section>
@@ -411,7 +445,7 @@ const broadcast = () => {
   border-radius: var(--r-full);
   background: rgba(251, 114, 153, 0.92);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   pointer-events: none;
 }
@@ -431,7 +465,7 @@ const broadcast = () => {
 }
 
 .video-card__meta span {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: rgba(255, 255, 255, 0.62);
 }
 
@@ -488,7 +522,7 @@ const broadcast = () => {
 
 .video-card__hint {
   flex-basis: 100%;
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.45);
   line-height: 1.5;
 }
@@ -539,7 +573,7 @@ const broadcast = () => {
 }
 
 .photo-card__caption span {
-  font-size: 11.5px;
+  font-size: 12.5px;
   opacity: 0.92;
   line-height: 1.5;
 }
@@ -603,12 +637,12 @@ const broadcast = () => {
 .hero__severity {
   padding: 3px 9px;
   border-radius: 5px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
 }
 
 .hero__crop {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -640,12 +674,12 @@ const broadcast = () => {
   border-radius: var(--r-full);
   background: var(--c-primary-50);
   color: var(--c-primary-700);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
 }
 
 .hero__pathogen {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   font-style: italic;
   line-height: 1.5;
@@ -688,7 +722,7 @@ const broadcast = () => {
   background: var(--c-primary-50);
   border: 1px solid var(--c-primary-100);
   color: var(--c-primary-800);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
 }
 
@@ -715,7 +749,7 @@ const broadcast = () => {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   margin-top: 1px;
 }
@@ -797,6 +831,41 @@ const broadcast = () => {
 }
 
 /* 参考 */
+.entry-meta {
+  margin: 16px 16px 0;
+  padding: 13px 16px;
+  border-radius: var(--r-md);
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-line-soft);
+}
+.entry-meta__title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--c-text-3);
+  margin-bottom: 8px;
+}
+.entry-meta dl {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.entry-meta__row {
+  display: grid;
+  grid-template-columns: 68px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+.entry-meta dt {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--c-text-3);
+}
+.entry-meta dd {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--c-text-2);
+}
+
 .refs {
   margin: 16px 16px 0;
   padding: 13px 16px;
@@ -821,7 +890,7 @@ const broadcast = () => {
 .refs li {
   position: relative;
   padding-left: 11px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--c-text-4);
 }
@@ -869,7 +938,7 @@ const broadcast = () => {
 .disclaimer {
   padding: 14px 24px 0;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.7;
   color: var(--c-text-4);
 }

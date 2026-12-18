@@ -503,7 +503,7 @@ const goAtlas = () => {
 
 /* ===== 该作物的病害资料（可点进详情） ===== */
 .cd__h3 small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--c-text-4);
   margin-left: 4px;
@@ -563,7 +563,7 @@ const goAtlas = () => {
   white-space: nowrap;
 }
 .cd__disease-sev {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: var(--r-full);
@@ -572,7 +572,7 @@ const goAtlas = () => {
 .cd__disease-kw {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   overflow: hidden;
   text-overflow: ellipsis;

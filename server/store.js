@@ -308,7 +308,26 @@ export const listMessages = ({ userId, limit = 50 } = {}) => {
   const db = load()
   let list = db.messages
   if (userId) list = list.filter((m) => m.userId === Number(userId) || m.userId === 'all')
+  // 预警发布防重：同一系统公告标题只保留最新一条，避免同等级重复推送刷屏
+  const seen = new Set()
+  list = list.filter((m) => {
+    if (m.from !== 'system') return true
+    const key = `sys|${m.title}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
   return { total: list.length, items: list.slice(0, limit) }
+}
+
+/** 查询某标题最近一次系统公告（发布冷却期判定用） */
+export const findRecentSystemMessage = (title, withinMs = 24 * 3600 * 1000) => {
+  const db = load()
+  const cutoff = Date.now() - withinMs
+  return db.messages.find(
+    (m) => m.from === 'system' && m.title === title &&
+      new Date(m.createdAt).getTime() >= cutoff
+  ) || null
 }
 
 export const markMessageRead = (id, userId) => {
@@ -671,12 +690,15 @@ export const clearRecords = () => {
 }
 
 // ==================== 统计聚合 ====================
-export const getStats = ({ days = 30, cropId, region } = {}) => {
+export const getStats = ({ days = 30, cropId, region, excludeDemo = false } = {}) => {
   const db = load()
   const since = Date.now() - days * 24 * 3600 * 1000
   const all = db.records
   let records = all.filter((r) => new Date(r.createdAt).getTime() >= since)
   if (cropId) records = records.filter((r) => r.cropId === cropId)
+  // 预警评级只认真实诊断；示例病叶/演示种子数据不产生疫情信号
+  const demoCount = records.filter((r) => r.isDemo).length
+  if (excludeDemo) records = records.filter((r) => !r.isDemo)
   // 区域过滤：州市 → 同省（时段内）→ 同省（全量）→ 全局
   records = inRegion(records, region, all)
 
@@ -734,6 +756,7 @@ export const getStats = ({ days = 30, cropId, region } = {}) => {
   return {
     total: records.length,
     days,
+    demoCount,
     topDiseases,
     trend,
     cropDist,

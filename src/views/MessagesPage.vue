@@ -7,6 +7,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import MessageDetailSheet from '@/components/MessageDetailSheet.vue'
 import { useAppStore } from '@/stores/app'
 import type { Message } from '@/types'
+import { fmtDateTime } from '@/data/time'
 
 const router = useRouter()
 const store = useAppStore()
@@ -127,10 +128,7 @@ const tone = (m: Message) =>
     ? { icon: 'volume', color: '#2563eb', bg: '#e8f2ff', label: '公告' }
     : { icon: 'user', color: '#1a7f45', bg: '#e8f7ee', label: '专家' }
 
-const fmt = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const fmt = (iso: string) => fmtDateTime(iso)
 </script>
 
 <template>
@@ -412,19 +410,19 @@ const fmt = (iso: string) => {
 }
 
 .mp-item__time {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   min-width: 52px;
   text-align: right;
 }
 
 .mp-item__from {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
 .mp-item__state {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 1.5px 7px;
   border-radius: var(--r-full);
@@ -447,7 +445,7 @@ const fmt = (iso: string) => {
   align-items: center;
   gap: 3px;
   margin-top: 5px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-primary-600);
 }

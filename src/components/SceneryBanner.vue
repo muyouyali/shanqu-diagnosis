@@ -130,7 +130,7 @@ const photo = computed(() => {
 }
 
 .scenery__label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.92);
   text-shadow: 0 1px 4px rgba(20, 50, 40, 0.5);

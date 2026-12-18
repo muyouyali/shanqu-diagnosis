@@ -9,6 +9,8 @@ import AppIcon from '@/components/AppIcon.vue'
 import MessageDetailSheet from '@/components/MessageDetailSheet.vue'
 import { useAppStore } from '@/stores/app'
 import type { Message } from '@/types'
+import { getToken } from '@/api/authToken'
+import { fmtDateTime } from '@/data/time'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -42,7 +44,7 @@ const load = async () => {
     store.unread = res.unread
   } catch (e: any) {
     // 登录态失效由全局统一提示并清理，这里仅在其余错误时提示
-    if (localStorage.getItem('ylnz_token')) {
+    if (getToken()) {
       store.showToast(e?.message || '消息加载失败', 'error')
     }
   } finally {
@@ -148,14 +150,7 @@ const tone = (m: Message) =>
     ? { icon: 'volume', color: '#2563eb', bg: '#e8f2ff', label: '公告' }
     : { icon: 'user', color: '#1a7f45', bg: '#e8f7ee', label: '专家' }
 
-const fmt = (iso: string) => {
-  const d = new Date(iso)
-  const now = new Date()
-  const sameDay = d.toDateString() === now.toDateString()
-  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  if (sameDay) return `今天 ${hm}`
-  return `${d.getMonth() + 1}/${d.getDate()} ${hm}`
-}
+const fmt = (iso: string) => fmtDateTime(iso)
 </script>
 
 <template>
@@ -518,19 +513,19 @@ const fmt = (iso: string) => {
 }
 
 .msg-item__time {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   min-width: 52px;
   text-align: right;
 }
 
 .msg-item__from {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
 .msg-item__state {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 1.5px 7px;
   border-radius: var(--r-full);
@@ -553,7 +548,7 @@ const fmt = (iso: string) => {
   align-items: center;
   gap: 3px;
   margin-top: 5px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-primary-600);
 }

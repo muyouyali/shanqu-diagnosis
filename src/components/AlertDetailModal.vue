@@ -141,7 +141,7 @@ const maxCount = () => Math.max(1, ...(stats.value?.topDiseases || []).map((d) =
           <div v-if="stats" class="amodal__kpis">
             <div class="kpi">
               <span class="kpi__v num-anim">{{ stats.avgConfidence || '--' }}%</span>
-              <span class="kpi__k">平均置信度</span>
+              <span class="kpi__k">平均模型把握度</span>
             </div>
             <div class="kpi">
               <span class="kpi__v num-anim">{{ stats.escalatedRate ?? 0 }}%</span>
@@ -201,12 +201,12 @@ const maxCount = () => Math.max(1, ...(stats.value?.topDiseases || []).map((d) =
   gap: 4px;
   padding: 4px 11px;
   border-radius: var(--r-full);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
 }
 
 .amodal__meta {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-top: 5px;
 }
@@ -310,7 +310,7 @@ const maxCount = () => Math.max(1, ...(stats.value?.topDiseases || []).map((d) =
 .rank__count {
   width: 46px;
   text-align: right;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-3);
   flex-shrink: 0;
@@ -390,12 +390,12 @@ const maxCount = () => Math.max(1, ...(stats.value?.topDiseases || []).map((d) =
 }
 
 .kpi__k {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
 .amodal__foot {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   text-align: center;
   line-height: 1.6;

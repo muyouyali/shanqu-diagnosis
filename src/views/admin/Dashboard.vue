@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue'
-import * as echarts from 'echarts'
+import echarts, { type ChartInstance } from '@/data/echarts'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
 import api from '@/api'
 import type { StatsResponse, RecordItem } from '@/types'
 import { useRouter } from 'vue-router'
+import { fmtDateTime } from '@/data/time'
 
 const store = useAppStore()
 const router = useRouter()
@@ -67,10 +68,7 @@ const openDetail = async (key: Exclude<DetailKey, null>) => {
 
 const gotoResult = (id: number) => router.push(`/result/${id}`)
 
-const fmtTime = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const fmtTime = (iso: string) => fmtDateTime(iso)
 
 const cropName = (id: string) => store.crops.find((c) => c.id === id)?.name || id
 const days = ref(30)
@@ -109,7 +107,15 @@ const diseaseRef = ref<HTMLElement | null>(null)
 const cropRef = ref<HTMLElement | null>(null)
 const regionRef = ref<HTMLElement | null>(null)
 
-let charts: echarts.ECharts[] = []
+let charts: ChartInstance[] = []
+
+// 小样本不画光滑趋势线：不足 20 例或有效天数 < 3 时显示「样本不足，暂无趋势」
+const trendSummary = computed(() => {
+  const t = stats.value?.trend || []
+  const total = t.reduce((a, x) => a + (Number(x.count) || 0), 0)
+  const active = t.filter((x) => (Number(x.count) || 0) > 0).length
+  return { total, active, enough: total >= 20 && active >= 3 }
+})
 
 const kpis = computed(() => {
   if (!stats.value) return []
@@ -161,8 +167,8 @@ const initCharts = () => {
 
   const s = stats.value
 
-  // ---- 趋势折线 ----
-  if (trendRef.value) {
+  // ---- 趋势：柱状/阶梯呈现真实计数，不用平滑曲线造成「连续趋势」错觉 ----
+  if (trendRef.value && trendSummary.value.enough) {
     const chart = echarts.init(trendRef.value)
     chart.setOption({
       grid: { left: 8, right: 16, top: 24, bottom: 8, containLabel: true },
@@ -171,35 +177,31 @@ const initCharts = () => {
         backgroundColor: 'rgba(22,32,27,0.92)',
         borderWidth: 0,
         textStyle: { color: '#fff', fontSize: 12 },
-        axisPointer: { type: 'line', lineStyle: { color: '#2f9868', type: 'dashed' } }
+        axisPointer: { type: 'shadow' }
       },
       xAxis: {
         type: 'category',
         data: s.trend.map((t) => t.date.slice(5).replace('-', '/')),
-        boundaryGap: false,
         axisLine: { lineStyle: { color: '#e6ebe8' } },
         axisTick: { show: false },
         axisLabel: { color: '#9aa5a0', fontSize: 10, interval: Math.ceil(s.trend.length / 8) }
       },
       yAxis: {
         type: 'value',
+        minInterval: 1,
         splitLine: { lineStyle: { color: '#f0f4f2' } },
         axisLabel: { color: '#9aa5a0', fontSize: 10 }
       },
       series: [
         {
-          type: 'line',
+          type: 'bar',
           data: s.trend.map((t) => t.count),
-          smooth: 0.4,
-          symbol: 'circle',
-          symbolSize: 5,
-          showSymbol: false,
-          lineStyle: { width: 2.5, color: '#2f9868' },
-          itemStyle: { color: '#2f9868' },
-          areaStyle: {
+          barMaxWidth: 18,
+          itemStyle: {
+            borderRadius: [5, 5, 0, 0],
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: 'rgba(47,152,104,0.26)' },
-              { offset: 1, color: 'rgba(47,152,104,0.01)' }
+              { offset: 0, color: '#2f9868' },
+              { offset: 1, color: '#8bd0ac' }
             ])
           }
         }
@@ -254,7 +256,7 @@ const initCharts = () => {
     charts.push(chart)
   }
 
-  // ---- 作物分布环形 ----
+  // ---- 作物分布：小样本用计数条形，样本充足才用环形占比 ----
   if (cropRef.value) {
     const chart = echarts.init(cropRef.value)
     const colorMap: Record<string, string> = {
@@ -262,7 +264,21 @@ const initCharts = () => {
       blueberry: '#4f6bd8',
       citrus: '#e08a2e'
     }
-    chart.setOption({
+    const pieData = s.cropDist.map((c) => ({
+      name: s.cropNames[c.cropId] || c.cropId,
+      value: c.count,
+      itemStyle: { color: colorMap[c.cropId] || '#8bd0ac' }
+    }))
+    // 样本太少时不画完整环形（少量切片会给出失真的占比印象），改用计数条形
+    chart.setOption(s.total < 20
+      ? {
+          grid: { left: 8, right: 34, top: 16, bottom: 8, containLabel: true },
+          tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: 'rgba(22,32,27,0.92)', borderWidth: 0, textStyle: { color: '#fff', fontSize: 12 } },
+          xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#f0f4f2' } }, axisLabel: { color: '#9aa5a0', fontSize: 10 } },
+          yAxis: { type: 'category', data: pieData.map((d) => d.name), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '#6b7873', fontSize: 11 } },
+          series: [{ type: 'bar', data: pieData, barMaxWidth: 18, itemStyle: { borderRadius: [0, 5, 5, 0] }, label: { show: true, position: 'right', color: '#6b7873', fontSize: 11 } }]
+        }
+      : {
       tooltip: {
         trigger: 'item',
         backgroundColor: 'rgba(22,32,27,0.92)',
@@ -285,11 +301,7 @@ const initCharts = () => {
           avoidLabelOverlap: true,
           itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 3 },
           label: { show: false },
-          data: s.cropDist.map((c) => ({
-            name: s.cropNames[c.cropId] || c.cropId,
-            value: c.count,
-            itemStyle: { color: colorMap[c.cropId] || '#8bd0ac' }
-          }))
+          data: pieData
         }
       ]
     })
@@ -457,7 +469,12 @@ watch([days, cropFilter], load)
           <h3 class="chart-card__title">诊断量趋势</h3>
           <span class="chart-card__sub">近 {{ stats?.days || days }} 天每日诊断次数</span>
         </div>
-        <div ref="trendRef" class="chart-card__body" style="height: 240px"></div>
+        <div v-if="trendSummary.enough" ref="trendRef" class="chart-card__body" style="height: 240px"></div>
+        <div v-else class="chart-empty">
+          <AppIcon name="alert" :size="18" />
+          <p>样本不足，暂无趋势</p>
+          <span>当前 {{ trendSummary.total }} 例 / {{ trendSummary.active }} 个有效日，累计 20 例且覆盖 3 天后展示每日趋势</span>
+        </div>
       </div>
 
       <div class="chart-card">
@@ -754,7 +771,7 @@ watch([days, cropFilter], load)
 }
 
 .kpi__label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -779,7 +796,7 @@ watch([days, cropFilter], load)
 }
 
 .kpi__hint {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -818,12 +835,36 @@ watch([days, cropFilter], load)
 }
 
 .chart-card__sub {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
 .chart-card__body {
   width: 100%;
+}
+
+.chart-empty {
+  height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--c-text-4);
+  border: 1px dashed var(--c-line-soft);
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.4);
+}
+.chart-empty p {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--c-text-2);
+}
+.chart-empty span {
+  font-size: 12.5px;
+  line-height: 1.6;
+  max-width: 330px;
 }
 
 /* 置信度 */
@@ -859,7 +900,7 @@ watch([days, cropFilter], load)
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
 }
 
@@ -1013,7 +1054,7 @@ watch([days, cropFilter], load)
 
 .kd__tip {
   margin-top: 3px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -1056,7 +1097,7 @@ watch([days, cropFilter], load)
 }
 
 .kd-item__conf {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 2px 8px;
   border-radius: var(--r-full);
@@ -1080,7 +1121,7 @@ watch([days, cropFilter], load)
 }
 
 .kd-item__esc {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #fff;
   background: var(--c-danger);
@@ -1090,7 +1131,7 @@ watch([days, cropFilter], load)
 }
 
 .kd-item__time {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   flex-shrink: 0;
 }
@@ -1125,7 +1166,7 @@ watch([days, cropFilter], load)
 }
 
 .kd-bucket span {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -1260,7 +1301,7 @@ watch([days, cropFilter], load)
 .crop-select__item em {
   margin-left: auto;
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   font-weight: 500;
 }

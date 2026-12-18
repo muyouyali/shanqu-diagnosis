@@ -34,11 +34,25 @@ const greeting = computed(() => {
 
 const alertTone = computed(() => {
   const l = alert.value?.level
+  if (alert.value?.stats?.rated === false) {
+    return { color: 'var(--c-primary-600)', bg: 'var(--c-primary-50)', text: '监测中' }
+  }
   if (l === 'red') return { color: 'var(--c-danger)', bg: 'var(--c-danger-bg)', text: '紧急' }
   if (l === 'orange') return { color: 'var(--c-accent-500)', bg: 'var(--c-accent-100)', text: '重点' }
   if (l === 'yellow') return { color: '#b8860b', bg: '#fef9e7', text: '关注' }
   return { color: 'var(--c-primary-600)', bg: 'var(--c-primary-50)', text: '平稳' }
 })
+
+/** 统一按北京时间展示，避免 UTC/本地时间混用 */
+const fmtAlertTime = (iso?: string) => {
+  if (!iso) return '刚刚更新'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '刚刚更新'
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false
+  }).format(d) + ' 更新'
+}
 
 onMounted(async () => {
   bannerRestart()
@@ -98,6 +112,9 @@ const banners = [
   { img: '/media/banner-snow.jpg', title: '雪山草甸 · 高原种植摇篮' },
 ]
 const bannerCur = ref(0)
+/** 轮播只预加载第一张，切到某张后才加载其图片，减少首屏约 460KB */
+const loadedBanners = ref<Set<number>>(new Set([0]))
+watch(bannerCur, (i) => { loadedBanners.value = new Set([...loadedBanners.value, i]) })
 let bannerTimer: ReturnType<typeof setInterval> | null = null
 const bannerGo = (i: number) => {
   bannerCur.value = (i + banners.length) % banners.length
@@ -218,8 +235,10 @@ const hueOf = (name: string) => {
         <img
           v-for="(b, i) in banners"
           :key="b.img"
-          :src="b.img"
+          :src="loadedBanners.has(i) ? b.img : undefined"
           :alt="b.title"
+          :fetchpriority="i === 0 ? 'high' : 'low'"
+          loading="lazy"
           class="hero__slide"
           :class="{ 'is-on': i === bannerCur }"
         />
@@ -261,7 +280,7 @@ const hueOf = (name: string) => {
         </h1>
         <p class="hero__desc">
           拍张照片，AI 农技员帮您判断病虫害<br />
-          以云南山地作物为核心样本优化 · 支持全国多地作物病虫害诊断
+          懂云南山地作物，也懂您的地 · 支持全国多地常见作物病虫害诊断
         </p>
 
         <button class="hero__cta" @click="goDiagnose()">
@@ -315,6 +334,10 @@ const hueOf = (name: string) => {
             <span class="alert-card__dot"></span>{{ a }}
           </li>
         </ul>
+        <div class="alert-card__basis">
+          <span>{{ alert.stats.rated ? '已评级' : '样本不足，暂不评级' }} · 近 {{ alert.stats.days }} 天真实样本 {{ alert.stats.total }} 次<template v-if="alert.stats.rated"> · 首位病害 {{ alert.stats.cases }} 例（样本中占比 {{ alert.stats.sharePct }}%）</template></span>
+          <span>依据：{{ alert.stats.source || '真实诊断统计' }} · 规则 {{ alert.stats.ruleVersion || '2026.12-r1' }} · {{ fmtAlertTime(alert.stats.updatedAt) }}</span>
+        </div>
         <span class="alert-card__more">
           <AppIcon name="chart" :size="11" />
           查看高发病害排行与详情
@@ -376,11 +399,11 @@ const hueOf = (name: string) => {
           <div class="crop-group__head">
             <span class="crop-group__dot crop-group__dot--kb" />
             <h3>{{ store.region }}主栽 · 可 AI 诊断</h3>
-            <span class="crop-group__hint">含{{ localProvince }}其他产区作物</span>
+            <span class="crop-group__hint">主推 {{ Math.min(localKbCrops.length, 6) }} 种 · 完整目录见病害图谱</span>
           </div>
           <div class="atlas-grid">
             <button
-              v-for="c in localKbCrops"
+              v-for="c in localKbCrops.slice(0, 6)"
               :key="c.id"
               class="atlas-card atlas-card--kb"
               :style="{ '--h': hueOf(c.name) }"
@@ -402,49 +425,12 @@ const hueOf = (name: string) => {
           </div>
         </div>
 
-        <div v-if="localAtlasCrops.length" class="crop-group" v-reveal="100">
+        <!-- 提交入口卡：与 3–6 个主推作物同组，完整目录移到「病害图谱」页 -->
+        <div class="crop-group" v-reveal="100">
           <div class="crop-group__head">
             <span class="crop-group__dot crop-group__dot--atlas" />
-            <h3>本地特色 · 图谱收录</h3>
-            <span class="crop-group__hint">地标农产品，病害资料持续共建</span>
-          </div>
-          <div class="atlas-grid">
-            <button
-              v-for="c in localAtlasCrops"
-              :key="c.id"
-              class="atlas-card atlas-card--atlas"
-              :style="{ '--h': hueOf(c.name) }"
-              @click="openCrop(c)"
-            >
-              <span class="atlas-card__glow" />
-              <span class="atlas-card__top">
-                <CropEmoji class="atlas-card__emoji" :emoji="c.emoji" :name="c.name" :size="30" />
-                <span v-if="c.source === 'community'" class="atlas-card__badge atlas-card__badge--cm">共建</span>
-                <span v-else class="atlas-card__badge atlas-card__badge--atlas">百科</span>
-              </span>
-              <span class="atlas-card__name">{{ c.name }}</span>
-              <span class="atlas-card__desc">{{ c.desc }}</span>
-              <span class="atlas-card__foot">
-                <span v-if="c.season" class="atlas-card__chip">上市 {{ c.season }}</span>
-                <span v-if="c.altitude" class="atlas-card__chip atlas-card__chip--ghost">{{ c.altitude }}</span>
-              </span>
-            </button>
-
-            <!-- 提交入口卡 -->
-            <button class="atlas-card atlas-card--add" @click="openSubmit()">
-              <span class="atlas-card__plus"><AppIcon name="plus" :size="18" /></span>
-              <span class="atlas-card__name">补充本地作物</span>
-              <span class="atlas-card__desc">提交家乡作物，专家审核后并入图谱</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- 百科分组为空（如州市级无条目）时，提交入口卡独立成组，保证入口始终可见 -->
-        <div v-if="!localAtlasCrops.length" class="crop-group" v-reveal="120">
-          <div class="crop-group__head">
-            <span class="crop-group__dot crop-group__dot--atlas" />
-            <h3>本地特色 · 图谱收录</h3>
-            <span class="crop-group__hint">地标农产品，病害资料持续共建</span>
+            <h3>共建与完整目录</h3>
+            <span class="crop-group__hint">地标农产品与跨区作物在图谱中查看</span>
           </div>
           <div class="atlas-grid">
             <button class="atlas-card atlas-card--add" @click="openSubmit()">
@@ -452,20 +438,10 @@ const hueOf = (name: string) => {
               <span class="atlas-card__name">补充本地作物</span>
               <span class="atlas-card__desc">提交家乡作物，专家审核后并入图谱</span>
             </button>
-          </div>
-        </div>
-
-        <div v-if="otherCrops.length" class="crop-group" v-reveal="140">
-          <div class="crop-group__head">
-            <span class="crop-group__dot crop-group__dot--other" />
-            <h3>其他区域作物</h3>
-            <span class="crop-group__hint">跨区查询同样支持诊断</span>
-          </div>
-          <div class="crop-mini-grid">
-            <button v-for="c in otherCrops" :key="c.id" class="crop-mini" @click="openCrop(c)">
-              <CropEmoji class="crop-mini__emoji" :emoji="c.emoji" :name="c.name" :size="26" />
-              <span class="crop-mini__name">{{ c.name }}</span>
-              <span class="crop-mini__meta">{{ c.diseaseCount }} 病</span>
+            <button class="atlas-card atlas-card--add" @click="router.push('/knowledge')">
+              <span class="atlas-card__plus"><AppIcon name="book" :size="18" /></span>
+              <span class="atlas-card__name">查看完整作物图谱</span>
+              <span class="atlas-card__desc">{{ tabCount.local }} 种在地作物 · 30 种作物 / 74 种病害</span>
             </button>
           </div>
         </div>
@@ -579,7 +555,7 @@ const hueOf = (name: string) => {
     <footer class="foot">
       <div class="foot__inner">
         <div class="foot__brand">
-          <span class="foot__logo">🌿</span>
+          <span class="foot__logo"><AppIcon name="leaf" :size="16" /></span>
           <div class="foot__brand-txt">
             <strong>云岭农诊</strong>
             <small>山地特色经济作物病虫害多 Agent 诊断系统</small>
@@ -679,6 +655,7 @@ const hueOf = (name: string) => {
   align-items: center;
 }
 .hero__dot {
+  position: relative;
   width: 7px;
   height: 7px;
   border-radius: 99px;
@@ -687,6 +664,12 @@ const hueOf = (name: string) => {
   background: rgba(255, 255, 255, 0.42);
   cursor: pointer;
   transition: all 0.3s;
+}
+.hero__dot::after {
+  /* 视觉保持小圆点，点击热区扩到约 44×44（WCAG target-size） */
+  content: '';
+  position: absolute;
+  inset: -18px;
 }
 .hero__dot.is-on {
   width: 20px;
@@ -697,6 +680,7 @@ const hueOf = (name: string) => {
   gap: 8px;
 }
 .hero__arrow {
+  position: relative;
   width: 28px;
   height: 28px;
   border-radius: 99px;
@@ -780,7 +764,7 @@ const hueOf = (name: string) => {
   white-space: nowrap;
   padding: 4px 9px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 0.3px;
   color: rgba(255, 255, 255, 0.92);
@@ -880,7 +864,7 @@ const hueOf = (name: string) => {
 }
 
 .hero__cta-text small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
 }
 
@@ -956,7 +940,7 @@ const hueOf = (name: string) => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   letter-spacing: 2.5px;
   color: var(--c-text-4);
@@ -1127,6 +1111,17 @@ const hueOf = (name: string) => {
   margin-top: 6px;
 }
 
+.alert-card__basis {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--c-text-2);
+  text-align: left;
+}
+
 .alert-card__more {
   display: inline-flex;
   align-items: center;
@@ -1178,7 +1173,7 @@ const hueOf = (name: string) => {
 }
 
 .section__local {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--c-primary-600);
   background: var(--c-primary-50);
@@ -1219,7 +1214,7 @@ const hueOf = (name: string) => {
 
 .crop-tab em {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   padding: 1px 5px;
   border-radius: var(--r-full);
@@ -1280,7 +1275,7 @@ const hueOf = (name: string) => {
 }
 
 .crop-group__hint {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-left: auto;
   white-space: nowrap;
@@ -1361,7 +1356,7 @@ const hueOf = (name: string) => {
 }
 
 .atlas-card__badge {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   letter-spacing: 0.3px;
   padding: 2px 7px;
@@ -1414,7 +1409,7 @@ const hueOf = (name: string) => {
 }
 
 .atlas-card__chip {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: var(--r-full);
@@ -1451,7 +1446,7 @@ const hueOf = (name: string) => {
 }
 
 .atlas-card--add .atlas-card__desc {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-primary-600);
   opacity: 0.75;
   min-height: 0;
@@ -1510,7 +1505,7 @@ const hueOf = (name: string) => {
 }
 
 .crop-mini__meta {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   flex-shrink: 0;
 }
@@ -1605,7 +1600,7 @@ const hueOf = (name: string) => {
 }
 
 .feature__body small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   line-height: 1.5;
 }
@@ -1707,7 +1702,7 @@ const hueOf = (name: string) => {
 }
 
 .foot__text {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   letter-spacing: 0.3px;
 }
@@ -1830,7 +1825,7 @@ const hueOf = (name: string) => {
     gap: 4px;
   }
   .hero__brand-tag {
-    font-size: 10.5px;
+    font-size: 12px;
     padding: 3px 7px;
   }
 }

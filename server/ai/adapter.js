@@ -34,7 +34,8 @@ export const getConfigSummary = () => ({
   baseUrl: CONFIG.baseUrl ? maskUrl(CONFIG.baseUrl) : '',
   visionModel: CONFIG.visionModel || '(未配置)',
   textModel: CONFIG.textModel || '(未配置)',
-  keyMasked: CONFIG.apiKey ? `${CONFIG.apiKey.slice(0, 4)}****${CONFIG.apiKey.slice(-4)}` : '(未配置)',
+  // 密钥只表达「已配置」，不暴露任何前后缀（避免日志/截图泄露）
+  keyStatus: CONFIG.apiKey ? '已配置' : '未配置',
   supportsVision: Boolean(CONFIG.visionModel)
 })
 

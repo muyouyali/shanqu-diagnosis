@@ -22,7 +22,8 @@ const emit = defineEmits<{
 
 const account = ref('')
 const password = ref('')
-const remember = ref(true)
+// 共享设备/演示环境默认不记住登录；勾选后才写入长期存储
+const remember = ref(false)
 
 /** 行内校验错误 */
 const errAccount = ref('')
@@ -105,7 +106,7 @@ const onSubmit = () => {
     <div class="lform__row">
       <label class="lform__check">
         <input v-model="remember" type="checkbox" />
-        <span>记住登录</span>
+        <span>记住登录（仅本机）</span>
       </label>
       <button type="button" class="lform__forgot" @click="$emit('forgot')">忘记密码？</button>
     </div>

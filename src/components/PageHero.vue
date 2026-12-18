@@ -386,7 +386,7 @@ const emit = defineEmits<{ badgeClick: [] }>()
 }
 .ph--plain .ph__tag {
   padding: 3px 10px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--c-primary-700);
   background: var(--c-primary-50);

@@ -81,4 +81,38 @@ const MAP: Record<string, DiseaseVideo[]> = {
   'ct-leafminer': [{ bvid: 'BV14S421R7HF', title: '打算放晚夏梢的朋友要谨防柑橘潜叶蛾', author: '柑橘那些事老黑', play: 738, url: 'https://www.bilibili.com/video/BV14S421R7HF' }, { bvid: 'BV1zVY76AEfy', title: '柑橘潜叶蛾危害嫩梢，梢作废影响来年产量', author: '橙弟小刘', play: 239, url: 'https://www.bilibili.com/video/BV1zVY76AEfy' }],
 }
 
-export const diseaseVideosOf = (diseaseId: string): DiseaseVideo[] => MAP[diseaseId] || []
+
+/* ===== 结构化匹配校验（内容治理） =====
+   历史映射来自关键词搜索，混入了观赏花卉、游戏、音乐、医学等无关视频
+   （例如三七黑斑病配到「月季花黑斑病」）。错误的防治视频比没有视频更危险：
+   现在要求标题同时满足「目标作物 + 病害语境 + 排除非农主题」才允许展示，
+   没有高置信结果时返回空数组，详情页自动回退到实拍图 + 站外搜索入口。 */
+const CROP_HINTS: Record<string, string[]> = {
+  tea: ['茶'], tm: ['天麻'], wn: ['核桃'], hj: ['花椒'], my: ['魔芋'], sl: ['石榴'],
+  cf: ['咖啡'], rice: ['水稻', '稻'], maize: ['玉米'], potato: ['马铃薯', '土豆'],
+  tobacco: ['烟草', '烤烟'], sugarcane: ['甘蔗'], mango: ['芒果'], banana: ['香蕉'],
+  dragonfruit: ['火龙果'], strawberry: ['草莓'], kiwi: ['猕猴桃'], tomato: ['番茄'],
+  pepper: ['辣椒'], cucumber: ['黄瓜'], grape: ['葡萄'], peach: ['桃', '樱桃'],
+  ginger: ['生姜', '姜'], shiitake: ['香菇'], chonglou: ['重楼'], huangjing: ['黄精'],
+  peanut: ['花生'], sq: ['三七', '田七'], bb: ['蓝莓'], ct: ['柑橘', '橙', '橘']
+}
+const DISEASE_WORDS = [
+  '病', '疫', '斑', '腐', '霉', '虫', '螨', '蛾', '防治', '防控', '预防', '缺素',
+  '黄叶', '锈', '枯', '识别', '症状', '用药', '穿孔', '白粉', '霜霉', '炭疽', '姜瘟'
+]
+const BLOCK_WORDS = [
+  '月季', '蝴蝶兰', '文心兰', '兰花', '歌单', 'MV', 'R&B', '炉石', '饥荒', '环世界',
+  '星露谷', '炭疽杆菌', '致癌', '病例', '隔离', '游戏', '音乐', 'DLC', 'Hi-Res',
+  '病毒实验', '标本', '字幕组', '盘点', '吃茶声控', '解茶'
+]
+
+/** 只返回经结构化校验的视频；无合格结果时前端不展示视频卡 */
+export const diseaseVideosOf = (diseaseId: string): DiseaseVideo[] => {
+  const hints = CROP_HINTS[diseaseId.split('-')[0]] || []
+  return (MAP[diseaseId] || []).filter((v) => {
+    const t = v.title
+    if (BLOCK_WORDS.some((w) => t.includes(w))) return false
+    if (!DISEASE_WORDS.some((w) => t.includes(w))) return false
+    return !hints.length || hints.some((h) => t.includes(h))
+  })
+}

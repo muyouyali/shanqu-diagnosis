@@ -86,10 +86,123 @@ const NO_HIT_ANSWER = '当前本地知识库暂无该问题相关资料，你可
  * 不清除会把"榴莲什么时候熟"这类问题当成"有依据"，触发模型自由发挥。
  */
 const MIN_VALID_SCORE = 10
-const filterValidHits = (kb) => ({ ...kb, hits: kb.hits.filter((h) => h.score >= MIN_VALID_SCORE) })
+/** 检索相关度阈值：低于此值的召回属于弱相关噪声（如问三七却召回柑橘黄龙病） */
+const MIN_RELEVANCE = 0.45
+const MAX_CITE = 4
+/**
+ * 有效召回过滤 + 作物元数据纠偏 + 重排：
+ * 只保留真正支撑回答的片段，低分召回不进引用区，也不进入模型上下文。
+ */
+const filterValidHits = (kb, cropId = null) => {
+  let hits = kb.hits.filter(
+    (h) => h.score >= MIN_VALID_SCORE && (h.scoreNormalized ?? 0) >= MIN_RELEVANCE
+  )
+  if (cropId) {
+    const inCrop = hits.filter((h) => h.cropId === cropId)
+    if (inCrop.length) hits = inCrop
+  }
+  hits = hits.slice(0, MAX_CITE)
+  const context = hits
+    .map((h, i) => {
+      const d = h.disease
+      return [
+        `【资料${i + 1}】${d.name}（${d.type}）`,
+        `典型症状：${d.symptoms.slice(0, 3).join('；')}`,
+        `发病原因：${d.causes?.slice(0, 2).join('；') || ''}`,
+        `防治措施：${d.treatment.slice(0, 3).join('；')}`,
+        `安全提示：${d.safetyNote}`,
+        `资料来源：${(d.references || []).join('、')}`
+      ].filter(Boolean).join('\n')
+    })
+    .join('\n\n')
+  return { ...kb, hits, context, hasEvidence: hits.length > 0 }
+}
 
 app.use(cors())
 app.use(express.json({ limit: '20mb' }))
+
+// ==================== 安全响应头 ====================
+// 只声明不影响演示功能的策略：外部图片/字体/API 仍需放行，避免误伤真实调用
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=()')
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; " +
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; connect-src 'self' https:; " +
+    "font-src 'self' data:; frame-ancestors 'self' https:"
+  )
+  next()
+})
+
+/** 有效角色：user / expert / admin；管理员由服务端配置，不接受客户端声明 */
+const effectiveRole = (user) => {
+  if (!user) return 'guest'
+  if (user.role === 'admin') return 'admin'
+  const admins = String(process.env.ADMIN_ACCOUNTS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (admins.includes(user.account)) return 'admin'
+  return user.role === 'expert' ? 'expert' : 'user'
+}
+
+/**
+ * 服务端角色矩阵（默认拒绝）。
+ * 前端路由守卫只是体验层，权限一律在服务端裁决；命中管理接口的访问写审计日志。
+ * 破坏性运维（删除/清空/重置/公告发布）仅 admin；演示专家账号对这些接口只读。
+ */
+const ROLE_MATRIX = [
+  { pattern: /^\/metrics$/, roles: ['expert', 'admin'] },
+  { pattern: /^\/kb\/ai-expand$/, roles: ['expert', 'admin'] },
+  { pattern: /^\/kb\/ai-entries$/, methods: ['GET'], roles: ['expert', 'admin'] },
+  { pattern: /^\/crops\/submissions$/, methods: ['GET'], roles: ['expert', 'admin'] },
+  { pattern: /^\/crops\/submissions\/\d+$/, methods: ['PATCH'], roles: ['expert', 'admin'] },
+  { pattern: /^\/samples$/, methods: ['GET'], roles: ['expert', 'admin'] },
+  { pattern: /^\/samples\/\d+$/, methods: ['PATCH'], roles: ['expert', 'admin'] },
+  { pattern: /^\/review-requests$/, methods: ['GET'], roles: ['expert', 'admin'] },
+  { pattern: /^\/review-requests\/\d+$/, methods: ['PATCH'], roles: ['expert', 'admin'] },
+  { pattern: /^\/consults$/, methods: ['GET'], roles: ['expert', 'admin'] },
+  { pattern: /^\/consults\/\d+$/, methods: ['PATCH'], roles: ['expert', 'admin'] },
+  { pattern: /^\/messages\/sent$/, methods: ['GET'], roles: ['expert', 'admin'] },
+  // 以下为破坏性运维：演示专家只读，仅管理员可执行
+  { pattern: /^\/demo\/reset$/, roles: ['admin'] },
+  { pattern: /^\/alerts\/publish$/, roles: ['admin'] },
+  { pattern: /^\/records$/, methods: ['DELETE'], roles: ['admin'] },
+  { pattern: /^\/records\/\d+$/, methods: ['DELETE'], roles: ['user', 'expert', 'admin'] },
+  { pattern: /^\/review-requests\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
+  { pattern: /^\/consults\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
+  { pattern: /^\/crops\/submissions\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
+  { pattern: /^\/kb\/ai-entries\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
+  { pattern: /^\/messages\/sent\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
+  { pattern: /^\/messages$/, methods: ['POST'], roles: ['expert', 'admin'] }
+]
+
+app.use('/api', (req, res, next) => {
+  const p = req.path
+  const method = req.method.toUpperCase()
+  const matched = ROLE_MATRIX.filter(
+    (r) => r.pattern.test(p) && (!r.methods || r.methods.includes(method))
+  )
+  if (!matched.length) return next()
+  const user = currentUser(req)
+  if (!user) return res.status(401).json({ error: '请先登录' })
+  const role = effectiveRole(user)
+  if (!matched.some((r) => r.roles.includes(role))) {
+    console.info('[audit] 拒绝越权访问', { role, account: user.account, path: p, method })
+    return res.status(403).json({
+      error: role === 'user' ? '该操作需要专家或管理员权限' : '演示专家账号为只读，该运维操作仅管理员可执行'
+    })
+  }
+  req.authUser = user
+  req.authRole = role
+  if (method !== 'GET') {
+    console.info('[audit] 管理操作', { role, account: user.account, path: p, method, at: new Date().toISOString() })
+  }
+  next()
+})
+
 
 // ==================== 基础信息 ====================
 
@@ -113,6 +226,22 @@ app.get('/api/kb/search', (req, res) => {
     })),
     total: { docs: getDocCount(), diseases: DISEASES.length, crops: CROPS.length }
   })
+})
+
+// IP → 城市静默定位中转：浏览器只访问自家接口，避免直连外部服务产生 CORS/控制台报错
+app.get('/api/geo/ip', async (req, res) => {
+  try {
+    const r = await fetch('https://api.bigdatacloud.net/data/client-info', {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(1200)
+    })
+    if (!r.ok) return res.json({ ok: false, names: [] })
+    const j = await r.json()
+    res.json({ ok: true, names: [j.city, j.principalSubdivision, j.countryName].filter(Boolean) })
+  } catch {
+    // 定位是增强能力，失败时返回 200 空结果，保持浏览器控制台干净
+    res.json({ ok: false, names: [] })
+  }
 })
 
 // 坐标 → 地名反查中转：服务端直连免费服务，绕过浏览器网络限制
@@ -153,18 +282,22 @@ app.get('/api/geo/reverse', async (req, res) => {
 })
 
 app.get('/api/health', (req, res) => {
-  res.json({
+  // 默认只返回聚合健康度；服务地址/模型名/调用明细仅管理员可见
+  const role = effectiveRole(currentUser(req))
+  const base = {
     ok: true,
     version: '1.0.0',
-    ai: getConfigSummary(),
-    kb: {
-      crops: CROPS.length,
-      diseases: DISEASES.length,
-      docs: getDocCount(),
-      pesticides: PESTICIDE_SAFETY.length
-    },
-    uptime: Math.round(process.uptime()),
+    status: 'healthy',
+    ai: { configured: isConfigured(), supportsVision: Boolean(getConfigSummary().supportsVision) },
+    kb: { crops: CROPS.length, diseases: DISEASES.length, docs: getDocCount() },
     timestamp: new Date().toISOString()
+  }
+  if (role !== 'admin') return res.json(base)
+  res.json({
+    ...base,
+    ai: getConfigSummary(),
+    kb: { ...base.kb, pesticides: PESTICIDE_SAFETY.length },
+    uptime: Math.round(process.uptime())
   })
 })
 
@@ -421,7 +554,21 @@ app.get('/api/crops/:cropId/diseases', (req, res) => {
  * 改为：POST /api/diagnose/submit 立即返回 taskId，后台继续执行，
  * 前端轮询 GET /api/diagnose/task/:id 取结果。
  */
-const diagTasks = new Map() // id -> { status, result, error, createdAt }
+const diagTasks = new Map() // id -> { status, result, error, stages, createdAt }
+const diagRecentMs = []     // 最近完成任务的真实耗时，用于 ETA P50/P95 区间
+const percentile = (arr, p) => {
+  if (!arr.length) return 0
+  const sorted = [...arr].sort((a, b) => a - b)
+  return sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * p))]
+}
+const diagEta = () => {
+  if (diagRecentMs.length < 2) return null
+  return {
+    p50Sec: Math.round(percentile(diagRecentMs, 0.5) / 1000),
+    p95Sec: Math.round(percentile(diagRecentMs, 0.95) / 1000),
+    basedOn: diagRecentMs.length
+  }
+}
 setInterval(() => {
   const cutoff = Date.now() - 10 * 60 * 1000
   for (const [k, v] of diagTasks) if (v.createdAt < cutoff) diagTasks.delete(k)
@@ -436,7 +583,10 @@ app.post('/api/diagnose/submit', (req, res) => {
     return res.status(400).json({ error: '请上传照片或描述症状' })
   }
   const id = 'dt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
-  diagTasks.set(id, { status: 'running', result: null, error: null, createdAt: Date.now() })
+  diagTasks.set(id, {
+    status: 'running', result: null, error: null, createdAt: Date.now(),
+    stage: 'triage', publicMessage: '任务已提交，等待视觉识别…', stages: [], cancelled: false
+  })
 
   // 后台异步执行，响应不被网关超时打断
   ;(async () => {
@@ -450,8 +600,18 @@ app.post('/api/diagnose/submit', (req, res) => {
         weather: body.weather,
         stage: body.stage,
         area: body.area,
-        customCrop: body.customCrop
+        customCrop: body.customCrop,
+        // 真实阶段事件：由工作流在各阶段开始/完成时上报，前端只做增量展示
+        onStage: (ev) => {
+          const task = diagTasks.get(id)
+          if (!task || task.cancelled) return
+          task.stages.push({ ...ev, at: Date.now() })
+          task.stage = ev.stage
+          task.publicMessage = ev.publicMessage
+        }
       })
+      const task = diagTasks.get(id)
+      if (task?.cancelled) return // 已取消：不落库、不占用演示数据
       const record = store.createRecord({
         userId: body.userId || 'guest',
         cropId: body.cropId,
@@ -467,13 +627,17 @@ app.post('/api/diagnose/submit', (req, res) => {
         gate: result.gate,
         treatment: result.treatment,
         trace: result.trace,
+        // 检索来源随记录持久化：刷新/从档案再打开，引用区与首次结果一致
+        kbSources: result.kbSources || [],
+        validationViolations: result.validationViolations || [],
         meta: result.meta
       })
-      const task = diagTasks.get(id)
       if (task) {
         task.status = 'done'
         task.result = { ...result, recordId: record.id }
       }
+      diagRecentMs.push(result.meta?.totalMs || 0)
+      if (diagRecentMs.length > 20) diagRecentMs.shift()
     } catch (err) {
       console.error('[diagTask]', err)
       const task = diagTasks.get(id)
@@ -488,12 +652,33 @@ app.post('/api/diagnose/submit', (req, res) => {
   res.json({ taskId: id })
 })
 
+/** 真实阶段进度：返回工作流上报的事件序列、已耗时与基于真实 P50/P95 的 ETA 区间 */
 app.get('/api/diagnose/task/:id', (req, res) => {
   const task = diagTasks.get(req.params.id)
   if (!task) return res.status(404).json({ error: '任务不存在或已过期' })
-  if (task.status === 'running') return res.json({ status: 'running' })
+  if (task.status === 'running') {
+    return res.json({
+      status: 'running',
+      stage: task.stage,
+      publicMessage: task.publicMessage,
+      stages: task.stages,
+      startedAt: new Date(task.createdAt).toISOString(),
+      elapsedMs: Date.now() - task.createdAt,
+      eta: diagEta()
+    })
+  }
   if (task.status === 'error') return res.status(503).json({ status: 'error', error: task.error, code: task.errorCode })
+  if (task.status === 'cancelled') return res.json({ status: 'cancelled', stages: task.stages })
   res.json({ status: 'done', ...task.result })
+})
+
+/** 取消诊断：标记任务、停止落库；已在途的模型调用不可强制中断，但结果不会写入档案 */
+app.post('/api/diagnose/cancel/:id', (req, res) => {
+  const task = diagTasks.get(req.params.id)
+  if (!task) return res.status(404).json({ error: '任务不存在或已过期' })
+  task.cancelled = true
+  task.status = 'cancelled'
+  res.json({ ok: true })
 })
 
 app.post('/api/diagnose', async (req, res) => {
@@ -535,6 +720,8 @@ app.post('/api/diagnose', async (req, res) => {
       gate: result.gate,
       treatment: result.treatment,
       trace: result.trace,
+      kbSources: result.kbSources || [],
+      validationViolations: result.validationViolations || [],
       meta: result.meta
     })
 
@@ -557,11 +744,17 @@ app.post('/api/diagnose', async (req, res) => {
 // ==================== AI 工具集成：气象 + Function Calling ====================
 
 // 天气工具直查（前端天气卡片使用）
+const weatherCache = new Map()
 app.get('/api/weather', async (req, res) => {
   const { region, cropId } = req.query
   if (!region) return res.status(400).json({ error: '缺少 region 参数' })
+  const key = `${region}|${cropId || ''}`
+  const hit = weatherCache.get(key)
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return res.json(hit.data)
   try {
-    res.json(await getWeatherForecast(String(region), cropId || null))
+    const data = await getWeatherForecast(String(region), cropId || null)
+    weatherCache.set(key, { at: Date.now(), data })
+    res.json(data)
   } catch (e) {
     res.status(500).json({ error: '天气查询失败' })
   }
@@ -643,7 +836,7 @@ app.post('/api/qa/stream', async (req, res) => {
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
   }
 
-  const kb = filterValidHits(resolveKbContext(String(question), cropId || null))
+  const kb = filterValidHits(resolveKbContext(String(question), cropId || null), cropId || null)
   const sources = toCiteSources(kb)
 
   // 先推送检索来源，让用户在等待时就能看到"系统在做什么"
@@ -768,7 +961,7 @@ app.post('/api/qa', async (req, res) => {
     return res.status(400).json({ error: '请输入问题' })
   }
 
-  const kb = filterValidHits(resolveKbContext(question, cropId || null))
+  const kb = filterValidHits(resolveKbContext(question, cropId || null), cropId || null)
 
   // 空召回兜底：不调用大模型，直接返回固定文案（防幻觉）
   if (!kb.hits.length) {
@@ -874,10 +1067,33 @@ app.get('/api/qa/history/mine', (req, res) => {
 
 // ==================== 向专家提问 / 人工复核 ====================
 
+/**
+ * 专家公开目录 DTO（响应白名单）：只返回展示字段，
+ * 绝不把 account / phone / email / wechatId 下发给任何已登录农户。
+ */
+const publicExpert = (e) => ({
+  id: e.id,
+  nickname: e.nickname,
+  avatar: e.avatar || '',
+  title: e.title || '农技专家',
+  organization: e.organization || e.org || '云岭农诊专家服务团',
+  specialty: e.specialty || [],
+  region: e.region || '',
+  verified: e.verified !== false,
+  role: 'expert'
+})
+
+/** 测试/临时账号不进入公开目录 */
+const isTestExpert = (e) => {
+  const name = String(e.nickname || e.account || '')
+  return e.isTest === true || e.isDemo === true ||
+    /测试|临时|边界|test|demo|临时专家/i.test(name)
+}
+
 /** 专家团队列表：按作物与地区计算匹配度排序 */
 app.get('/api/experts', (req, res) => {
   const { cropId, region } = req.query
-  const experts = store.listExperts()
+  const experts = store.listExperts().filter((e) => !isTestExpert(e))
   const cropName = cropId ? CROPS.find((c) => c.id === cropId)?.name || CROP_NAME[cropId] || String(cropId) : ''
   const items = experts
     .map((e) => {
@@ -886,9 +1102,10 @@ app.get('/api/experts', (req, res) => {
       const hitRegion = region && e.region && (e.region.includes(region) || region.includes(e.region))
       if (hitCrop) match += 2
       if (hitRegion) match += 1
-      return { ...store.publicUser(e), match, hitCrop, hitRegion }
+      return { ...publicExpert(e), match, hitCrop, hitRegion }
     })
     .sort((a, b) => b.match - a.match)
+    .filter((e, i, arr) => arr.findIndex((x) => x.nickname === e.nickname) === i)
   res.json({ items })
 })
 
@@ -923,7 +1140,7 @@ app.post('/api/consult', (req, res) => {
     content: `${prefix ? `【${prefix}】` : ''}${String(question).trim()}`
   })
 
-  res.json({ ok: true, consultId: c.id, expert: store.publicUser(expert) })
+  res.json({ ok: true, consultId: c.id, expert: publicExpert(expert) })
 })
 
 /** 专家：收到的咨询列表 */
@@ -1243,15 +1460,16 @@ app.patch('/api/samples/:id', (req, res) => {
 // ==================== 用户认证 ====================
 
 /**
- * 从请求解析登录令牌
- * 优先级：x-token 自定义头 > 查询参数 token > Authorization 头
+ * 从请求解析登录令牌：只接受请求头，令牌不再进入 URL。
+ * 优先级：x-token 自定义头 > Authorization 头
  * 注意：托管平台网关会向 Authorization 注入平台自身的 JWT，
- * 因此必须优先使用自有通道，Authorization 仅作最后兼容
+ * 因此必须优先使用自有通道，Authorization 仅作最后兼容。
+ * 早期版本支持 ?token= 兜底，但 URL 令牌会进入网关日志/浏览器历史/排错截图，
+ * 现已移除；如需令牌轮换，请在服务端 SESSION_SECRET 与会话层处理。
  */
 const extractToken = (req) => {
   return (
     req.headers['x-token'] ||
-    req.query.token ||
     (req.headers.authorization || '').replace(/^Bearer\s+/i, '') ||
     ''
   )
@@ -1272,7 +1490,7 @@ const requireUser = (req, res) => {
 const requireExpert = (req, res) => {
   const user = requireUser(req, res)
   if (!user) return null
-  if (user.role !== 'expert') {
+  if (effectiveRole(user) === 'user') {
     res.status(403).json({ error: '该操作需要专家权限' })
     return null
   }
@@ -1741,7 +1959,8 @@ app.post('/api/auth/oauth', (req, res) => {
 app.get('/api/auth/me', (req, res) => {
   const user = currentUser(req)
   if (!user) return res.status(401).json({ error: '未登录' })
-  res.json({ user: store.publicUser(user) })
+  // 权限标记由服务端裁决，前端只用来隐藏无权操作的入口
+  res.json({ user: { ...store.publicUser(user), canManage: effectiveRole(user) === 'admin' } })
 })
 
 // 修改个人资料（含头像 base64 / 可选改密）
@@ -1841,6 +2060,10 @@ app.post('/api/messages', (req, res) => {
   if (!expert) return
   const { userId, title, content } = req.body || {}
   if (!title || !content) return res.status(400).json({ error: '请填写标题与内容' })
+  // 全员公告属于高影响操作：仅管理员可发布，演示专家只能回复单个农户
+  if ((userId === 'all' || !userId) && effectiveRole(expert) !== 'admin') {
+    return res.status(403).json({ error: '演示专家账号为只读，全员公告仅管理员可发布' })
+  }
   const item = store.createMessage({
     userId: userId === 'all' || !userId ? 'all' : Number(userId),
     from: expert.role,
@@ -1871,14 +2094,29 @@ app.get('/api/retrieve', (req, res) => {
 
 // ==================== 诊断记录 ====================
 
+// 诊断记录一律做对象级归属校验：农户令牌只能读/改自己的记录，
+// 专家/管理员查询走审计日志；游客仅能按本机生成的高熵 u_ 标识查询。
 app.get('/api/records', (req, res) => {
   const { cropId, limit, offset, userId, days, region } = req.query
+  const user = currentUser(req)
+  const role = effectiveRole(user)
+  let owner = userId || undefined
+  if (user && (role === 'user' || role === 'guest')) {
+    owner = String(user.id) // 强制归属，忽略客户端传入的 userId
+  } else if (!user) {
+    // 游客只能按本机生成的高熵游客 ID 查询
+    if (!/^u_[a-z0-9]{6,24}$/.test(String(owner || ''))) {
+      return res.status(403).json({ error: '请先登录或提供本机游客标识' })
+    }
+  } else {
+    console.info('[audit] 专家/管理员查询诊断记录', { role, account: user.account, owner: owner || 'all' })
+  }
   res.json(
     store.listRecords({
       cropId: cropId || undefined,
       limit: Number(limit) || 30,
       offset: Number(offset) || 0,
-      userId: userId || undefined,
+      userId: owner,
       days: Number(days) || undefined,
       region: region || undefined
     })
@@ -1888,19 +2126,48 @@ app.get('/api/records', (req, res) => {
 app.get('/api/records/:id', (req, res) => {
   const r = store.getRecord(req.params.id)
   if (!r) return res.status(404).json({ error: '记录不存在' })
+  const user = currentUser(req)
+  const role = effectiveRole(user)
+  if (role === 'user' || role === 'guest') {
+    const own = user ? String(r.userId) === String(user.id) : /^u_[a-z0-9]{6,24}$/.test(String(r.userId || ''))
+    if (!own) return res.status(403).json({ error: '无权查看他人诊断档案' })
+  } else {
+    console.info('[audit] 专家/管理员读取记录详情', { role, account: user?.account, recordId: r.id })
+  }
   res.json(r)
 })
 
 app.patch('/api/records/:id', (req, res) => {
-  const r = store.updateRecord(req.params.id, req.body || {})
+  const r = store.getRecord(req.params.id)
   if (!r) return res.status(404).json({ error: '记录不存在' })
-  res.json(r)
+  const user = currentUser(req)
+  const role = effectiveRole(user)
+  if (role === 'user' || role === 'guest') {
+    const own = user ? String(r.userId) === String(user.id) : /^u_[a-z0-9]{6,24}$/.test(String(r.userId || ''))
+    if (!own) return res.status(403).json({ error: '无权修改他人诊断档案' })
+    // 随访反馈只允许改结果反馈相关字段，避免篡改诊断结论
+    const allowed = ['recovery', 'followUp', 'feedback', 'note', 'status']
+    const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => allowed.includes(k)))
+    const updated = store.updateRecord(req.params.id, patch)
+    return res.json(updated)
+  }
+  const updated = store.updateRecord(req.params.id, req.body || {})
+  res.json(updated)
 })
 
 app.delete('/api/records/:id', (req, res) => {
+  const r = store.getRecord(req.params.id)
+  if (!r) return res.status(404).json({ error: '记录不存在' })
+  const user = currentUser(req)
+  const role = effectiveRole(user)
+  if (role === 'user' || role === 'guest') {
+    const own = user ? String(r.userId) === String(user.id) : /^u_[a-z0-9]{6,24}$/.test(String(r.userId || ''))
+    if (!own) return res.status(403).json({ error: '无权删除他人诊断档案' })
+  } else {
+    console.info('[audit] 专家/管理员删除记录', { role, account: user?.account, recordId: r.id })
+  }
   const ok = store.deleteRecord(req.params.id)
-  if (!ok) return res.status(404).json({ error: '记录不存在' })
-  res.json({ ok: true })
+  res.json({ ok: true, removed: ok })
 })
 
 // 一键清空全部诊断记录（管理后台）
@@ -1921,130 +2188,132 @@ app.get('/api/stats', (req, res) => {
   res.json({ ...stats, cropNames: CROP_NAME })
 })
 
-// 预警结果内存缓存：10 分钟内直接复用，AI 刷新放后台；缓存按地区区分
-let alertCache = { at: 0, region: '', data: null, refreshing: false }
+// ==================== 区域预警：确定性规则引擎 ====================
+/**
+ * 等级完全由后端固定版本规则引擎计算，LLM 不决定等级、也不随机润色。
+ * 同一份证据快照 → 同一结论；首页与专家后台调用同一接口，天然一致。
+ * 示例病叶 / 演示种子 / 游客数据一律排除，避免把演示数据当真实疫情信号。
+ */
+const ALERT_RULE_VERSION = '2026.12-r1'
+const ALERT_MIN_TOTAL = 20   // 允许评级的最低总诊断量
+const ALERT_MIN_CASES = 5    // 单一病害最低病例数
+const ALERT_COOLDOWN_MS = 24 * 3600 * 1000
+const ALERT_CACHE_MS = 60 * 1000
+let alertCache = { at: 0, key: '', data: null }
 
-app.get('/api/alerts', async (req, res) => {
-  const days = Number(req.query.days) || 14
-  const region = req.query.region || ''
-  const stats = store.getStats({ days, region })
+const computeAlert = (stats, days, region) => {
+  const total = Number(stats.total) || 0
+  const escalatedRate = Number(stats.escalatedRate) || 0
+  const top = stats.topDiseases[0] || null
+  const cases = top ? top.count : 0
+  const share = total ? cases / total : 0
+  const scope = region || '全平台'
+  const rated = total >= ALERT_MIN_TOTAL && cases >= ALERT_MIN_CASES
+  // 样本不足时不计算占比：避免「1 例 = 100%」制造虚假紧迫感
+  const sharePct = rated ? Number((share * 100).toFixed(1)) : 0
 
-  // 缓存按地区区分，切地区后预警立即对应
-  if (alertCache.data && alertCache.region === region && Date.now() - alertCache.at < 10 * 60 * 1000) {
-    return res.json(alertCache.data)
+  const evidence = {
+    total,
+    days,
+    cases,
+    sharePct,
+    escalatedRate,
+    topDisease: top?.name || '无',
+    region: scope,
+    demoExcluded: stats.demoCount || 0,
+    ruleVersion: ALERT_RULE_VERSION,
+    source: '真实诊断记录（已排除示例/演示数据）',
+    updatedAt: new Date().toISOString()
   }
 
-  // 有旧缓存但已过期：立即返回旧值，后台静默刷新（stale-while-revalidate）
-  if (alertCache.data && alertCache.region === region && !alertCache.refreshing) {
-    alertCache.refreshing = (async () => {
-      try {
-        const statsText2 = [
-          `近 ${days} 天共 ${stats.total} 次诊断`,
-          `需人工复核 ${stats.escalated} 次（${stats.escalatedRate}%）`,
-          `平均置信度 ${stats.avgConfidence}`,
-          `高发病害：${stats.topDiseases.slice(0, 5).map((d) => `${d.name}(${d.count}次)`).join('、')}`,
-          `区域分布：${stats.regions.slice(0, 5).map((r) => `${r.name}(${r.count})`).join('、')}`
-        ].join('\n')
-        if (isConfigured()) {
-          const { system, user } = buildAlertPrompt({ stats: statsText2 })
-          const rr = await Promise.race([
-            chatText({ system, user, temperature: 0.3, jsonMode: true, maxTokens: 600 }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('alerts ai timeout')), 6000))
-          ])
-          const jr = extractJSON(rr.content)
-          if (jr) {
-            alertCache = {
-              at: Date.now(),
-              region,
-              data: { ...jr, stats: { total: stats.total, days, escalatedRate: stats.escalatedRate, region } }
-            }
-          }
-        }
-      } catch { /* 后台刷新失败则保留旧值 */ } finally {
-        alertCache.refreshing = null
-      }
-    })()
-    return res.json(alertCache.data)
+  const baseStats = {
+    total, days, escalatedRate, region: scope,
+    rated, cases, sharePct, demoExcluded: stats.demoCount || 0,
+    ruleVersion: ALERT_RULE_VERSION, source: evidence.source, updatedAt: evidence.updatedAt
   }
 
-  const scopeLabel = region ? `地区「${region}」` : '全平台'
-  const statsText = [
-    `统计范围：${scopeLabel}`,
-    `近 ${days} 天共 ${stats.total} 次诊断`,
-    `需人工复核 ${stats.escalated} 次（${stats.escalatedRate}%）`,
-    `平均置信度 ${stats.avgConfidence}`,
-    `高发病害：${stats.topDiseases
-      .slice(0, 5)
-      .map((d) => `${d.name}(${d.count}次)`)
-      .join('、')}`,
-    `区域分布：${stats.regions
-      .slice(0, 5)
-      .map((r) => `${r.name}(${r.count})`)
-      .join('、')}`
-  ].join('\n')
-
-  let result = null
-  if (isConfigured()) {
-    try {
-      const { system, user } = buildAlertPrompt({ stats: statsText })
-      // 首页预警不做长等待：6 秒内未返回就降级规则兜底，避免骨架屏久转
-      const r = await Promise.race([
-        chatText({ system, user, temperature: 0.3, jsonMode: true, maxTokens: 600 }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('alerts ai timeout')), 6000))
-      ])
-      result = extractJSON(r.content)
-    } catch (err) {
-      console.warn('[GET /api/alerts] 模型分析失败:', err.message)
-    }
-  }
-
-  // 规则兜底：基于数据阈值生成预警
-  if (!result) {
-    const top = stats.topDiseases[0]
-    const rate = stats.escalatedRate
-    let level = 'green'
-    let headline = '当前区域病虫害发生平稳'
-    if (rate > 30 || (top && top.count > stats.total * 0.35)) level = 'red'
-    else if (rate > 15 || (top && top.count > stats.total * 0.22)) level = 'orange'
-    else if (top) level = 'yellow'
-
-    if (top) {
-      headline =
-        level === 'green'
-          ? '当前区域病虫害发生平稳'
-          : `${top.name}占比偏高，需重点关注`
-    }
-
-    result = {
-      headline,
-      level,
-      scope: region,
-      analysis: `近 ${days} 天累计诊断 ${stats.total} 次，其中 ${top ? `「${top.name}」出现 ${top.count} 次，占比 ${((top.count / (stats.total || 1)) * 100).toFixed(1)}%` : '无集中病害'}。需人工复核比例 ${rate}%，${rate > 15 ? '说明疑难病例偏多，建议加强基层技术力量' : '整体可控'}。`,
+  if (!rated) {
+    return {
+      level: 'green',
+      rated: false,
+      headline: '监测中 · 数据不足，暂不评级',
+      analysis: `近 ${days} 天「${scope}」累计真实诊断 ${total} 次，单一病害最多 ${cases} 例；低于评级所需的最小样本量（总诊断 ≥ ${ALERT_MIN_TOTAL} 次且单一病害 ≥ ${ALERT_MIN_CASES} 例），因此不发布红/橙/黄预警。示例病叶与演示数据不计入统计，避免 1 条样本被解读为「占比 100%」。`,
       actions: [
-        top ? `针对「${top.name}」发布专项防控提示，重点覆盖${stats.regions[0]?.name || '高发区域'}` : '保持常规监测',
-        '雨季前完成田间排水沟疏通，降低根腐类病害风险',
-        '对置信度低、已转人工的病例进行回访，验证诊断准确性'
-      ]
+        '继续保持田间巡查，发现异常可拍照诊断',
+        '样本达到阈值后系统自动给出分级结论并说明依据',
+        '低把握度或疑难病例可申请专家人工复核'
+      ],
+      stats: baseStats,
+      evidence
     }
   }
 
-  const payload = { ...result, stats: { total: stats.total, days, escalatedRate: stats.escalatedRate } }
-  alertCache = { at: Date.now(), data: payload }
+  // 确定性阈值：病例占比 + 转人工率 + 绝对病例数，不依赖任何生成式输出
+  let level = 'green'
+  if (share >= 0.5 && cases >= 10 && escalatedRate >= 30) level = 'red'
+  else if (share >= 0.35 && cases >= 8) level = 'orange'
+  else if (share >= 0.2 && cases >= 5) level = 'yellow'
+
+  const levelLabel = { red: '红色预警', orange: '橙色预警', yellow: '黄色关注', green: '状态平稳' }[level]
+  const headline = level === 'green'
+    ? '当前区域病虫害发生平稳'
+    : `${top.name}样本中占比 ${sharePct}%，${level === 'red' ? '需重点关注' : '建议加强监测'}`
+
+  return {
+    level,
+    rated: true,
+    headline,
+    analysis: `近 ${days} 天「${scope}」共 ${total} 次真实诊断，其中「${top.name}」${cases} 例，样本中占比 ${sharePct}%（注：这是病例构成比，不是诊断置信度或检索相关度）；转人工复核率 ${escalatedRate}%。判定规则 ${ALERT_RULE_VERSION}，同区域同病害同等级合并更新并设 24 小时冷却期。`,
+    actions: [
+      `针对「${top.name}」开展田间核查，重点覆盖${stats.regions[0]?.name || '高发区域'}`,
+      '雨季前完成排水沟疏通，降低根腐类病害风险',
+      '对已转人工的病例回访，验证诊断与处置效果'
+    ],
+    stats: baseStats,
+    evidence
+  }
+}
+
+app.get('/api/alerts', (req, res) => {
+  const days = Number(req.query.days) || 14
+  const region = String(req.query.region || '')
+  const key = `${days}:${region}`
+  if (alertCache.data && alertCache.key === key && Date.now() - alertCache.at < ALERT_CACHE_MS) {
+    return res.json(alertCache.data)
+  }
+  const stats = store.getStats({ days, region, excludeDemo: true })
+  const payload = { ...computeAlert(stats, days, region), scope: region }
+  alertCache = { at: Date.now(), key, data: payload }
   res.json(payload)
 })
 
-// 一键推送灾害预警公告：专家端与农户端消息中心同时收到
+// 一键推送预警公告：仅管理员、带人工确认前的冷却去重与依据记录
 app.post('/api/alerts/publish', (req, res) => {
-  const user = requireUser(req, res)
-  if (!user) return
-  if (user.role !== 'expert') return res.status(403).json({ error: '仅专家可发布预警公告' })
+  const user = currentUser(req)
+  if (!user || effectiveRole(user) !== 'admin') {
+    return res.status(403).json({ error: '预警公告仅管理员可发布，演示专家账号为只读' })
+  }
   const { title, content } = req.body || {}
   if (!title || !String(title).trim()) return res.status(400).json({ error: '请填写预警标题' })
+  const finalTitle = `区域预警：${String(title).trim().slice(0, 60)}`
+
+  // 同区域同病害同等级去重：冷却期内相同标题不再重复推送，合并为一次
+  const recent = store.findRecentSystemMessage(finalTitle, ALERT_COOLDOWN_MS)
+  if (recent) {
+    return res.json({
+      ok: true,
+      deduped: true,
+      messageId: recent.id,
+      message: '同一预警已在 24 小时冷却期内发布，本次未重复推送'
+    })
+  }
+
   const msg = store.broadcastAlert({
-    title: `⚠️ 灾害预警：${String(title).slice(0, 60)}`,
-    content: String(content || '').slice(0, 500)
+    title: finalTitle,
+    content: `【依据】规则 ${ALERT_RULE_VERSION} · 真实诊断统计（已排除示例数据）\n${String(content || '').slice(0, 500)}`
   })
-  res.json({ ok: true, messageId: msg.id })
+  console.info('[audit] 预警发布', { account: user.account, title: finalTitle, at: new Date().toISOString() })
+  res.json({ ok: true, deduped: false, messageId: msg.id })
 })
 
 // ==================== 种植档案复盘 ====================
@@ -2184,10 +2453,14 @@ app.delete('/api/review/saved/:id', (req, res) => {
 // ==================== AI 运行指标（技术透明度） ====================
 
 app.get('/api/metrics', (req, res) => {
+  const role = effectiveRole(currentUser(req))
   res.json({
     ...metrics,
     avgLatencyMs: metrics.calls ? Math.round(metrics.totalLatencyMs / metrics.calls) : 0,
-    config: getConfigSummary()
+    // 服务地址/模型名/调用明细仅管理员可见；其他角色只拿聚合健康度
+    config: role === 'admin'
+      ? getConfigSummary()
+      : { configured: isConfigured(), keyStatus: isConfigured() ? '已配置' : '未配置' }
   })
 })
 

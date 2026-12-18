@@ -266,8 +266,8 @@ const fillDemo = (role: 'expert' | 'user') => {
             <!-- 演示账号（评委一键体验） -->
             <div class="au__demo">
               <span>演示账号</span>
-              <button @click="fillDemo('expert')">👨‍🌾 专家端</button>
-              <button @click="fillDemo('user')">🌱 农户端</button>
+              <button @click="fillDemo('expert')">专家端</button>
+              <button @click="fillDemo('user')">农户端</button>
             </div>
           </div>
         </div>
@@ -338,7 +338,7 @@ const fillDemo = (role: 'expert' | 'user') => {
 }
 
 .au__hero p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   opacity: 0.85;
   margin-top: 5px;
 }
@@ -385,7 +385,7 @@ const fillDemo = (role: 'expert' | 'user') => {
 }
 
 .au__label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-2);
 }
@@ -497,7 +497,7 @@ const fillDemo = (role: 'expert' | 'user') => {
 }
 
 .au__hint {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 

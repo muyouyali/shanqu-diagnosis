@@ -34,7 +34,7 @@ const loadStats = async () => {
     myRecords.value = 0
   }
   roleText.value = store.isExpert ? (store.user as any).title || '农技专家' : '认证农户'
-  roleIcon.value = store.isExpert ? '🎓' : '🌾'
+  roleIcon.value = ''
 }
 
 watch(menuOpen, (v) => {
@@ -149,22 +149,22 @@ const onLogout = async () => {
           <!-- 菜单项 -->
           <nav class="u-menu__nav">
             <button class="u-item" @click="go('/profile')">
-              <span class="u-item__ico">👤</span>
+              <span class="u-item__ico"><AppIcon name="user" :size="15" /></span>
               <span class="u-item__txt">个人中心</span>
               <i class="u-item__arrow">›</i>
             </button>
             <button class="u-item" @click="go('/atlas')">
-              <span class="u-item__ico">📚</span>
+              <span class="u-item__ico"><AppIcon name="book" :size="15" /></span>
               <span class="u-item__txt">病害图谱速查</span>
               <i class="u-item__arrow">›</i>
             </button>
             <button v-if="!store.isExpert" class="u-item" @click="go('/ask-expert')">
-              <span class="u-item__ico">🎓</span>
+              <span class="u-item__ico"><AppIcon name="shield" :size="15" /></span>
               <span class="u-item__txt">向专家提问</span>
               <i class="u-item__arrow">›</i>
             </button>
             <button v-if="store.isExpert" class="u-item u-item--hl" @click="go('/admin')">
-              <span class="u-item__ico">🖥️</span>
+              <span class="u-item__ico"><AppIcon name="dashboard" :size="15" /></span>
               <span class="u-item__txt">农技站后台</span>
               <i class="u-item__arrow">›</i>
             </button>
@@ -223,7 +223,7 @@ const onLogout = async () => {
   border-radius: var(--r-full);
   background: var(--c-danger);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   font-weight: 800;
   display: grid;
@@ -264,7 +264,7 @@ const onLogout = async () => {
 }
 
 .um__caret {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
   font-style: normal;
   transition: transform var(--dur-fast);
@@ -393,7 +393,7 @@ const onLogout = async () => {
 
 .u-menu__role {
   align-self: flex-start;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-primary-700);
   background: var(--c-primary-50);
@@ -431,7 +431,7 @@ const onLogout = async () => {
 }
 
 .u-stat span {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
 }
 
@@ -488,7 +488,7 @@ const onLogout = async () => {
   border-radius: 999px;
   background: var(--c-danger);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   display: grid;
   place-items: center;

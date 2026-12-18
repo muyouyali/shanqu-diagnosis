@@ -7,6 +7,7 @@ import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/api'
 import { useAppStore } from '@/stores/app'
+import AppIcon from '@/components/AppIcon.vue'
 
 const route = useRoute()
 const store = useAppStore()
@@ -43,11 +44,11 @@ const confirm = async () => {
 
 <template>
   <div class="sl">
-    <div class="sl__brand">🌿 云岭农诊</div>
+    <div class="sl__brand">云岭农诊</div>
 
     <div class="sl-card">
       <template v-if="!done">
-        <span class="sl-card__ico">📱</span>
+        <span class="sl-card__ico"><AppIcon name="phone" :size="20" /></span>
         <h1>扫码登录确认</h1>
         <p class="sl-card__sub">确认后，电脑端将自动登录该账号</p>
 
@@ -60,16 +61,16 @@ const confirm = async () => {
           <input v-model="nickname" maxlength="12" placeholder="首次登录将以此创建账号" />
         </label>
 
-        <p v-if="errMsg" class="sl-err">⚠️ {{ errMsg }}</p>
+        <p v-if="errMsg" class="sl-err">{{ errMsg }}</p>
 
         <button class="sl-btn" :disabled="!canConfirm" @click="confirm">
-          {{ busy ? '确认中…' : '✓ 确认登录' }}
+          {{ busy ? '确认中…' : '确认登录' }}
         </button>
         <p class="sl-note">首次使用将自动创建账号并绑定此手机号</p>
       </template>
 
       <template v-else>
-        <span class="sl-card__ico sl-card__ico--ok">✓</span>
+        <span class="sl-card__ico sl-card__ico--ok"><AppIcon name="check" :size="20" /></span>
         <h1>确认成功</h1>
         <p class="sl-card__sub">电脑端正在自动登录，请查看电脑屏幕</p>
       </template>

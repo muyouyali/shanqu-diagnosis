@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api from '@/api'
+import { getToken, setToken, clearToken } from '@/api/authToken'
 import type { Crop, RecordItem, DiagnoseResponse, User, Message } from '@/types'
 import { provinceOfRegion } from '@/data/regions'
 import { sortByCity } from '@/data/cityCrops'
@@ -161,20 +162,20 @@ export const useAppStore = defineStore('app', () => {
     if (restorePromise) return restorePromise
     userLoaded.value = true
     restorePromise = (async () => {
-      if (!localStorage.getItem('ylnz_token')) return
+      if (!getToken()) return
       try {
         user.value = await api.me()
         await loadUnread()
       } catch {
-        localStorage.removeItem('ylnz_token')
+        clearToken()
         user.value = null
       }
     })()
     return restorePromise
   }
 
-  const setAuth = (token: string, u: User) => {
-    localStorage.setItem('ylnz_token', token)
+  const setAuth = (token: string, u: User, remember = false) => {
+    setToken(token, remember)
     user.value = u
     loadUnread().catch(() => {})
   }
@@ -189,7 +190,7 @@ export const useAppStore = defineStore('app', () => {
     } catch {
       /* 忽略登出接口异常 */
     }
-    localStorage.removeItem('ylnz_token')
+    clearToken()
     user.value = null
     unread.value = 0
   }

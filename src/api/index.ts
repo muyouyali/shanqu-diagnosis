@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { getToken, clearToken } from './authToken'
 import type {
   Crop,
   CropSubmission,
@@ -22,15 +23,12 @@ const http = axios.create({
 })
 
 http.interceptors.request.use((cfg) => {
-  const token = localStorage.getItem('ylnz_token')
+  const token = getToken()
   if (token) {
-    // 双通道携带：部分托管网关会剥离 Authorization 头，自定义头兜底
+    // 令牌只走请求头：部分托管网关会剥离 Authorization，用自定义头兜底。
+    // 不再把 token 拼进 GET 查询参数，避免进入网关日志/浏览器历史/排错截图。
     cfg.headers.Authorization = `Bearer ${token}`
     cfg.headers['X-Token'] = token
-    // GET 请求再以查询参数兜底
-    if ((cfg.method || 'get').toLowerCase() === 'get') {
-      cfg.params = { ...(cfg.params || {}), token }
-    }
   }
   return cfg
 })
@@ -45,12 +43,12 @@ http.interceptors.response.use(
     const isAuthReq = url.includes('auth/login') || url.includes('auth/register')
     const isAuthCheck = url.includes('auth/me')
     if (err.response?.status === 401 && !isAuthReq && !isAuthCheck) {
-      localStorage.removeItem('ylnz_token')
+      clearToken()
       if (Date.now() - (window as any).__ylnz_booted > 2000) {
         window.dispatchEvent(new CustomEvent('ylnz:auth-expired'))
       }
     } else if (err.response?.status === 401 && isAuthCheck) {
-      localStorage.removeItem('ylnz_token')
+      clearToken()
     }
     const msg =
       err.response?.status === 429
@@ -213,10 +211,10 @@ export const api = {
   wechatQr: () =>
     http.get<{ ok: boolean; url: string; state: string }>('/auth/wechat/qr').then((r) => r.data),
 
-  /** 顶层 OAuth 回调场景：带 token 拉取当前用户（绕过 localStorage 拦截器） */
+  /** 顶层 OAuth 回调场景：带 token 拉取当前用户（绕过 localStorage 拦截器，令牌只走请求头） */
   meWithToken: async (token: string): Promise<User> => {
-    const res = await fetch(`/api/auth/me?token=${encodeURIComponent(token)}`, {
-      headers: { 'X-Token': token }
+    const res = await fetch('/api/auth/me', {
+      headers: { 'X-Token': token, Authorization: `Bearer ${token}` }
     })
     if (!res.ok) throw new Error('登录态校验失败')
     const data = await res.json()
@@ -284,11 +282,22 @@ export const api = {
     userId?: string
   }) => http.post<{ taskId: string }>('/diagnose/submit', payload, { timeout: 25000 }).then((r) => r.data),
 
-  /** 轮询异步诊断任务结果 */
+  /** 轮询异步诊断任务结果（running 时返回真实阶段事件、已耗时与 ETA） */
   pollDiagnoseTask: (taskId: string) =>
-    http.get<Partial<DiagnoseResponse> & { status: string; error?: string }>(
-      `/diagnose/task/${taskId}`
-    ).then((r) => r.data),
+    http.get<Partial<DiagnoseResponse> & {
+      status: string
+      error?: string
+      stage?: string
+      publicMessage?: string
+      stages?: { stage: string; agent: string; status: string; publicMessage: string; durationMs?: number; at: number }[]
+      startedAt?: string
+      elapsedMs?: number
+      eta?: { p50Sec: number; p95Sec: number; basedOn: number } | null
+    }>(`/diagnose/task/${taskId}`).then((r) => r.data),
+
+  /** 取消诊断任务：标记后不落库 */
+  cancelDiagnose: (taskId: string) =>
+    http.post<{ ok: boolean }>(`/diagnose/cancel/${taskId}`).then((r) => r.data),
 
   qa: (payload: { question: string; cropId?: string; history?: { role: string; content: string }[] }) =>
     http.post<QAResponse>('/qa', payload).then((r) => r.data),
@@ -396,18 +405,20 @@ export const api = {
   /** 流式问答（SSE）：onEvent 回调 { sources, delta, done } */
   qaStream: async (
     payload: { question: string; cropId?: string; customCrop?: string },
-    onEvent: (type: 'sources' | 'delta' | 'done', data: any) => void
+    onEvent: (type: 'sources' | 'delta' | 'done', data: any) => void,
+    signal?: AbortSignal
   ) => {
     // 必须显式携带登录 token：原生 fetch 不会走 axios 拦截器，
     // 漏带会导致服务端把登录用户的提问落成"游客"，档案页历史问答查不到
-    const token = localStorage.getItem('ylnz_token')
+    const token = getToken()
     const resp = await fetch('/api/qa/stream', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { 'X-Token': token, Authorization: `Bearer ${token}` } : {})
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      ...(signal ? { signal } : {})
     })
     if (!resp.ok || !resp.body) throw new Error('流式服务不可用')
     const reader = resp.body.getReader()

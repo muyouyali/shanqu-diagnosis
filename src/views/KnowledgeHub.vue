@@ -274,7 +274,7 @@ const hueOf = (s: string) => {
           :title="`用 AI 为「${c.name}」生成常见病害知识并入库`"
           @click.stop="aiExpand(c)"
         >
-          {{ aiBusy === c.id ? '🤖 生成中…' : '🤖 AI 补全病害' }}
+          {{ aiBusy === c.id ? '生成中…' : 'AI 补全病害' }}
         </span>
       </button>
 
@@ -409,7 +409,7 @@ const hueOf = (s: string) => {
 }
 
 .kl-stat span {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -526,7 +526,7 @@ const hueOf = (s: string) => {
 
 .kl__tab em {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   padding: 1px 5px;
   border-radius: 999px;
   background: var(--c-bg-muted);
@@ -593,7 +593,7 @@ const hueOf = (s: string) => {
 }
 
 .kl-card__badge {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 999px;
@@ -642,7 +642,7 @@ const hueOf = (s: string) => {
 }
 
 .kl-card__chip {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 6px;
@@ -662,7 +662,7 @@ const hueOf = (s: string) => {
   bottom: 10px;
   padding: 5px 11px;
   border-radius: var(--r-full);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-primary-700);
   background: var(--c-primary-50);
@@ -771,7 +771,7 @@ const hueOf = (s: string) => {
 }
 
 .kl__mine-link__txt small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
   line-height: 1.4;
 }
@@ -826,13 +826,13 @@ const hueOf = (s: string) => {
 }
 
 .kl-flow__item strong {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-1);
 }
 
 .kl-flow__item small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   line-height: 1.5;
 }

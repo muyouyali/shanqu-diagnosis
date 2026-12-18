@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { getToken } from '@/api/authToken'
 
 const routes = [
   {
@@ -156,7 +157,7 @@ const router = createRouter({
 router.beforeEach((to) => {
   // OAuth 回调页 / 手机扫码确认页必须放行（此时尚未有 token）
   if (to.path === '/oauth/callback' || to.path === '/scan-login') return true
-  const hasToken = !!localStorage.getItem('ylnz_token')
+  const hasToken = !!getToken()
   if (!hasToken && to.path !== '/login') {
     return { path: '/login', query: { redirect: to.fullPath } }
   }

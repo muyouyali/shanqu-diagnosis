@@ -17,6 +17,10 @@ const store = useAppStore()
 onMounted(() => {
   const token = (route.query.token as string) || ''
   const error = (route.query.oauth_error as string) || ''
+  // 回调 URL 上的令牌读取后立刻从地址栏/历史中抹除，避免留在浏览器历史与排错截图
+  if (token) {
+    window.history.replaceState({}, '', window.location.pathname + window.location.hash)
+  }
 
   if (window.parent && window.parent !== window) {
     // iframe 内：通知登录页

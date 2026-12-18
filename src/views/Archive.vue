@@ -6,8 +6,10 @@ import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
 import PageHero from '@/components/PageHero.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import api from '@/api'
 import type { RecordItem, ReviewResponse, ReviewRequest, QAHistoryItem, DiseaseSample } from '@/types'
+import { fmtDateTime } from '@/data/time'
 
 const router = useRouter()
 const route = useRoute()
@@ -59,7 +61,7 @@ const removeReport = async (id: number) => {
   }
 }
 const filterCrop = ref<string>('')
-/** 📖 历史问答记录 */
+/** 历史问答记录 */
 const qaList = ref<QAHistoryItem[]>([])
 const qaLoading = ref(false)
 const qaLoaded = ref(false)
@@ -102,7 +104,7 @@ const openTicketsTab = () => {
   loadTickets()
 }
 
-/** 📖 历史问答记录：每次进入都拉最新 */
+/** 历史问答记录：每次进入都拉最新 */
 const openQaTab = async () => {
   activeTab.value = 'qa'
   if (!store.user) return
@@ -118,17 +120,16 @@ const openQaTab = async () => {
   }
 }
 
-const qaTime = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const qaTime = (iso: string) => fmtDateTime(iso)
 
 const ticketStatusMeta = (t: ReviewRequest) =>
   t.status === 'pending'
-    ? { label: '待专家复核', color: '#b45309', bg: '#fef3c7', icon: '⏳' }
+    ? { label: '待专家复核', color: '#b45309', bg: '#fef3c7', icon: '' }
     : t.outcome === 'rejected'
-      ? { label: '已复核 · 已驳回', color: '#b91c1c', bg: '#fee2e2', icon: '⚠️' }
-      : { label: '已复核完成', color: '#15803d', bg: '#dcfce7', icon: '✅' }
+      ? { label: '已复核 · 已驳回', color: '#b91c1c', bg: '#fee2e2', icon: '' }
+      : { label: '已复核完成', color: '#15803d', bg: '#dcfce7', icon: '' }
+
+const moreOpen = ref(false)
 
 const filtered = computed(() =>
   filterCrop.value ? records.value.filter((r) => r.cropId === filterCrop.value) : records.value
@@ -212,9 +213,36 @@ const markRecovery = async (r: RecordItem, status: 'improved' | 'stable' | 'wors
   }
 }
 
-/** 删除单条诊断记录（带二次确认） */
+/** 删除单条 / 清空全部：统一走可访问的风险确认弹层（说明影响范围，不用原生 confirm） */
+const confirmOpen = ref(false)
+const confirmMode = ref<'one' | 'all'>('one')
+const pendingRecord = ref<RecordItem | null>(null)
+const confirming = ref(false)
+const confirmTitle = computed(() =>
+  confirmMode.value === 'all' ? `清空全部 ${records.value.length} 条诊断记录` : '删除这条诊断记录'
+)
+const confirmDesc = computed(() =>
+  confirmMode.value === 'all'
+    ? '将逐条删除本机账号下的全部诊断记录，删除后不可恢复。'
+    : `将删除「${pendingRecord.value?.diagnosis?.results?.[0]?.name || '未知'}」这条诊断记录，删除后不可恢复。`
+)
+const confirmImpact = computed(() =>
+  confirmMode.value === 'all'
+    ? ['首页统计与区域预警样本会同步变化', '已保存的复盘报告不会自动删除', '仅影响当前登录账号下的记录']
+    : ['该记录及其恢复情况反馈将一并移除', '仅影响当前登录账号下的记录']
+)
+const askRemove = (r: RecordItem) => {
+  pendingRecord.value = r
+  confirmMode.value = 'one'
+  confirmOpen.value = true
+}
+const askClear = () => {
+  moreOpen.value = false
+  confirmMode.value = 'all'
+  confirmOpen.value = true
+}
+
 const removeRecord = async (r: RecordItem) => {
-  if (!window.confirm(`确定删除「${r.diagnosis?.results?.[0]?.name || '未知'}」这条诊断记录吗？删除后不可恢复。`)) return
   try {
     await api.deleteRecord(r.id)
     records.value = records.value.filter((x) => x.id !== r.id)
@@ -224,10 +252,8 @@ const removeRecord = async (r: RecordItem) => {
   }
 }
 
-/** 清空全部诊断记录（带二次确认） */
 const clearRecords = async () => {
   if (!records.value.length) return
-  if (!window.confirm(`确定清空全部 ${records.value.length} 条诊断记录吗？删除后不可恢复。`)) return
   try {
     await Promise.all(records.value.map((r) => api.deleteRecord(r.id).catch(() => null)))
     records.value = []
@@ -237,18 +263,27 @@ const clearRecords = async () => {
   }
 }
 
+const runConfirm = async () => {
+  confirming.value = true
+  try {
+    if (confirmMode.value === 'all') await clearRecords()
+    else if (pendingRecord.value) await removeRecord(pendingRecord.value)
+    confirmOpen.value = false
+    pendingRecord.value = null
+  } finally {
+    confirming.value = false
+  }
+}
+
 const riskMeta: Record<string, { label: string; color: string }> = {
   high: { label: '高风险', color: 'var(--c-danger)' },
   medium: { label: '中等风险', color: 'var(--c-accent-500)' },
   low: { label: '风险较低', color: 'var(--c-primary-600)' }
 }
 
-const fmtDate = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+const fmtDate = (iso: string) => fmtDateTime(iso)
 
-/* ==================== 🌱 病害样本共建（提交 → 专家审核 → 入库知识库） ==================== */
+/* ==================== 病害样本共建（提交 → 专家审核 → 入库知识库） ==================== */
 const showSampleForm = ref(false)
 const sampleList = ref<DiseaseSample[]>([])
 const sampleLoading = ref(false)
@@ -277,10 +312,10 @@ const loadSamples = async () => {
 
 const sampleStatusMeta = (s: DiseaseSample) =>
   s.status === 'pending'
-    ? { label: '待审核', color: '#b45309', bg: '#fef3c7', icon: '⏳' }
+    ? { label: '待审核', color: '#b45309', bg: '#fef3c7', icon: '' }
     : s.status === 'approved'
-      ? { label: '审核通过 · 已入库', color: '#15803d', bg: '#dcfce7', icon: '✅' }
-      : { label: '已驳回', color: '#b91c1c', bg: '#fee2e2', icon: '⚠️' }
+      ? { label: '审核通过 · 已入库', color: '#15803d', bg: '#dcfce7', icon: '' }
+      : { label: '已驳回', color: '#b91c1c', bg: '#fee2e2', icon: '' }
 
 /* ---- 提交表单 ---- */
 const FORM_CROPS = computed(() => store.crops.filter((c) => c.diagnosable !== false))
@@ -439,9 +474,9 @@ const submitSample = async () => {
       </div>
     </div>
 
-    <!-- 🌱 知识库共建入口：提交病害样本（闭环源头） -->
+    <!-- 知识库共建入口：提交病害样本（闭环源头） -->
     <button class="co-build" @click="openSampleForm">
-      <span class="co-build__icon">🌱</span>
+      <span class="co-build__icon"><AppIcon name="leaf" :size="20" /></span>
       <span class="co-build__body">
         <strong>提交病害样本共建本地知识库</strong>
         <small>拍照 + 描述病害现象，专家审核通过后自动并入病害图谱，帮助更多农户</small>
@@ -478,12 +513,20 @@ const submitSample = async () => {
       </button>
       <button
         v-if="records.length"
-        class="tabs__item tabs__item--danger"
-        @click="clearRecords"
+        class="tabs__item tabs__item--more"
+        :aria-expanded="moreOpen"
+        aria-label="更多档案操作"
+        @click="moreOpen = !moreOpen"
       >
-        <AppIcon name="x" :size="15" /> 清空全部
+        <AppIcon name="settings" :size="15" /> 更多
       </button>
     </nav>
+    <div v-if="moreOpen" class="ar-more-menu">
+      <button class="ar-more-menu__item ar-more-menu__item--danger" @click="askClear">
+        <AppIcon name="trash" :size="15" /> 清空全部诊断记录
+      </button>
+      <p class="ar-more-menu__note">危险操作需二次确认，删除后不可恢复</p>
+    </div>
 
     <!-- ===== 记录列表 ===== -->
     <template v-if="activeTab === 'records'">
@@ -566,8 +609,10 @@ const submitSample = async () => {
               >
                 {{ m.label }}
               </button>
-              <button class="recovery-btn recovery-btn--danger" @click="removeRecord(r)">🗑 删除</button>
             </div>
+            <button class="recovery-btn recovery-btn--danger recovery-btn--remove" @click="askRemove(r)">
+              <AppIcon name="trash" :size="14" /> 删除这条记录
+            </button>
           </div>
         </div>
       </div>
@@ -657,7 +702,7 @@ const submitSample = async () => {
             <span class="saved-rv__icon"><AppIcon name="sparkle" :size="15" /></span>
             <span class="saved-rv__main">
               <strong>{{ r.cropName || '全部作物' }} · 复盘报告</strong>
-              <small>{{ new Date(r.createdAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }} · {{ r.report?.recordCount || 0 }} 条记录</small>
+              <small>{{ fmtDateTime(r.createdAt) }} · {{ r.report?.recordCount || 0 }} 条记录</small>
             </span>
             <AppIcon :name="expandReport === r.id ? 'chevron-up' : 'chevron-down'" :size="15" />
           </button>
@@ -705,7 +750,7 @@ const submitSample = async () => {
         >
           <div class="tk__head">
             <span class="tk__badge" :style="ticketStatusMeta(t)">
-              {{ ticketStatusMeta(t).icon }} {{ ticketStatusMeta(t).label }}
+              {{ ticketStatusMeta(t).label }}
             </span>
             <small class="tk__time">提交时间 {{ fmtDate(t.createdAt) }}</small>
           </div>
@@ -742,7 +787,7 @@ const submitSample = async () => {
       </div>
     </template>
 
-    <!-- ===== 📖 历史问答记录 ===== -->
+    <!-- ===== 历史问答记录 ===== -->
     <template v-if="activeTab === 'qa'">
       <div v-if="!store.user" class="qa-hint">
         <AppIcon name="alert" :size="15" />
@@ -782,7 +827,7 @@ const submitSample = async () => {
               {{ qaExpanded === q.id ? q.answer : q.answer.slice(0, 80) + (q.answer.length > 80 ? '…' : '') }}
             </p>
             <div v-if="qaExpanded === q.id && q.sources?.length" class="qa-item__srcs">
-              <span v-for="s in q.sources" :key="s.name" class="qa-item__src">📑 {{ s.name }} · {{ Math.round(s.score * 100) }}%</span>
+              <span v-for="s in q.sources" :key="s.name" class="qa-item__src">{{ s.name }} · {{ Math.round(s.score * 100) }}%</span>
             </div>
             <button class="qa-item__toggle">
               {{ qaExpanded === q.id ? '收起 ▴' : '展开完整回答 ▾' }}
@@ -792,7 +837,7 @@ const submitSample = async () => {
       </template>
     </template>
 
-    <!-- ===== 🌱 我提交的共建样本 ===== -->
+    <!-- ===== 我提交的共建样本 ===== -->
     <template v-if="activeTab === 'samples'">
       <div v-if="!store.user" class="qa-hint">
         <AppIcon name="alert" :size="15" />
@@ -802,7 +847,7 @@ const submitSample = async () => {
       <template v-else>
         <div v-if="sampleLoading" class="qa-loading">加载中…</div>
         <div v-else-if="!sampleList.length" class="qa-hint">
-          <span style="font-size: 30px">🌱</span>
+          <AppIcon name="leaf" :size="26" />
           <p>还没有提交过共建样本，点击上方绿色卡片上传你遇到的病害照片</p>
           <button class="btn btn--primary" @click="openSampleForm">提交病害样本</button>
         </div>
@@ -819,12 +864,12 @@ const submitSample = async () => {
                 <i v-if="s.images.length > 1" class="sm__thumb-n">{{ s.images.length }} 张</i>
               </div>
               <div class="sm__info">
-                <p class="sm__crop">🌿 {{ s.cropName }}</p>
+                <p class="sm__crop">{{ s.cropName }}</p>
                 <p class="sm__desc text-ellipsis">{{ s.description }}</p>
                 <p class="sm__time">{{ fmtDate(s.createdAt) }}</p>
               </div>
               <span class="sm__badge" :style="{ color: sampleStatusMeta(s).color, background: sampleStatusMeta(s).bg }">
-                {{ sampleStatusMeta(s).icon }} {{ sampleStatusMeta(s).label }}
+                {{ sampleStatusMeta(s).label }}
               </span>
             </div>
 
@@ -864,7 +909,7 @@ const submitSample = async () => {
           <div class="sf">
             <header class="sf__head">
               <div>
-                <h2>🌱 提交病害样本</h2>
+                <h2>提交病害样本</h2>
                 <p>专家审核通过后将自动并入本地病害图谱知识库</p>
               </div>
               <button class="sf__close" @click="closeSampleForm"><AppIcon name="x" :size="15" /></button>
@@ -875,7 +920,7 @@ const submitSample = async () => {
               <select v-model="formCropId" class="sf__select">
                 <option value="" disabled>请选择系统已有作物</option>
                 <option v-for="c in FORM_CROPS" :key="c.id" :value="c.id">{{ c.emoji }} {{ c.name }}</option>
-                <option value="__custom__">✍️ 其他作物（手动输入）</option>
+                <option value="__custom__">其他作物（手动输入）</option>
               </select>
               <input
                 v-if="formCropId === '__custom__'"
@@ -925,6 +970,16 @@ const submitSample = async () => {
       </Transition>
     </Teleport>
   </div>
+  <ConfirmDialog
+    :open="confirmOpen"
+    :title="confirmTitle"
+    :description="confirmDesc"
+    :impact="confirmImpact"
+    :confirm-text="confirmMode === 'all' ? '确认清空' : '确认删除'"
+    :busy="confirming"
+    @confirm="runConfirm"
+    @cancel="confirmOpen = false"
+  />
 </template>
 
 <style scoped>
@@ -979,7 +1034,7 @@ const submitSample = async () => {
 }
 
 .overview__label {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -992,16 +1047,13 @@ const submitSample = async () => {
 /* Tabs */
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 0 20px 14px;
-  padding: 4px;
-  border-radius: var(--r-full);
+  padding: 5px;
+  border-radius: var(--r-lg);
   background: var(--c-bg-muted);
   border: 1px solid var(--c-line-soft);
-  /* 标签横向滚动：窄屏下 6 个标签不再挤压换行/重叠 */
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
 }
 
 .tabs::-webkit-scrollbar {
@@ -1014,11 +1066,12 @@ const submitSample = async () => {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 36px;
-  padding: 0 14px;
+  min-height: 44px;
+  flex: 1 1 auto;
+  padding: 0 10px;
   white-space: nowrap;
   border-radius: var(--r-full);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--c-text-3);
   transition: all var(--dur-base) var(--ease-out);
@@ -1032,7 +1085,7 @@ const submitSample = async () => {
   border-radius: var(--r-full);
   background: var(--c-danger);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   display: grid;
   place-items: center;
@@ -1062,7 +1115,7 @@ const submitSample = async () => {
 }
 
 .tk__badge {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   padding: 3px 10px;
   border-radius: var(--r-full);
@@ -1070,7 +1123,7 @@ const submitSample = async () => {
 }
 
 .tk__time {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   flex-shrink: 0;
 }
@@ -1116,7 +1169,7 @@ const submitSample = async () => {
 }
 
 .tk__row b {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-text-4);
   background: var(--c-bg-muted);
@@ -1127,7 +1180,7 @@ const submitSample = async () => {
 
 .tk__conf {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #b45309;
   background: #fef3c7;
@@ -1137,7 +1190,7 @@ const submitSample = async () => {
 
 .tk__pending {
   margin-top: 10px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: #92400e;
   background: #fffbeb;
   border: 1px dashed #fcd34d;
@@ -1185,7 +1238,7 @@ const submitSample = async () => {
 .tk__final b,
 .tk__opinion b,
 .tk__meta b {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   color: #15803d;
   background: rgba(21, 128, 61, 0.1);
@@ -1209,7 +1262,7 @@ const submitSample = async () => {
 }
 
 .tk__meta {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   display: flex;
   align-items: center;
@@ -1246,7 +1299,7 @@ const submitSample = async () => {
   border-radius: var(--r-full);
   background: var(--c-bg-card);
   border: 1px solid var(--c-line);
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
   white-space: nowrap;
   transition: all var(--dur-fast);
@@ -1303,7 +1356,7 @@ const submitSample = async () => {
 }
 
 .empty small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.6;
 }
 
@@ -1366,7 +1419,7 @@ const submitSample = async () => {
 .record__conf {
   padding: 1px 7px;
   border-radius: 5px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -1385,13 +1438,13 @@ const submitSample = async () => {
 }
 
 .record__meta {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-bottom: 3px;
 }
 
 .record__symptom {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
 }
 
@@ -1402,33 +1455,74 @@ const submitSample = async () => {
 
 .record__foot {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
-  padding: 9px 14px;
+  padding: 10px 14px;
   border-top: 1px dashed var(--c-line);
   background: var(--c-bg-muted);
 }
 
 .record__foot-label {
-  font-size: 11.5px;
-  color: var(--c-text-4);
+  font-size: 12.5px;
+  color: var(--c-text-3);
   flex-shrink: 0;
 }
 
 .record__recovery {
-  display: flex;
-  gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
 
 .recovery-btn {
-  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 6px;
   border-radius: var(--r-full);
   background: var(--c-bg-card);
   border: 1px solid var(--c-line);
-  font-size: 11.5px;
-  color: var(--c-text-3);
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--c-text-2);
   transition: all var(--dur-fast);
+}
+
+.recovery-btn--remove {
+  grid-column: auto;
+  width: 100%;
+}
+
+.ar-more-menu {
+  margin: -6px 20px 14px;
+  padding: 8px;
+  border-radius: var(--r-md);
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-line);
+  box-shadow: var(--sh-sm);
+}
+
+.ar-more-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  background: var(--c-danger-bg, #fee2e2);
+  color: var(--c-danger);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ar-more-menu__note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--c-text-4);
 }
 
 .recovery-btn.is-active {
@@ -1491,7 +1585,7 @@ const submitSample = async () => {
 }
 .rv-stat__foot {
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
   line-height: 1.6;
 }
@@ -1514,12 +1608,12 @@ const submitSample = async () => {
   background: linear-gradient(180deg, #7fd0a6, #2e8b62);
 }
 .rv-month__n {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-primary-700, #1d6b4a);
 }
 .rv-month__label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--c-text-3);
 }
 .rv-actions {
@@ -1578,7 +1672,7 @@ const submitSample = async () => {
   color: var(--c-text);
 }
 .saved-rv__main small {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
 }
 .saved-rv__body {
@@ -1678,7 +1772,7 @@ const submitSample = async () => {
 }
 
 .review-card__count {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
@@ -1717,7 +1811,7 @@ const submitSample = async () => {
   place-items: center;
   background: var(--c-primary-600);
   color: #fff;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   flex-shrink: 0;
 }
@@ -1730,7 +1824,7 @@ const submitSample = async () => {
 }
 
 .suggestion p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.65;
   color: var(--c-text-3);
 }
@@ -1769,7 +1863,7 @@ const submitSample = async () => {
 .foot-note {
   padding: 22px 20px 8px;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 </style>
@@ -1837,7 +1931,7 @@ const submitSample = async () => {
   background: #fffbeb;
   border: 1px solid #fde68a;
   color: #92400e;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.5;
 }
 
@@ -1845,7 +1939,7 @@ const submitSample = async () => {
   font-weight: 800;
 }
 
-/* ===== 📖 历史问答记录 ===== */
+/* ===== 历史问答记录 ===== */
 .qa-hint {
   display: flex;
   flex-direction: column;
@@ -1895,14 +1989,14 @@ const submitSample = async () => {
 }
 
 .qa-item__time {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
 .qa-item__badge {
   padding: 2px 8px;
   border-radius: var(--r-full);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--c-primary-700);
   background: var(--c-accent-100);
@@ -1922,7 +2016,7 @@ const submitSample = async () => {
 
 .qa-item__a {
   margin-top: 5px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.7;
   color: var(--c-text-3);
   white-space: pre-wrap;
@@ -1941,18 +2035,18 @@ const submitSample = async () => {
   border-radius: var(--r-full);
   background: var(--c-bg-muted);
   border: 1px solid var(--c-line-soft);
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-2);
 }
 
 .qa-item__toggle {
   margin-top: 7px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--c-primary-600);
 }
 
-/* ===== 🌱 知识库共建入口卡片 ===== */
+/* ===== 知识库共建入口卡片 ===== */
 .co-build {
   display: flex;
   align-items: center;
@@ -2001,7 +2095,7 @@ const submitSample = async () => {
 .co-build__body small {
   display: block;
   margin-top: 3px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   line-height: 1.5;
   color: #3d7a54;
 }
@@ -2011,7 +2105,7 @@ const submitSample = async () => {
   flex-shrink: 0;
 }
 
-/* ===== 🌱 共建样本列表 ===== */
+/* ===== 共建样本列表 ===== */
 .sm-list {
   display: flex;
   flex-direction: column;
@@ -2056,7 +2150,7 @@ const submitSample = async () => {
   right: 0;
   bottom: 0;
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 1px 5px;
   background: rgba(0, 0, 0, 0.55);
@@ -2076,19 +2170,19 @@ const submitSample = async () => {
 }
 
 .sm__desc {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-3);
   margin-top: 2px;
 }
 
 .sm__time {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-top: 2px;
 }
 
 .sm__badge {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   padding: 3px 9px;
   border-radius: var(--r-full);
@@ -2126,7 +2220,7 @@ const submitSample = async () => {
 }
 
 .sm__row b {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 800;
   color: var(--c-text-4);
   background: var(--c-bg-muted);
@@ -2143,7 +2237,7 @@ const submitSample = async () => {
 
 .sm__hint {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #15803d;
   background: #f0fdf4;
@@ -2155,11 +2249,11 @@ const submitSample = async () => {
 
 .sm__meta {
   margin-top: 7px;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
 }
 
-/* ===== 🌱 提交样本表单弹窗 ===== */
+/* ===== 提交样本表单弹窗 ===== */
 .sf-mask {
   position: fixed;
   inset: 0;
@@ -2207,7 +2301,7 @@ const submitSample = async () => {
 }
 
 .sf__head p {
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--c-text-4);
   margin-top: 3px;
 }
@@ -2240,7 +2334,7 @@ const submitSample = async () => {
 
 .sf__label i {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--c-text-4);
   margin-left: 6px;
@@ -2322,7 +2416,7 @@ const submitSample = async () => {
   justify-content: center;
   gap: 4px;
   color: var(--c-text-4);
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 
 .sf__env {
