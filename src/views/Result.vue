@@ -31,7 +31,7 @@ const trace = computed(() => result.value?.trace || [])
 
 const urgencyMap: Record<string, { text: string; color: string; bg: string }> = {
   immediate: { text: '需立即处置', color: 'var(--c-danger)', bg: 'var(--c-danger-bg)' },
-  within3days: { text: '3 天内处理', color: 'var(--c-accent-600)', bg: 'var(--c-accent-100)' },
+  within3days: { text: '建议 3 天内处理', color: 'var(--c-accent-600)', bg: 'var(--c-accent-100)' },
   observe: { text: '可继续观察', color: 'var(--c-primary-600)', bg: 'var(--c-primary-50)' }
 }
 
@@ -120,6 +120,10 @@ onMounted(async () => {
   }
 })
 /** 申请人工复核：推送给全部专家，处理结果私信到消息中心 */
+/** 用户上传的病叶原图：刚诊断完用会话大图，刷新/档案用记录缩略图 */
+const imageSrc = computed(() => store.lastImage || record.value?.imageThumb || '')
+const imageZoom = ref(false)
+
 const showReview = ref(false)
 const reviewQ = ref('')
 const reviewSending = ref(false)
@@ -202,6 +206,10 @@ const submitReview = async () => {
         </div>
 
         <div class="summary__main">
+          <button v-if="imageSrc" class="summary__photo" type="button" :aria-label="'放大查看我上传的病叶原图'" @click="imageZoom = true">
+            <img :src="imageSrc" alt="本次诊断上传的病叶照片" />
+            <span class="summary__photo-tag"><AppIcon name="camera" :size="11" /> 我上传的原图 · 点击放大</span>
+          </button>
           <div class="summary__info">
             <p class="summary__label">最可能的结果</p>
             <h2 class="summary__disease">{{ top?.name }}</h2>
@@ -526,6 +534,34 @@ const submitReview = async () => {
         </Transition>
       </Teleport>
 
+      <!-- 原图放大查看：不做伪造的病灶热区，改为展示 AI 关注的症状文字依据并说明来源 -->
+      <Teleport to="body">
+        <Transition name="fade">
+          <div v-if="imageZoom" class="zoom-mask" @click.self="imageZoom = false">
+            <div class="zoom-dialog">
+              <header class="zoom-dialog__head">
+                <strong>我上传的病叶原图</strong>
+                <button class="zoom-dialog__close" aria-label="关闭原图预览" @click="imageZoom = false">
+                  <AppIcon name="x" :size="16" />
+                </button>
+              </header>
+              <img :src="imageSrc" alt="本次诊断上传的病叶照片" class="zoom-dialog__img" />
+              <div v-if="top?.symptomMatch?.length" class="zoom-dialog__basis">
+                <p class="zoom-dialog__basis-title">
+                  <AppIcon name="search" :size="13" /> AI 关注的症状（文字依据）
+                </p>
+                <ul>
+                  <li v-for="(s, i) in top.symptomMatch" :key="i">{{ s }}</li>
+                </ul>
+                <p class="zoom-dialog__basis-note">
+                  以上为模型对照「{{ top.name }}」匹配到的症状描述，用于解释判断依据；平台不提供图像像素级病灶定位，图片具体位置请自行核对。
+                </p>
+              </div>
+            </div>
+          </div>
+        </Transition>
+      </Teleport>
+
       <p class="disclaimer">
         <AppIcon name="alert" :size="12" />
         AI 诊断仅供参考，不替代专业农技人员指导。用药请遵循农药标签与当地农技部门要求。
@@ -681,6 +717,49 @@ const submitReview = async () => {
   justify-content: space-between;
   gap: 14px;
   position: relative;
+}
+
+/* 用户上传的原图缩略图：左图右文，移动端图在文上 */
+.summary__photo {
+  position: relative;
+  flex: 0 0 116px;
+  width: 116px;
+  height: 116px;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  border: 1px solid var(--c-line);
+  background: var(--c-bg-muted);
+  padding: 0;
+  cursor: zoom-in;
+  transition: transform var(--dur-fast), box-shadow var(--dur-fast);
+}
+
+.summary__photo:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--sh-md);
+}
+
+.summary__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.summary__photo-tag {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(transparent, rgba(20, 30, 24, 0.82));
 }
 
 .summary__info {
@@ -1671,6 +1750,109 @@ const submitReview = async () => {
 .disclaimer :deep(.icon) {
   flex-shrink: 0;
   margin-top: 2px;
+}
+
+/* ===== 原图放大层 ===== */
+.zoom-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(14, 22, 17, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+.zoom-dialog {
+  width: 100%;
+  max-width: 640px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  border-radius: var(--r-lg);
+  background: var(--c-bg-card);
+  box-shadow: var(--sh-lg);
+}
+
+.zoom-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--c-line-soft);
+}
+
+.zoom-dialog__head strong {
+  font-size: 14.5px;
+  color: var(--c-text-1);
+}
+
+.zoom-dialog__close {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--c-text-2);
+  background: var(--c-bg-muted);
+  border: 1px solid var(--c-line-soft);
+}
+
+.zoom-dialog__img {
+  display: block;
+  width: 100%;
+  max-height: 56dvh;
+  object-fit: contain;
+  background: #0f1712;
+}
+
+.zoom-dialog__basis {
+  padding: 14px 16px 16px;
+}
+
+.zoom-dialog__basis-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--c-primary-700);
+  margin-bottom: 8px;
+}
+
+.zoom-dialog__basis ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin-bottom: 10px;
+}
+
+.zoom-dialog__basis li {
+  padding: 5px 10px;
+  border-radius: var(--r-full);
+  font-size: 12.5px;
+  color: var(--c-primary-800);
+  background: var(--c-primary-50);
+  border: 1px solid var(--c-primary-100);
+}
+
+.zoom-dialog__basis-note {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--c-text-3);
+}
+
+@media (max-width: 420px) {
+  .summary__main {
+    flex-wrap: wrap;
+  }
+  .summary__photo {
+    flex: 0 0 100%;
+    width: 100%;
+    height: 150px;
+  }
 }
 </style>
 

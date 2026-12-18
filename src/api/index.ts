@@ -262,6 +262,7 @@ export const api = {
   diagnose: (payload: {
     cropId: string
     image?: string
+    imageThumb?: string
     symptomsText?: string
     altitude?: string
     weather?: string
@@ -277,6 +278,7 @@ export const api = {
   submitDiagnose: (payload: {
     cropId: string
     image?: string
+    imageThumb?: string
     symptomsText?: string
     region?: string
     userId?: string
@@ -420,7 +422,14 @@ export const api = {
       body: JSON.stringify(payload),
       ...(signal ? { signal } : {})
     })
-    if (!resp.ok || !resp.body) throw new Error('流式服务不可用')
+    if (!resp.ok) {
+      let detail = ''
+      try { detail = (await resp.json()).error || '' } catch { /* 非 JSON 响应 */ }
+      const err = new Error(detail || (resp.status === 429 ? '提问太频繁，请稍后再试' : '流式服务暂不可用')) as Error & { httpStatus?: number }
+      err.httpStatus = resp.status
+      throw err
+    }
+    if (!resp.body) throw new Error('流式服务不可用')
     const reader = resp.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''

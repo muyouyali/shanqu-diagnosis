@@ -305,6 +305,8 @@ export interface RecordItem {
   /** 真实病害实拍图（管理后台缩略图/详情用） */
   imageUrl?: string
   image?: string
+  /** 存档缩略图：结果页刷新/档案回看时展示用户上传的病叶原图 */
+  imageThumb?: string
   isDemo?: boolean
   diagnosis: Diagnosis
   gate: Gate

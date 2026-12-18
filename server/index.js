@@ -623,6 +623,8 @@ app.post('/api/diagnose/submit', (req, res) => {
         area: body.area,
         symptomsText: body.symptomsText || '',
         hasImage: Boolean(body.image),
+        // 存档缩略图：仅接受合规 data:image，限制体积，供结果页刷新/档案回看原图
+        imageThumb: typeof body.imageThumb === 'string' && /^data:image\//.test(body.imageThumb) && body.imageThumb.length <= 120000 ? body.imageThumb : '',
         diagnosis: result.diagnosis,
         gate: result.gate,
         treatment: result.treatment,
@@ -682,7 +684,7 @@ app.post('/api/diagnose/cancel/:id', (req, res) => {
 })
 
 app.post('/api/diagnose', async (req, res) => {
-  const { cropId, image, symptomsText, altitude, weather, stage, area, region, userId, customCrop } = req.body || {}
+  const { cropId, image, imageThumb, symptomsText, altitude, weather, stage, area, region, userId, customCrop } = req.body || {}
 
   // cropId 可为 'auto'（AI 自由识别）或自定义作物（customCrop，知识库未必收录）
   if (cropId !== 'auto' && !customCrop && (!cropId || !CROP_NAME[cropId])) {
@@ -704,7 +706,7 @@ app.post('/api/diagnose', async (req, res) => {
       customCrop
     })
 
-    // 落库（含图片会过大，故在记录中保留缩略图可选的逻辑：此处仅存元信息）
+    // 落库：原图仅存会话，记录里保留小缩略图供刷新/档案回看
     const record = store.createRecord({
       userId: userId || 'guest',
       cropId,
@@ -716,6 +718,7 @@ app.post('/api/diagnose', async (req, res) => {
       area,
       symptomsText: symptomsText || '',
       hasImage: Boolean(image),
+      imageThumb: typeof imageThumb === 'string' && /^data:image\//.test(imageThumb) && imageThumb.length <= 120000 ? imageThumb : '',
       diagnosis: result.diagnosis,
       gate: result.gate,
       treatment: result.treatment,

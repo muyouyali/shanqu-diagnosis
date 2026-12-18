@@ -19,6 +19,32 @@ const store = useAppStore()
 
 const image = ref('')
 const fileName = ref('')
+/** 随记录持久化的小缩略图（长边 480），用于结果页刷新/档案回看原图；完整大图仅存会话，避免撑爆记录库 */
+const imageThumb = ref('')
+
+/** 由已压缩的大图生成存档缩略图，失败不影响诊断主链路 */
+const makeThumb = (dataUrl: string): Promise<string> =>
+  new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      const MAX = 480
+      let { width, height } = img
+      if (width > MAX || height > MAX) {
+        const ratio = Math.min(MAX / width, MAX / height)
+        width = Math.round(width * ratio)
+        height = Math.round(height * ratio)
+      }
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return resolve('')
+      ctx.drawImage(img, 0, 0, width, height)
+      resolve(canvas.toDataURL('image/jpeg', 0.7))
+    }
+    img.onerror = () => resolve('')
+    img.src = dataUrl
+  })
 const symptomsText = ref('')
 const altitude = ref('')
 const weather = ref('')
@@ -288,6 +314,7 @@ const acceptFile = async (file: File, checkQuality = true) => {
   try {
     const { dataUrl, issues } = await compressImage(file)
     image.value = dataUrl
+    imageThumb.value = await makeThumb(dataUrl)
     fileName.value = file.name
     qualityTips.value = checkQuality ? issues : []
     if (checkQuality && issues.length) {
@@ -364,6 +391,7 @@ const useExample = async (ex: (typeof examples)[number]) => {
 
 const clearImage = () => {
   image.value = ''
+  imageThumb.value = ''
   fileName.value = ''
   qualityTips.value = []
 }
@@ -415,6 +443,7 @@ const submit = async () => {
       cropId: isCustomCrop.value ? 'auto' : currentCrop.value?.id || 'auto',
       customCrop: isCustomCrop.value ? customCropName.value.trim() || undefined : undefined,
       image: image.value || undefined,
+      imageThumb: imageThumb.value || undefined,
       symptomsText: symptomsText.value || undefined,
       altitude: altitude.value || undefined,
       weather: weather.value || undefined,

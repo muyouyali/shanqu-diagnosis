@@ -11,7 +11,7 @@ import CropDetailSheet from '@/components/CropDetailSheet.vue'
 import CropSubmitSheet from '@/components/CropSubmitSheet.vue'
 import UserMenu from '@/components/UserMenu.vue'
 import { provinceOfRegion } from '@/data/regions'
-import { CITY_SPECIALTY } from '@/data/cityCrops'
+import { CITY_SPECIALTY, CITY_TAG_NAME } from '@/data/cityCrops'
 import api from '@/api'
 import type { AlertResponse } from '@/types'
 
@@ -146,6 +146,30 @@ const isLocalCrop = (c: { id: string; regions?: string[] }) =>
 const cityFeaturedIds = computed(() => CITY_SPECIALTY[store.region] || [])
 const isCityFeatured = (id: string) => cityFeaturedIds.value.includes(id)
 
+/** 首屏产区标签：跟随当前地区动态生成，避免百色市却写死「文山·三七产区」 */
+const brandTag = computed(() => {
+  const region = store.region || ''
+  if (!region) return '云岭 · 山地作物'
+  // 地区短名：去「市/州/白族自治州」等行政后缀
+  const short = region.replace(/(白族自治州|自治州|壮族自治区|回族自治区|自治区|地区|市|州)$/, '')
+  // ① 显式映射（含跨省地区如百色→芒果），最可靠、不依赖异步加载
+  let cropName = CITY_TAG_NAME[region] || ''
+  // ② 云南特产表：取主推作物的名字（去掉地名前缀，如「文山三七」→「三七」）
+  if (!cropName) {
+    const firstId = cityFeaturedIds.value[0]
+    const featured = (store.crops as any[]).find((c) => c.id === firstId)
+    if (featured?.name) cropName = String(featured.name).replace(short, '').replace(/^·/, '')
+  }
+  // ② 跨省地区（如百色）：从图谱作物里找名字含该地区的，如「百色芒果」→「芒果」
+  if (!cropName) {
+    const atlas = (store.crops as any[]).find(
+      (c) => c.source === 'atlas' && short && String(c.name || '').includes(short)
+    )
+    if (atlas?.name) cropName = String(atlas.name).replace(short, '')
+  }
+  return cropName ? `${short} · ${cropName}产区` : `${short} · 山地作物`
+})
+
 /** 本地知识库作物（可诊断；州市主推置顶） */
 const localKbCrops = computed(() => {
   const list = (store.crops as any[]).filter((c) => c.diagnosable && isLocalCrop(c))
@@ -267,7 +291,7 @@ const hueOf = (name: string) => {
       <div class="hero__content">
         <div class="hero__top">
           <div class="hero__brand">
-            <span class="hero__brand-tag">文山 · 三七产区</span>
+            <span class="hero__brand-tag">{{ brandTag }}</span>
           </div>
           <RegionPicker />
           <!-- 移动端用户区（宽屏时隐藏：顶部导航已有同一组件，避免重复） -->
@@ -561,7 +585,7 @@ const hueOf = (name: string) => {
             <small>山地特色经济作物病虫害多 Agent 诊断系统</small>
           </div>
         </div>
-        <nav class="foot__links">
+        <nav class="foot__links" aria-label="页脚导航">
           <span @click="router.push('/diagnose')">智能诊断</span>
           <i></i>
           <span @click="router.push('/knowledge')">病害图谱</span>

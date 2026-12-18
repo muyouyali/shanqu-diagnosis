@@ -28,6 +28,8 @@ interface Msg {
   /** 真实流式阶段：检索资料 → 生成回答 → 完成 */
   phase?: 'retrieving' | 'generating' | 'done'
   stopped?: boolean
+  /** 失败类型：限流/断网/模型失败，各自给不同文案与重试路径 */
+  errorKind?: 'rate_limit' | 'network' | 'model'
   /** 欢迎语：内容随当前选中作物实时更新，不写死在会话快照里 */
   welcome?: boolean
 }
@@ -233,15 +235,29 @@ const send = async (text?: string) => {
       msg.phase = 'done'
     }
   } catch (err) {
-    const stopped = (err as Error)?.name === 'AbortError'
+    const e = err as Error & { httpStatus?: number }
+    const stopped = e?.name === 'AbortError'
+    let kind: Msg['errorKind']
+    if (!stopped) {
+      if (e?.httpStatus === 429) kind = 'rate_limit'
+      else if (!e?.httpStatus || /network|fetch|timeout|网络|超时/i.test(e?.message || '')) kind = 'network'
+      else kind = 'model'
+      msg.errorKind = kind
+    }
     if (stopped) msg.stopped = true
     if (!msg.content) {
-      msg.content = stopped ? '已停止生成，可点击「重新生成」再试。' : `抱歉，回答失败了：${(err as Error).message}`
+      msg.content = stopped
+        ? '已停止生成，可点击「重新生成」再试。'
+        : kind === 'rate_limit'
+          ? '提问太频繁了，请稍等 1 分钟再试。您也可以先看看下面的推荐问题。'
+          : kind === 'network'
+            ? '网络连接似乎不太稳定，请检查网络后重试。'
+            : `AI 服务暂时无法回答（${e?.message || '服务异常'}），请稍后重试或转问专家。`
     }
     msg.pending = false
     msg.streaming = false
     msg.phase = 'done'
-    if (!stopped) store.showToast((err as Error).message, 'error')
+    if (!stopped) store.showToast(e.message, 'error')
   } finally {
     abortCtrl = null
     sending.value = false
@@ -288,6 +304,15 @@ const toggleKb = (m: any) => {
 const citeOpenId = ref<number | null>(null)
 const toggleCite = (m: any) => {
   citeOpenId.value = citeOpenId.value === (m.id ?? -1) ? null : (m.id ?? -1)
+}
+/** 点击回答末尾的 [n] 编号：展开来源并高亮第 n 条原文 */
+const citeFocus = ref<{ id: number; idx: number } | null>(null)
+const jumpCite = async (m: Msg, idx: number) => {
+  citeOpenId.value = m.id ?? -1
+  citeFocus.value = { id: m.id ?? -1, idx }
+  await nextTick()
+  const el = document.getElementById(`cite-${m.id ?? -1}-${idx}`)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
 }
 
 /** 引用条目的出处文案：手册名 ・ 病害名（检索相关度） */
@@ -374,15 +399,18 @@ const RAG_STEPS = [
       @badge-click="ragOpen = true"
     />
 
-    <!-- RAG 检索增强面板 -->
-    <transition name="rag-slide">
-      <section v-if="ragOpen" class="rag-panel">
+    <!-- RAG 检索增强面板：Teleport 到 body，桌面右侧栏/移动底部抽屉，不挤压聊天布局 -->
+    <Teleport to="body">
+      <transition name="rag-slide">
+        <div v-if="ragOpen" class="rag-overlay" @click.self="ragOpen = false">
+          <div class="rag-mask" @click="ragOpen = false"></div>
+          <section class="rag-panel" role="dialog" aria-label="RAG 检索增强说明">
+            <button class="rag-panel__close" aria-label="关闭 RAG 说明" @click="ragOpen = false"><AppIcon name="x" :size="16" /></button>
         <div class="rag-panel__head">
           <h2 class="rag-panel__title">
             <AppIcon name="book" :size="16" />
             RAG 检索增强 · 工作原理
           </h2>
-          <button class="rag-panel__close" @click="ragOpen = false"><AppIcon name="x" :size="15" /></button>
         </div>
 
         <p class="rag-panel__intro">
@@ -446,8 +474,10 @@ const RAG_STEPS = [
             </p>
           </div>
         </div>
-      </section>
-    </transition>
+          </section>
+        </div>
+      </transition>
+    </Teleport>
 
     <!-- 作物切换：跟随所选地区 -->
     <div class="crop-switch-bar">
@@ -551,6 +581,45 @@ const RAG_STEPS = [
               </button>
             </div>
 
+            <!-- 失败态：按限流/断网/模型失败分别给出可行动的重试路径 -->
+            <div v-if="m.errorKind && !m.pending" class="qa-error">
+              <p class="qa-error__title">
+                <AppIcon :name="m.errorKind === 'rate_limit' ? 'clock' : 'alert'" :size="14" />
+                {{ m.errorKind === 'rate_limit' ? '问得太快啦' : m.errorKind === 'network' ? '网络不太稳' : 'AI 暂时开小差' }}
+              </p>
+              <p class="qa-error__desc">
+                {{
+                  m.errorKind === 'rate_limit'
+                    ? '为保护服务稳定，请稍等片刻再问；期间可以先看看推荐问题。'
+                    : m.errorKind === 'network'
+                      ? '检查手机网络或 Wi-Fi 后重试，已输入的作物与地区会保留。'
+                      : '模型服务繁忙，可以稍后重试，或直接转问驻点专家。'
+                }}
+              </p>
+              <div class="qa-error__actions">
+                <button class="qa-error__btn" :disabled="sending" @click="regenerate(m)">
+                  <AppIcon name="refresh" :size="13" /> 重新提问
+                </button>
+                <button v-if="m.errorKind === 'model'" class="qa-error__btn qa-error__btn--ghost" @click="$router.push('/ask')">
+                  <AppIcon name="shield" :size="13" /> 转问专家
+                </button>
+              </div>
+            </div>
+
+            <!-- 引用编号徽章：编号与来源一一对应，点击展开并高亮原文出处 -->
+            <div v-if="m.sources?.length && !m.pending" class="cite-nums">
+              <span class="cite-nums__label">本回答依据</span>
+              <button
+                v-for="(s, si) in m.sources"
+                :key="si"
+                class="cite-num"
+                :class="{ 'is-on': citeFocus?.id === (m.id ?? -1) && citeFocus?.idx === si }"
+                :aria-label="`查看第 ${si + 1} 条引用来源：${s.name}`"
+                @click="jumpCite(m, si)"
+              >[{{ si + 1 }}]</button>
+              <span class="cite-nums__hint">点编号核对原文</span>
+            </div>
+
             <!-- 引用溯源区块（每条 AI 回答底部固定展示，点击展开原始片段） -->
             <div v-if="m.sources?.length" class="msg__cite">
               <button class="msg__cite-toggle" @click="toggleCite(m)">
@@ -559,8 +628,14 @@ const RAG_STEPS = [
                 <i class="msg__cite-arrow" :class="{ 'is-open': citeOpenId === (m.id ?? -1) }">▶</i>
               </button>
               <div v-if="citeOpenId === (m.id ?? -1)" class="msg__cite-body">
-                <div v-for="s in m.sources" :key="s.name" class="cite-item">
-                  <p class="cite-item__ref">▶ {{ citeRef(s) }}</p>
+                <div
+                  v-for="(s, si) in m.sources"
+                  :key="s.name"
+                  :id="`cite-${m.id ?? -1}-${si}`"
+                  class="cite-item"
+                  :class="{ 'is-focused': citeFocus?.id === (m.id ?? -1) && citeFocus?.idx === si }"
+                >
+                  <p class="cite-item__ref">[{{ si + 1 }}] {{ citeRef(s) }}</p>
                   <pre class="cite-item__excerpt">{{ s.excerpt || s.symptoms?.join('；') || '（暂无原文片段）' }}</pre>
                   <p class="cite-item__score">
                     检索相关度 {{ Math.round(s.score * 100) }}%<template v-if="s.cropName"> · {{ s.cropName }}</template>
@@ -1024,6 +1099,63 @@ const RAG_STEPS = [
   background: #dbeafe;
 }
 
+/* ===== 失败态差异化提示 ===== */
+.qa-error {
+  margin-top: 9px;
+  padding: 11px 13px;
+  border-radius: var(--r-md);
+  background: var(--c-warning-bg, #fffbeb);
+  border: 1px solid rgba(217, 119, 6, 0.28);
+}
+
+.qa-error__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #92400e;
+  margin-bottom: 5px;
+}
+
+.qa-error__desc {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: #78350f;
+  margin-bottom: 9px;
+}
+
+.qa-error__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.qa-error__btn {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 14px;
+  border-radius: var(--r-full);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fff;
+  background: #b45309;
+  border: none;
+  cursor: pointer;
+}
+
+.qa-error__btn:disabled {
+  opacity: 0.5;
+}
+
+.qa-error__btn--ghost {
+  color: #92400e;
+  background: transparent;
+  border: 1px solid rgba(217, 119, 6, 0.45);
+}
+
 /* ===== 引用溯源区块（折叠可展开） ===== */
 .msg__cite {
   margin-top: 10px;
@@ -1076,6 +1208,61 @@ const RAG_STEPS = [
     opacity: 1;
     transform: none;
   }
+}
+
+/* 引用编号徽章：与下方来源条目一一对应 */
+.cite-nums {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+
+.cite-nums__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c-text-3);
+  margin-right: 2px;
+}
+
+.cite-num {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-primary-700);
+  background: var(--c-primary-50);
+  border: 1px solid var(--c-primary-200);
+  cursor: pointer;
+  transition: all var(--dur-fast);
+}
+
+.cite-num:hover,
+.cite-num.is-on {
+  color: #fff;
+  background: var(--c-primary-600);
+  border-color: var(--c-primary-600);
+}
+
+.cite-nums__hint {
+  font-size: 11.5px;
+  color: var(--c-text-4);
+  margin-left: 2px;
+}
+
+.cite-item {
+  border-radius: 8px;
+  scroll-margin-top: 12px;
+  transition: background var(--dur-base), box-shadow var(--dur-base);
+}
+
+.cite-item.is-focused {
+  box-shadow: 0 0 0 2px var(--c-primary-400);
+  padding: 8px;
 }
 
 .cite-item + .cite-item {
@@ -1435,14 +1622,41 @@ const RAG_STEPS = [
   }
 }
 
-/* ===== RAG 检索增强面板 ===== */
+/* ===== RAG 检索增强面板：独立抽屉，不挤压聊天布局 ===== */
+.rag-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2200;
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+}
+
+.rag-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 22, 17, 0.5);
+  backdrop-filter: blur(2px);
+}
+
 .rag-panel {
-  margin: 14px 16px 0;
-  padding: 18px 18px 16px;
-  border-radius: var(--r-lg);
+  position: relative;
+  z-index: 1;
+  width: min(560px, 92vw);
+  height: 100%;
+  overflow-y: auto;
+  padding: 22px 22px 28px;
+  border-radius: 0;
   background: linear-gradient(160deg, #ffffff, #f2faf5 70%);
-  border: 1px solid var(--c-primary-100);
-  box-shadow: var(--sh-sm);
+  border-left: 1px solid var(--c-primary-100);
+  box-shadow: -12px 0 40px rgba(14, 22, 17, 0.18);
+}
+
+.rag-panel__close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
 }
 
 .rag-panel__intro {
@@ -1472,9 +1686,9 @@ const RAG_STEPS = [
 }
 
 .rag-panel__close {
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   color: var(--c-text-3);
@@ -1724,13 +1938,34 @@ const RAG_STEPS = [
 }
 
 /* 面板出入场 */
-.rag-slide-enter-active { transition: all 0.35s var(--ease-out); }
-.rag-slide-leave-active { transition: all 0.25s var(--ease-out); }
+.rag-slide-enter-active { transition: opacity 0.3s var(--ease-out); }
+.rag-slide-leave-active { transition: opacity 0.25s var(--ease-out); }
 .rag-slide-enter-from,
-.rag-slide-leave-to { opacity: 0; transform: translateY(-10px); }
+.rag-slide-leave-to { opacity: 0; }
+.rag-slide-enter-active .rag-panel { transition: transform 0.35s var(--ease-out); }
+.rag-slide-leave-active .rag-panel { transition: transform 0.25s var(--ease-out); }
+.rag-slide-enter-from .rag-panel,
+.rag-slide-leave-to .rag-panel { transform: translateX(100%); }
 
 @media (max-width: 900px) {
   .rag-steps { grid-template-columns: repeat(2, 1fr); }
   .rag-step__arrow { display: none; }
+}
+
+/* 移动端改为底部抽屉：从下方滑入、最大高度 82dvh、独立滚动 */
+@media (max-width: 640px) {
+  .rag-overlay { align-items: flex-end; }
+  .rag-panel {
+    width: 100%;
+    height: auto;
+    max-height: 82dvh;
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    border-left: none;
+    border-top: 1px solid var(--c-primary-100);
+    box-shadow: 0 -12px 40px rgba(14, 22, 17, 0.18);
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+  .rag-slide-enter-from .rag-panel,
+  .rag-slide-leave-to .rag-panel { transform: translateY(100%); }
 }
 </style>
