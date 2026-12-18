@@ -986,7 +986,7 @@ const submitSample = async () => {
 .archive {
   min-height: 100dvh;
   padding-bottom: 24px;
-  background: var(--c-bg-page);
+  background: transparent;
 }
 
 .head {

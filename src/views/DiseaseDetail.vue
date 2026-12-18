@@ -323,7 +323,7 @@ const broadcast = () => {
 .detail {
   min-height: 100dvh;
   padding-bottom: 28px;
-  background: var(--c-bg-page);
+  background: transparent;
 }
 
 .page-head {

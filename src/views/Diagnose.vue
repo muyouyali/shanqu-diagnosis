@@ -964,7 +964,7 @@ const submit = async () => {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--c-bg-page);
+  background: transparent;
 }
 
 /* 顶栏 */

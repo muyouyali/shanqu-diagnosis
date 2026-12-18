@@ -957,7 +957,7 @@ const LEGAL = {
   position: fixed;
   inset: 0;
   overflow: auto;
-  background: #0c2013;
+  background: #14382a;
   display: flex;
   flex-direction: column;
 }
@@ -989,16 +989,17 @@ const LEGAL = {
   }
 }
 
-/* 深色蒙版：弱化背景饱和度、突出登录卡片 */
+/* 通透的高原晨光蒙版：保留山野层次，让清晨的青绿与暖阳透出，白卡依然突出 */
 .lg__shade {
   position: fixed;
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(180deg, rgba(6, 26, 15, 0.66), rgba(6, 24, 14, 0.56) 45%, rgba(4, 16, 9, 0.8)),
-    radial-gradient(90% 75% at 50% 42%, rgba(6, 26, 14, 0.3), rgba(3, 14, 8, 0.74));
-  backdrop-filter: saturate(72%) blur(1.5px);
-  -webkit-backdrop-filter: saturate(72%) blur(1.5px);
+    radial-gradient(72% 58% at 16% 10%, rgba(122, 205, 164, 0.24), transparent 62%),
+    radial-gradient(60% 52% at 86% 84%, rgba(244, 202, 140, 0.18), transparent 64%),
+    linear-gradient(176deg, rgba(11, 48, 33, 0.44), rgba(8, 36, 25, 0.42) 46%, rgba(6, 22, 15, 0.68));
+  backdrop-filter: saturate(108%) blur(0.5px);
+  -webkit-backdrop-filter: saturate(108%) blur(0.5px);
 }
 
 .lg__grain {

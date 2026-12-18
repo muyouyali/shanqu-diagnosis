@@ -573,7 +573,7 @@ const submitReview = async () => {
 <style scoped>
 .result {
   min-height: 100dvh;
-  background: var(--c-bg-page);
+  background: transparent;
   padding-bottom: 24px;
 }
 

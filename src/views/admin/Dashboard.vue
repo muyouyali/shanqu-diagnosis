@@ -114,7 +114,17 @@ const trendSummary = computed(() => {
   const t = stats.value?.trend || []
   const total = t.reduce((a, x) => a + (Number(x.count) || 0), 0)
   const active = t.filter((x) => (Number(x.count) || 0) > 0).length
-  return { total, active, enough: total >= 20 && active >= 3 }
+  const needTotal = 20
+  const needDays = 3
+  return {
+    total,
+    active,
+    needTotal,
+    needDays,
+    enough: total >= needTotal && active >= needDays,
+    totalPct: Math.min(100, Math.round((total / needTotal) * 100)),
+    daysPct: Math.min(100, Math.round((active / needDays) * 100))
+  }
 })
 
 const kpis = computed(() => {
@@ -471,9 +481,34 @@ watch([days, cropFilter], load)
         </div>
         <div v-if="trendSummary.enough" ref="trendRef" class="chart-card__body" style="height: 240px"></div>
         <div v-else class="chart-empty">
-          <AppIcon name="alert" :size="18" />
-          <p>样本不足，暂无趋势</p>
-          <span>当前 {{ trendSummary.total }} 例 / {{ trendSummary.active }} 个有效日，累计 20 例且覆盖 3 天后展示每日趋势</span>
+          <div class="chart-empty__art" aria-hidden="true">
+            <span class="chart-empty__bar" style="--h: 34%"></span>
+            <span class="chart-empty__bar" style="--h: 58%"></span>
+            <span class="chart-empty__bar" style="--h: 46%"></span>
+            <span class="chart-empty__bar" style="--h: 76%"></span>
+            <span class="chart-empty__spark"></span>
+          </div>
+          <div class="chart-empty__copy">
+            <p class="chart-empty__title">趋势正在积累中</p>
+            <span class="chart-empty__desc">数据达到下限后，这里会自动绘制每日诊断趋势</span>
+          </div>
+          <div class="chart-empty__progress">
+            <div class="chart-empty__metric">
+              <div class="chart-empty__metric-head">
+                <span>诊断样本</span>
+                <b class="num-anim">{{ trendSummary.total }} / {{ trendSummary.needTotal }}</b>
+              </div>
+              <div class="chart-empty__track"><i :style="{ width: trendSummary.totalPct + '%' }"></i></div>
+            </div>
+            <div class="chart-empty__metric">
+              <div class="chart-empty__metric-head">
+                <span>有效天数</span>
+                <b class="num-anim">{{ trendSummary.active }} / {{ trendSummary.needDays }}</b>
+              </div>
+              <div class="chart-empty__track"><i :style="{ width: trendSummary.daysPct + '%' }"></i></div>
+            </div>
+          </div>
+          <span class="chart-empty__note">示例病叶与演示数据不计入，确保趋势反映真实情况</span>
         </div>
       </div>
 
@@ -849,22 +884,103 @@ watch([days, cropFilter], load)
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 12px;
   text-align: center;
-  color: var(--c-text-4);
-  border: 1px dashed var(--c-line-soft);
   border-radius: var(--r-md);
-  background: rgba(255, 255, 255, 0.4);
+  background: linear-gradient(160deg, rgba(240, 249, 244, 0.72), rgba(255, 255, 255, 0.42));
+  border: 1px solid rgba(47, 152, 104, 0.12);
+  position: relative;
+  overflow: hidden;
 }
-.chart-empty p {
-  font-size: 14px;
+.chart-empty::before {
+  content: '';
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  top: -150px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: radial-gradient(circle, rgba(143, 214, 176, 0.22), transparent 68%);
+  pointer-events: none;
+}
+/* 迷你柱状图插画 */
+.chart-empty__art {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 44px;
+  padding: 0 4px;
+  position: relative;
+}
+.chart-empty__bar {
+  width: 13px;
+  height: var(--h);
+  border-radius: 5px 5px 2px 2px;
+  background: linear-gradient(180deg, var(--c-primary-300), var(--c-primary-500));
+  opacity: 0.55;
+}
+.chart-empty__spark {
+  position: absolute;
+  top: -2px;
+  right: -6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-accent-300);
+  box-shadow: 0 0 0 4px rgba(240, 184, 119, 0.18);
+}
+.chart-empty__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.chart-empty__title {
+  font-size: 15px;
   font-weight: 700;
-  color: var(--c-text-2);
+  color: var(--c-primary-800);
 }
-.chart-empty span {
+.chart-empty__desc {
+  font-size: 12px;
+  color: var(--c-text-4);
+}
+.chart-empty__progress {
+  display: flex;
+  gap: 22px;
+  width: min(420px, 90%);
+}
+.chart-empty__metric {
+  flex: 1;
+  text-align: left;
+}
+.chart-empty__metric-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11.5px;
+  color: var(--c-text-4);
+  margin-bottom: 5px;
+}
+.chart-empty__metric-head b {
+  color: var(--c-primary-700);
   font-size: 12.5px;
-  line-height: 1.6;
-  max-width: 330px;
+}
+.chart-empty__track {
+  height: 6px;
+  border-radius: var(--r-full);
+  background: rgba(47, 152, 104, 0.1);
+  overflow: hidden;
+}
+.chart-empty__track i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-full);
+  background: linear-gradient(90deg, var(--c-primary-400), var(--c-primary-600));
+  transition: width var(--dur-slow) var(--ease-out);
+}
+.chart-empty__note {
+  font-size: 11px;
+  color: var(--c-text-4);
+  opacity: 0.8;
 }
 
 /* 置信度 */

@@ -295,7 +295,7 @@ watch(() => store.selectedCropId, load)
 .kb {
   min-height: 100dvh;
   padding: 0 0 24px;
-  background: var(--c-bg-page);
+  background: transparent;
 }
 
 .kb__head {

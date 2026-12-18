@@ -341,6 +341,7 @@ const hueOf = (name: string) => {
       <button
         v-else-if="alert"
         class="alert-card"
+        :class="{ 'alert-card--monitoring': alert.stats.rated === false }"
         :style="{ '--tone': alertTone.color, '--tone-bg': alertTone.bg }"
         @click="showAlertDetail = true"
       >
@@ -359,7 +360,7 @@ const hueOf = (name: string) => {
           </li>
         </ul>
         <div class="alert-card__basis">
-          <span>{{ alert.stats.rated ? '已评级' : '样本不足，暂不评级' }} · 近 {{ alert.stats.days }} 天真实样本 {{ alert.stats.total }} 次<template v-if="alert.stats.rated"> · 首位病害 {{ alert.stats.cases }} 例（样本中占比 {{ alert.stats.sharePct }}%）</template></span>
+          <span>{{ alert.stats.rated ? '已评级' : '数据积累中 · 暂未评级' }} · 近 {{ alert.stats.days }} 天真实样本 {{ alert.stats.total }} 次<template v-if="alert.stats.rated"> · 首位病害 {{ alert.stats.cases }} 例（样本中占比 {{ alert.stats.sharePct }}%）</template></span>
           <span>依据：{{ alert.stats.source || '真实诊断统计' }} · 规则 {{ alert.stats.ruleVersion || '2026.12-r1' }} · {{ fmtAlertTime(alert.stats.updatedAt) }}</span>
         </div>
         <span class="alert-card__more">
@@ -1063,6 +1064,13 @@ const hueOf = (name: string) => {
   border-left-color: var(--c-primary-500);
   background: linear-gradient(135deg, var(--c-primary-50), var(--c-bg-card) 55%);
   cursor: default;
+}
+
+/* 数据积累阶段：淡青绿晨雾渐变，避免纯白卡片的死板感 */
+.alert-card--monitoring {
+  background:
+    radial-gradient(420px 180px at 92% -30%, rgba(143, 214, 176, 0.16), transparent 72%),
+    linear-gradient(135deg, var(--c-primary-50), var(--c-bg-card) 62%);
 }
 
 .alert-card:hover {

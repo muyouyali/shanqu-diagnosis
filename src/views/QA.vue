@@ -740,7 +740,7 @@ const RAG_STEPS = [
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--c-bg-page);
+  background: transparent;
   height: 100dvh;
   /* 输入区固定在底栏之上，键盘弹起与中心凸起按钮均不遮挡 */
   padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));

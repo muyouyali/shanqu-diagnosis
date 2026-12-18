@@ -2239,11 +2239,11 @@ const computeAlert = (stats, days, region) => {
     return {
       level: 'green',
       rated: false,
-      headline: '监测中 · 数据不足，暂不评级',
-      analysis: `近 ${days} 天「${scope}」累计真实诊断 ${total} 次，单一病害最多 ${cases} 例；低于评级所需的最小样本量（总诊断 ≥ ${ALERT_MIN_TOTAL} 次且单一病害 ≥ ${ALERT_MIN_CASES} 例），因此不发布红/橙/黄预警。示例病叶与演示数据不计入统计，避免 1 条样本被解读为「占比 100%」。`,
+      headline: '持续监测中 · 样本积累阶段',
+      analysis: `近 ${days} 天「${scope}」累计真实诊断 ${total} 次，单一病害最多 ${cases} 例。当前处于数据积累阶段，暂不发布分级预警；当总诊断达到 ${ALERT_MIN_TOTAL} 次且单一病害达到 ${ALERT_MIN_CASES} 例后，系统将自动评级并给出判定依据。示例病叶与演示数据不计入统计，避免 1 条样本被解读为「占比 100%」，让每一条预警都真实可信。`,
       actions: [
         '继续保持田间巡查，发现异常可拍照诊断',
-        '样本达到阈值后系统自动给出分级结论并说明依据',
+        '诊断样本积累到阈值后，系统会自动给出分级结论',
         '低把握度或疑难病例可申请专家人工复核'
       ],
       stats: baseStats,
