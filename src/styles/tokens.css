@@ -38,7 +38,7 @@
   --c-text-4: #5e6b63;
   --c-line: #e6ebe8;
   --c-line-soft: #f0f4f2;
-  --c-bg-page: #f7f5ef;
+  --c-bg-page: #f4f7f5;
   --c-bg-card: #ffffff;
   --c-bg-muted: #f9fbfa;
 
@@ -157,7 +157,7 @@ body {
 }
 
 html {
-  background: #f6f8f4;
+  background: #f5f8f6;
 }
 
 /* ===== 全局背景装饰：真实山景照片 + 渐变遮罩（农户端 / 专家端共用氛围） ===== */
@@ -167,14 +167,14 @@ body::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  /* 白色遮罩较薄：山景清晰鲜明 */
+  /* 与功能页同一青绿灰白基调：山景压成隐约质感，只留氛围、不抢内容，跨页面色调统一 */
   background:
     linear-gradient(
       180deg,
-      rgba(240, 249, 244, 0.34) 0%,
-      rgba(245, 250, 247, 0.62) 30%,
-      rgba(247, 251, 249, 0.72) 55%,
-      rgba(236, 247, 241, 0.42) 100%
+      rgba(245, 250, 248, 0.74) 0%,
+      rgba(246, 250, 248, 0.82) 34%,
+      rgba(247, 251, 249, 0.86) 60%,
+      rgba(244, 249, 246, 0.78) 100%
     ),
     url('/media/bg-yunling.jpg') center 30% / cover no-repeat;
   background-attachment: fixed, fixed;
@@ -191,7 +191,7 @@ body::after {
   height: 460px;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(50% 60% at 50% 40%, rgba(143, 214, 176, 0.12), transparent 72%);
+  background: radial-gradient(50% 60% at 50% 40%, rgba(255, 255, 255, 0.16), transparent 72%);
   filter: blur(8px);
 }
 
@@ -511,9 +511,9 @@ button[class*='__submit']:hover:not(:disabled) {
   }
 }
 
-/* ===== 三级页面原型：任务页/管理台用通透的「高原晨雾」渐变底 =====
-   品牌页（登录/首页）保留山野大图；任务页/管理台改用多层柔和渐变 + 极淡网格纹理，
-   既摆脱死板纯色、又有呼吸感；整体保持高明度低饱和，确保正文与表格对比稳定 */
+/* ===== 全站统一背景：低饱和青绿灰白，克制同色系 =====
+   功能页（任务页/管理台）共用同一基调，仅以极小明度差 + 细腻同色系质感营造层次；
+   不再叠加多色相光晕，避免上下色调割裂，让白色卡片沉稳浮起，兼顾对比稳定与高级感 */
 body[data-page='task']::before,
 body[data-page='task']::after,
 body[data-page='admin']::before,
@@ -521,26 +521,16 @@ body[data-page='admin']::after {
   display: none;
 }
 
-/* 农户端任务页：淡青绿晨雾 + 暖阳米白 + 草甸绿晕，营造高原清晨通透感 */
-body[data-page='task'] #app {
-  background:
-    radial-gradient(1200px 620px at 8% -12%, rgba(143, 214, 176, 0.26), transparent 60%),
-    radial-gradient(980px 560px at 102% 2%, rgba(247, 216, 166, 0.20), transparent 56%),
-    radial-gradient(900px 640px at 46% 112%, rgba(167, 214, 190, 0.18), transparent 62%),
-    linear-gradient(168deg, #f7fbf7 0%, #f8f7f1 56%, #f4f2ea 100%);
-  background-attachment: fixed;
-}
-
-/* 管理台：更清爽的青绿冷雾，弱化背景以突出数据卡片与表格 */
+body[data-page='task'] #app,
 body[data-page='admin'] #app {
-  background:
-    radial-gradient(1050px 540px at -4% -8%, rgba(143, 214, 176, 0.18), transparent 58%),
-    radial-gradient(900px 500px at 104% 104%, rgba(147, 197, 253, 0.12), transparent 56%),
-    linear-gradient(162deg, #f8fbf8 0%, #f5f8f5 56%, #f1f5f1 100%);
+  background-color: #f5f8f6;
+  background-image:
+    radial-gradient(1400px 640px at 50% -18%, rgba(255, 255, 255, 0.9), transparent 72%),
+    linear-gradient(180deg, #f7faf8 0%, #f4f7f5 100%);
   background-attachment: fixed;
 }
 
-/* 极淡网格纹理层：给大面积背景增加细腻质感，避免「一块死色」 */
+/* 同色系细腻网格：只提供质感，不引入新的色相 */
 body[data-page='task'] #app::before,
 body[data-page='admin'] #app::before {
   content: '';
@@ -549,11 +539,11 @@ body[data-page='admin'] #app::before {
   z-index: -1;
   pointer-events: none;
   background-image:
-    linear-gradient(rgba(47, 152, 104, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(47, 152, 104, 0.035) 1px, transparent 1px);
-  background-size: 30px 30px;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.45) 60%, transparent 92%);
-  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.45) 60%, transparent 92%);
+    linear-gradient(rgba(31, 107, 74, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(31, 107, 74, 0.028) 1px, transparent 1px);
+  background-size: 32px 32px;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), transparent 90%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.7), transparent 90%);
 }
 
 /* 任务页根容器透明，透出上面的渐变底（品牌页首页保持自身山景，不受影响） */
