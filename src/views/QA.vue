@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, nextTick, computed } from 'vue'
+import { ref, reactive, onMounted, nextTick, computed, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
@@ -28,6 +28,8 @@ interface Msg {
   /** 真实流式阶段：检索资料 → 生成回答 → 完成 */
   phase?: 'retrieving' | 'generating' | 'done'
   stopped?: boolean
+  /** 欢迎语：内容随当前选中作物实时更新，不写死在会话快照里 */
+  welcome?: boolean
 }
 
 const store = useAppStore()
@@ -94,9 +96,19 @@ const scrollToBottom = async () => {
 
 const welcomeText = computed(() => {
   const crop = store.crops.find((c) => c.id === store.selectedCropId)
-  const name = crop?.name?.replace(/^(云南|高原|昭通|普洱|富源|蒙自)/, '') || '作物'
+  const selectedName = crop?.name?.replace(/^(云南|高原|昭通|普洱|富源|蒙自)/, '')
+  const name = (customCropMode.value ? customCropName.value.trim() : selectedName) || '作物'
   return `您好！我是云岭农诊的农技问答助手。\n\n当前选中「${name}」，关于${name}的病虫害、用药、施肥问题，您都可以用大白话问我，也可以直接点下方推荐问题。其他作物也能问——点上方「其他作物」填一下作物名即可。回答都来自植保手册和技术资料，不会乱编，回答过程逐字流式呈现。`
 })
+
+/** 切换作物 / 自定义作物时，欢迎语同步跟随，避免仍显示上一次选中的作物 */
+const syncWelcome = () => {
+  const first = messages.value[0]
+  if (first?.welcome) {
+    messages.value = [{ ...first, content: welcomeText.value }, ...messages.value.slice(1)]
+  }
+}
+watch(() => [store.selectedCropId, customCropMode.value, customCropName.value], syncWelcome)
 
 const HISTORY_KEY = 'ylnz_qa_history'
 const saveHistory = () => {
@@ -105,7 +117,7 @@ const saveHistory = () => {
   } catch { /* 忽略 */ }
 }
 const clearChat = () => {
-  messages.value = [{ role: 'assistant', content: welcomeText.value }]
+  messages.value = [{ role: 'assistant', content: welcomeText.value, welcome: true }]
   localStorage.removeItem(HISTORY_KEY)
   store.showToast('会话已清空', 'success')
 }
@@ -140,11 +152,16 @@ onMounted(async () => {
     const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]')
     if (Array.isArray(saved) && saved.length) {
       messages.value.push(...saved)
+      // 旧会话里首条欢迎语没有标记：补上，保证切换作物后仍会同步更新
+      if (messages.value[0]?.content.startsWith('您好！我是云岭农诊的农技问答助手')) {
+        messages.value[0].welcome = true
+        syncWelcome()
+      }
       await scrollToBottom()
       return
     }
   } catch { /* 损坏则重置 */ }
-  messages.value.push({ role: 'assistant', content: welcomeText.value })
+  messages.value.push({ role: 'assistant', content: welcomeText.value, welcome: true })
 })
 
 /** 停止生成：中断 SSE 连接，保留已生成内容 */
