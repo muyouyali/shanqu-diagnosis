@@ -5,13 +5,17 @@
  *  - 知识库作物（diagnosable）：展示形态要点、适种海拔，可直接进入诊断
  *  - 百科作物：展示简介、上市期、主要病虫害，引导用户共建补全
  */
-import { computed } from 'vue'
-import type { Crop } from '@/types'
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import type { Crop, Disease } from '@/types'
 import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
 import SceneryBanner from '@/components/SceneryBanner.vue'
 import { provinceOfRegion } from '@/data/regions'
 import { useAppStore } from '@/stores/app'
+import api from '@/api'
+
+const router = useRouter()
 
 const props = defineProps<{ crop: Crop | null }>()
 const emit = defineEmits<{
@@ -32,6 +36,55 @@ const sourceLabel = computed(() => {
 })
 
 const keyPoints = computed(() => props.crop?.keyPoints || [])
+
+/** 该作物已收录病害：让"作物相关内容"真正可查看、可下钻 */
+const diseaseList = ref<Disease[]>([])
+const diseaseLoading = ref(false)
+const diseaseRef = ref<HTMLElement | null>(null)
+
+watch(
+  () => props.crop?.id,
+  async (id) => {
+    diseaseList.value = []
+    if (!id) return
+    diseaseLoading.value = true
+    try {
+      diseaseList.value = await api.diseases(id)
+    } catch {
+      diseaseList.value = []
+    } finally {
+      diseaseLoading.value = false
+    }
+  },
+  { immediate: true },
+)
+
+const SEV: Record<string, { label: string; color: string; bg: string }> = {
+  critical: { label: '高危', color: '#a3302a', bg: '#fbe9e7' },
+  high: { label: '较重', color: '#a05a16', bg: '#fdf0e2' },
+  medium: { label: '中等', color: '#1f6b4a', bg: '#e7f4ea' },
+  low: { label: '较轻', color: '#5e6b63', bg: '#eef1ee' },
+}
+const sevOf = (k: string) => SEV[k] || SEV.low
+
+/** 病害数字点击：滚到下方病害列表 */
+const jumpToDiseases = () => {
+  diseaseRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+}
+
+/** 点击病害条目：先关闭弹层再进病害详情，避免弹层残留在详情页上 */
+const openDisease = (id: string) => {
+  emit('close')
+  router.push(`/knowledge/${id}`)
+}
+
+/** 在病害图谱中按该作物筛选查看 */
+const goAtlas = () => {
+  if (!props.crop) return
+  store.setCrop(props.crop.id)
+  emit('close')
+  router.push('/knowledge')
+}
 </script>
 
 <template>
@@ -82,13 +135,46 @@ const keyPoints = computed(() => props.crop?.keyPoints || [])
                   <strong>{{ crop.season || '待补充' }}</strong>
                 </div>
               </div>
-              <div class="cd__fact">
+              <button type="button" class="cd__fact cd__fact--link" @click="jumpToDiseases">
                 <AppIcon name="shield" :size="16" />
                 <div>
                   <small>已收录病害</small>
-                  <strong>{{ crop.diseaseCount ? `${crop.diseaseCount} 种` : '暂无' }}</strong>
+                  <strong>{{ diseaseList.length || crop.diseaseCount ? `${diseaseList.length || crop.diseaseCount} 种` : '暂无' }}</strong>
                 </div>
+              </button>
+            </div>
+
+            <!-- 该作物已收录病害：可点进病害详情，解决"看不到作物相关内容" -->
+            <div ref="diseaseRef" class="cd__disease-block">
+              <h3 class="cd__h3">
+                该作物的病害资料
+                <small v-if="diseaseList.length">共 {{ diseaseList.length }} 种，点击查看</small>
+              </h3>
+              <div v-if="diseaseLoading" class="cd__hint">正在加载病害资料…</div>
+              <div v-else-if="diseaseList.length" class="cd__diseases">
+                <button
+                  v-for="d in diseaseList"
+                  :key="d.id"
+                  type="button"
+                  class="cd__disease"
+                  @click="openDisease(d.id)"
+                >
+                  <span class="cd__disease-main">
+                    <span class="cd__disease-name">{{ d.name }}</span>
+                    <span
+                      class="cd__disease-sev"
+                      :style="{ color: sevOf(d.severity).color, background: sevOf(d.severity).bg }"
+                    >{{ sevOf(d.severity).label }}</span>
+                  </span>
+                  <span class="cd__disease-kw">{{ d.symptomKeywords?.slice(0, 3).join(' · ') || d.type }}</span>
+                  <AppIcon name="arrow-right" :size="14" />
+                </button>
               </div>
+              <p v-else class="cd__hint">该作物暂未收录病害图谱，可点击下方按钮补充资料</p>
+              <button v-if="diseaseList.length" type="button" class="cd__atlas" @click="goAtlas">
+                在病害图谱中按该作物筛选
+                <AppIcon name="arrow-right" :size="13" />
+              </button>
             </div>
 
             <template v-if="keyPoints.length">
@@ -126,7 +212,7 @@ const keyPoints = computed(() => props.crop?.keyPoints || [])
 .cd-mask {
   position: fixed;
   inset: 0;
-  z-index: 120;
+  z-index: 600; /* 高于新手引导提示条(500)，弹层打开时不被遮挡 */
   background: rgba(18, 34, 24, 0.42);
   backdrop-filter: blur(3px);
   display: flex;
@@ -206,8 +292,11 @@ const keyPoints = computed(() => props.crop?.keyPoints || [])
 
 .cd__body {
   flex: 1;
+  min-height: 0; /* flex 子项默认 min-height:auto，不加会导致内容变长时无法滚动 */
   overflow-y: auto;
   padding: 0 20px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #cbdacd transparent;
 }
 
 .cd__tags {
@@ -261,11 +350,26 @@ const keyPoints = computed(() => props.crop?.keyPoints || [])
 
 .cd__fact {
   display: flex;
+  align-items: flex-start;
   gap: 8px;
   padding: 12px 11px;
   border-radius: var(--r-md);
   background: var(--c-bg-muted);
   color: var(--c-primary-600);
+}
+.cd__fact > div {
+  flex: 1;
+  min-width: 0;
+}
+.cd__fact--link {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+.cd__fact--link:hover {
+  background: #eef6ef;
+  box-shadow: inset 0 0 0 1px #c5ddc9;
 }
 
 .cd__fact small {
@@ -354,9 +458,12 @@ const keyPoints = computed(() => props.crop?.keyPoints || [])
 }
 
 .cd__btn--primary {
-  background: linear-gradient(135deg, var(--c-primary-500), var(--c-primary-700));
+  background: #1f6b4a;
   color: #fff;
-  box-shadow: 0 8px 20px rgba(var(--c-primary-rgb), 0.28);
+  box-shadow: 0 8px 20px -8px rgba(31, 107, 74, 0.6);
+}
+.cd__btn--primary:hover {
+  background: #185c3f;
 }
 
 .cd__btn--ghost {
@@ -391,6 +498,108 @@ const keyPoints = computed(() => props.crop?.keyPoints || [])
   }
   .cd {
     border-radius: var(--r-xl);
+  }
+}
+
+/* ===== 该作物的病害资料（可点进详情） ===== */
+.cd__h3 small {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--c-text-4);
+  margin-left: 4px;
+}
+
+.cd__disease-block {
+  scroll-margin-top: 12px;
+}
+
+.cd__hint {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--c-text-4);
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: #f5f8f4;
+  border: 1px solid #e8eee8;
+}
+
+.cd__diseases {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cd__disease {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: var(--r-md);
+  background: #fbfdfb;
+  border: 1px solid #e3ece4;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+.cd__disease:hover {
+  background: #f1f8f2;
+  border-color: #b9d3bf;
+  transform: translateX(2px);
+}
+.cd__disease > svg:last-child {
+  flex-shrink: 0;
+  color: #1f6b4a;
+}
+.cd__disease-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+.cd__disease-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--c-text-1);
+  white-space: nowrap;
+}
+.cd__disease-sev {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--r-full);
+  white-space: nowrap;
+}
+.cd__disease-kw {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--c-text-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cd__atlas {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1f6b4a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cd__atlas:hover {
+  color: #185c3f;
+}
+
+@media (max-width: 400px) {
+  .cd__disease-kw {
+    display: none;
+  }
+  .cd__disease-main {
+    flex: 1;
   }
 }
 </style>
