@@ -60,38 +60,38 @@ defineEmits<{ (e: 'click'): void }>()
 /* 主按钮：品牌绿 */
 .abtn--primary {
   color: #fff;
-  background: linear-gradient(135deg, #1f8a4c, #166532);
-  border-color: rgba(255, 255, 255, 0.22);
-  box-shadow: 0 10px 26px rgba(20, 90, 50, 0.5);
+  background: #1f6b4a;
+  border-color: #1f6b4a;
+  box-shadow: 0 8px 20px -8px rgba(31, 107, 74, 0.65);
 }
 
 .abtn--primary:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 14px 32px rgba(20, 90, 50, 0.62);
-  background: linear-gradient(135deg, #239957, #18723a);
+  box-shadow: 0 12px 26px -8px rgba(31, 107, 74, 0.72);
+  background: #185c3f;
 }
 
 /* 次要按钮：浅色玻璃 */
 .abtn--soft {
-  color: rgba(255, 255, 255, 0.92);
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.3);
+  color: #1f6b4a;
+  background: #f3f9f4;
+  border-color: #c5ddc9;
 }
 
 .abtn--soft:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.2);
+  background: #e7f4ea;
   transform: translateY(-1px);
 }
 
 /* 幽灵按钮 */
 .abtn--ghost {
-  color: #9fd8ae;
+  color: #1f6b4a;
   background: transparent;
-  border-color: rgba(88, 200, 120, 0.4);
+  border-color: #b9d3bf;
 }
 
 .abtn--ghost:hover:not(:disabled) {
-  background: rgba(88, 200, 120, 0.12);
+  background: #eef6ef;
 }
 
 /* 按压反馈（所有变体） */
@@ -100,8 +100,14 @@ defineEmits<{ (e: 'click'): void }>()
 }
 
 .abtn:disabled {
-  opacity: 0.55;
+  opacity: 1;
   cursor: not-allowed;
+}
+.abtn--primary:disabled {
+  background: #e9eee9;
+  border-color: #dfe8e0;
+  color: #88988d;
+  box-shadow: none;
 }
 
 /* loading 时文字隐藏、spinner 居中 */
@@ -127,5 +133,12 @@ defineEmits<{ (e: 'click'): void }>()
   to {
     transform: rotate(360deg);
   }
+}
+
+/* 浅色次要按钮上的 loading 环改主绿，保证可见 */
+.abtn--soft .abtn__spinner,
+.abtn--ghost .abtn__spinner {
+  border-color: rgba(31, 107, 74, 0.22);
+  border-top-color: #1f6b4a;
 }
 </style>

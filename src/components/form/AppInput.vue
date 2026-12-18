@@ -85,7 +85,7 @@ const realType = computed(() =>
   display: block;
   font-size: 12.5px;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.85);
+  color: #3d5247;
   margin-bottom: 6px;
   letter-spacing: 0.5px;
 }
@@ -100,36 +100,36 @@ const realType = computed(() =>
   width: 100%;
   padding: 10px 15px;
   border-radius: 13px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.09);
-  color: #fff;
+  border: 1px solid #d8e3d9;
+  background: #f8faf7;
+  color: #163b28;
   font-size: 15px;
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 
 .ai-field__box input::placeholder {
-  color: rgba(255, 255, 255, 0.45);
+  color: #93a49a;
 }
 
 .ai-field__box input:focus {
   outline: none;
-  border-color: #4ade80;
-  background: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.22);
+  border-color: #1f6b4a;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(31, 107, 74, 0.14);
 }
 
 /* 焦点时标签（含左侧图标）同步高亮，明确“正在填哪一项” */
 .ai-field:focus-within .ai-field__label {
-  color: #b7f0c4;
+  color: #1f6b4a;
 }
 
 .ai-field__box.is-bad input {
-  border-color: rgba(255, 140, 122, 0.75);
-  background: rgba(180, 52, 47, 0.14);
+  border-color: #d98a80;
+  background: #fdf0ee;
 }
 
 .ai-field__box.is-bad input:focus {
-  box-shadow: 0 0 0 3px rgba(255, 120, 105, 0.12);
+  box-shadow: 0 0 0 3px rgba(217, 138, 128, 0.16);
 }
 
 .ai-field__box input:not(:placeholder-shown) + .ai-field__eye,
@@ -141,13 +141,14 @@ const realType = computed(() =>
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  color: #9fd8ae;
+  color: #5e8770;
   background: transparent;
   transition: background 0.15s, transform 0.15s;
 }
 
 .ai-field__eye:hover {
-  background: rgba(88, 200, 120, 0.16);
+  background: #e7f4ea;
+  color: #1f6b4a;
 }
 
 .ai-field__eye:active {
@@ -168,7 +169,7 @@ const realType = computed(() =>
   align-items: center;
   gap: 4px;
   font-size: 11.5px;
-  color: #ff9c8f;
+  color: #b33a30;
   margin: 5px 2px 0;
   text-align: left;
   animation: aiErr 0.18s ease-out;
@@ -180,8 +181,9 @@ const realType = computed(() =>
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: rgba(255, 120, 105, 0.28);
-  border: 1px solid rgba(255, 140, 122, 0.6);
+  background: #fbe4e1;
+  border: 1px solid #e8b8b1;
+  color: #b33a30;
   font-size: 11.5px;
   font-weight: 800;
   display: grid;

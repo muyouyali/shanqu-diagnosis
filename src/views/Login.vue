@@ -557,10 +557,6 @@ const LEGAL = {
     <!-- 登录卡 -->
     <div class="lg__wrap">
       <div class="lg-card">
-        <div class="lg-card__icons">
-          <span class="lg-card__ico">🌱</span>
-          <span class="lg-card__ico">🤖</span>
-        </div>
         <h1 class="lg-card__title">云岭农诊</h1>
         <p class="lg-card__subtitle">山地特色作物 · 多 Agent AI 病虫害诊断</p>
 
@@ -588,7 +584,7 @@ const LEGAL = {
           />
           <AppInput
             v-model="regAccount"
-            label="📱 账号"
+            label="账号"
             placeholder="用于登录"
             autocomplete="username"
             :error="errRegAccount"
@@ -606,7 +602,7 @@ const LEGAL = {
           <AppInput
             v-model="confirmPwd"
             type="password"
-            label="🔁 确认密码"
+            label="确认密码"
             placeholder="请再次输入密码"
             autocomplete="new-password"
             :error="errConfirm"
@@ -629,13 +625,13 @@ const LEGAL = {
                 </button>
               </div>
             </div>
-            <AppInput v-model="regRegion" label="📍 驻点地区" placeholder="如：文山市" />
+            <AppInput v-model="regRegion" label="驻点地区" placeholder="如：文山市" />
           </template>
 
-          <p v-if="errMsg" class="lreg__err" role="alert">⚠️ {{ errMsg }}</p>
+          <p v-if="errMsg" class="lreg__err" role="alert">{{ errMsg }}</p>
 
           <AppButton block type="submit" variant="primary" :loading="busy" :disabled="!canRegister">
-            {{ busy ? '注册中…' : '🎉 注 册 并 加 入' }}
+            {{ busy ? '注册中…' : '注 册 并 加 入' }}
           </AppButton>
         </form>
 
@@ -644,7 +640,7 @@ const LEGAL = {
           <p class="lforgot__tip">输入注册时使用的手机号或邮箱，通过验证码设置新密码</p>
 
           <label class="lg-field">
-            <span class="lg-field__label">📱 手机号 / 邮箱</span>
+            <span class="lg-field__label">手机号 / 邮箱</span>
             <input
               v-model="quickTarget"
               class="lg-field__input"
@@ -681,15 +677,15 @@ const LEGAL = {
           <AppInput
             v-model="fpPwd2"
             type="password"
-            label="🔁 确认新密码"
+            label="确认新密码"
             placeholder="请再次输入新密码"
             autocomplete="new-password"
           />
 
-          <p v-if="fpErr" class="lreg__err" role="alert">⚠️ {{ fpErr }}</p>
+          <p v-if="fpErr" class="lreg__err" role="alert">{{ fpErr }}</p>
 
           <AppButton block type="submit" variant="primary" :loading="fpBusy" :disabled="!canReset">
-            {{ fpBusy ? '重置中…' : '✅ 重置密码' }}
+            {{ fpBusy ? '重置中…' : '重置密码' }}
           </AppButton>
           <button type="button" class="lforgot__back" @click="mode = 'login'; errMsg = ''">← 返回登录</button>
         </form>
@@ -732,11 +728,15 @@ const LEGAL = {
               <span :class="{ 'is-hidden': busy && demoRole === 'expert' }">专家体验</span>
             </button>
           </div>
+          <div class="lg-demo__notes">
+            <span>农户端：拍照诊断、病害查询</span>
+            <span>专家端：知识库审核、病害标注</span>
+          </div>
         </div>
 
         <!-- 其他方式登录：微信 / 邮箱 / 手机验证码（线性绿色图标 + 文字标签） -->
         <div class="lg-other">
-          <small>—— 其他方式登录 / 注册 ——</small>
+          <small>其他方式登录 / 注册</small>
           <div class="lg-other__btns">
             <button type="button" class="lg-other__item" title="微信登录" @click="otherLogin('wechat')">
               <span class="lg-other__ico">
@@ -775,8 +775,8 @@ const LEGAL = {
 
         <!-- AI 业务提示（赛道特色：让评委一眼识别这是 AI 驱动应用） -->
         <p class="lg-aihint">
-          <b>📌</b>
-          提示：拍照上传作物叶片，AI 多 Agent 自动识别病害，生成防治方案
+          <b>使用提示</b>
+          拍照上传作物叶片，AI 自动识别病害，生成防治方案
         </p>
 
         <!-- AI 提示跑马灯 -->
@@ -985,10 +985,10 @@ const LEGAL = {
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(180deg, rgba(10, 30, 18, 0.42), rgba(10, 28, 17, 0.3) 40%, rgba(7, 20, 12, 0.55)),
-    radial-gradient(85% 68% at 50% 44%, rgba(8, 30, 17, 0.14), rgba(6, 18, 10, 0.5));
-  backdrop-filter: saturate(88%);
-  -webkit-backdrop-filter: saturate(88%);
+    linear-gradient(180deg, rgba(6, 26, 15, 0.66), rgba(6, 24, 14, 0.56) 45%, rgba(4, 16, 9, 0.8)),
+    radial-gradient(90% 75% at 50% 42%, rgba(6, 26, 14, 0.3), rgba(3, 14, 8, 0.74));
+  backdrop-filter: saturate(72%) blur(1.5px);
+  -webkit-backdrop-filter: saturate(72%) blur(1.5px);
 }
 
 .lg__grain {
@@ -1059,19 +1059,35 @@ const LEGAL = {
   width: min(432px, 100%);
   max-height: calc(100dvh - 96px);
   overflow-y: auto;
-  background: rgba(14, 34, 22, 0.66);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--r-lg);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  background: #fffefb;
+  border: 1px solid #fff;
+  border-radius: 20px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow:
-    0 30px 80px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  padding: 20px 30px 14px;
-  color: #fff;
+    0 34px 90px rgba(3, 18, 9, 0.6),
+    0 6px 20px rgba(3, 18, 9, 0.26),
+    0 0 0 6px rgba(255, 255, 255, 0.09);
+  padding: 25px 30px 18px;
+  color: #163b28;
   text-align: center;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  scrollbar-color: #cbdacd transparent;
+}
+
+/* 顶部品牌绿书脊：浅卡与深背景之间的一眼识别线 */
+.lg-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 26px;
+  right: 26px;
+  height: 3px;
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, #1f6b4a, #58c878 50%, #1f6b4a);
+}
+.lg-card {
+  position: relative;
 }
 
 .lg-card__icons {
@@ -1090,12 +1106,8 @@ const LEGAL = {
   font-size: 30px;
   font-weight: 900;
   letter-spacing: 4px;
-  /* 明亮浅黄绿 + 高光：第一眼聚焦项目名 */
-  color: #f7fbe6;
-  text-shadow:
-    0 0 18px rgba(163, 230, 53, 0.35),
-    0 0 40px rgba(88, 200, 120, 0.22),
-    0 2px 4px rgba(0, 0, 0, 0.45);
+  color: #123b28;
+  text-shadow: none;
 }
 
 /* 副标题：突出 AI 核心定位 */
@@ -1103,8 +1115,8 @@ const LEGAL = {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 1.5px;
-  color: rgba(255, 255, 255, 0.88);
-  margin: 6px 0 14px;
+  color: #5e6b63;
+  margin: 7px 0 18px;
 }
 
 /* 注册身份 */
@@ -1118,16 +1130,17 @@ const LEGAL = {
 .lg-role {
   padding: 10px;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.07);
-  color: rgba(255, 255, 255, 0.85);
+  border: 1px solid #dfe8e0;
+  background: #f7faf7;
+  color: #4e5d54;
   font-size: 13px;
   font-weight: 700;
   transition: all 0.15s;
 }
 
 .lg-role:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: #edf5ee;
+  border-color: #b9d3bf;
 }
 
 .lg-role:active {
@@ -1135,9 +1148,10 @@ const LEGAL = {
 }
 
 .lg-role.is-on {
-  background: rgba(88, 200, 120, 0.28);
-  border-color: #6fce8d;
-  color: #fff;
+  background: #e7f4ea;
+  border-color: #1f6b4a;
+  color: #174f37;
+  box-shadow: inset 0 0 0 1px rgba(31, 107, 74, 0.15);
 }
 
 .lg-chips {
@@ -1150,14 +1164,15 @@ const LEGAL = {
   font-size: 12.5px;
   padding: 5px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.07);
-  color: rgba(255, 255, 255, 0.85);
+  border: 1px solid #dfe8e0;
+  background: #f7faf7;
+  color: #4e5d54;
   transition: all 0.15s;
 }
 
 .lg-chip:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: #edf5ee;
+  border-color: #b9d3bf;
 }
 
 .lg-chip:active {
@@ -1165,9 +1180,9 @@ const LEGAL = {
 }
 
 .lg-chip.is-on {
-  background: rgba(88, 200, 120, 0.3);
-  border-color: #6fce8d;
-  color: #fff;
+  background: #e7f4ea;
+  border-color: #1f6b4a;
+  color: #174f37;
   font-weight: 700;
 }
 
@@ -1181,7 +1196,7 @@ const LEGAL = {
   display: block;
   font-size: 12.5px;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.85);
+  color: #3d5247;
   margin-bottom: 6px;
   letter-spacing: 0.5px;
 }
@@ -1190,28 +1205,29 @@ const LEGAL = {
   width: 100%;
   padding: 12px 15px;
   border-radius: 13px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.09);
-  color: #fff;
+  border: 1px solid #d8e3d9;
+  background: #f8faf7;
+  color: #163b28;
   font-size: 15px;
   transition: border-color 0.15s, background 0.15s;
 }
 
 .lg-field__input::placeholder {
-  color: rgba(255, 255, 255, 0.45);
+  color: #93a49a;
 }
 
 .lg-field__input:focus {
   outline: none;
-  border-color: #9fd8ae;
-  background: rgba(255, 255, 255, 0.15);
+  border-color: #1f6b4a;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(31, 107, 74, 0.13);
 }
 
 .lreg__err {
   font-size: 12px;
-  color: #ffb3ab;
-  background: rgba(180, 52, 47, 0.22);
-  border: 1px solid rgba(255, 130, 120, 0.35);
+  color: #a3302a;
+  background: #fdf0ee;
+  border: 1px solid #f0cdc8;
   border-radius: 10px;
   padding: 8px 11px;
   margin-bottom: 12px;
@@ -1222,9 +1238,9 @@ const LEGAL = {
 .lforgot__tip {
   font-size: 12.5px;
   line-height: 1.7;
-  color: rgba(255, 255, 255, 0.72);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #4e5d54;
+  background: #f3f8f3;
+  border: 1px solid #e0ebe1;
   border-radius: 10px;
   padding: 9px 12px;
   margin-bottom: 14px;
@@ -1237,24 +1253,24 @@ const LEGAL = {
   height: 34px;
   font-size: 12.5px;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.72);
+  color: #5e6b63;
   background: transparent;
   border: none;
   cursor: pointer;
 }
 
 .lforgot__back:hover {
-  color: #fff;
+  color: #1f6b4a;
 }
 
 .lg-switch {
   margin: 11px 0 2px;
   font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.75);
+  color: #5e6b63;
 }
 
 .lg-switch__link {
-  color: #9fd8ae;
+  color: #1f6b4a;
   font-weight: 800;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1273,13 +1289,24 @@ const LEGAL = {
 .lg-demo {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.18);
+  border-top: 1px solid #e8eee8;
 }
 
 .lg-demo small {
-  font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.6);
-  letter-spacing: 2px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: #6e7c73;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.lg-demo small::before,
+.lg-demo small::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e8eee8;
 }
 
 .lg-demo__btns {
@@ -1307,6 +1334,12 @@ const LEGAL = {
   opacity: 0;
 }
 
+/* 浅色次要按钮上的 loading 环改主绿，白底同样可见 */
+.lg-demo__btn--soft .lg-demo__spin {
+  border-color: rgba(31, 107, 74, 0.22);
+  border-top-color: #1f6b4a;
+}
+
 .lg-demo__spin {
   position: absolute;
   width: 18px;
@@ -1323,28 +1356,28 @@ const LEGAL = {
 /* 主按钮：农户体验（品牌绿） */
 .lg-demo__btn--primary {
   color: #fff;
-  background: linear-gradient(135deg, #1f8a4c, #166532);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 8px 20px rgba(20, 90, 50, 0.5);
+  background: #1f6b4a;
+  border: 1px solid #1f6b4a;
+  box-shadow: 0 6px 16px -6px rgba(31, 107, 74, 0.6);
 }
 
 .lg-demo__btn--primary:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 11px 26px rgba(20, 90, 50, 0.62);
-  background: linear-gradient(135deg, #239957, #18723a);
+  box-shadow: 0 10px 22px -8px rgba(31, 107, 74, 0.7);
+  background: #185c3f;
 }
 
 /* 次要按钮：专家体验（浅色玻璃） */
 .lg-demo__btn--soft {
-  color: rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #1f6b4a;
+  background: #fff;
+  border: 1px solid #b9d3bf;
 }
 
 .lg-demo__btn--soft:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.2);
+  background: #eef6ef;
   transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 6px 16px -8px rgba(31, 107, 74, 0.35);
 }
 
 .lg-demo__btn:active:not(:disabled) {
@@ -1360,31 +1393,63 @@ const LEGAL = {
 .lg-demo__btn::after {
   content: attr(data-tip);
   position: absolute;
-  left: 50%;
-  bottom: calc(100% + 8px);
-  transform: translateX(-50%) translateY(4px);
+  left: 0;
+  bottom: calc(100% + 9px);
+  transform: translateY(4px);
   width: max-content;
-  max-width: 250px;
+  max-width: 208px;
   white-space: normal;
-  background: rgba(8, 24, 14, 0.94);
-  border: 1px solid rgba(88, 200, 120, 0.35);
-  color: #dcefe2;
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.55;
+  background: #123a26;
+  border: 1px solid #1f6b4a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
   letter-spacing: 0.2px;
-  padding: 7px 11px;
-  border-radius: 9px;
+  padding: 8px 11px;
+  border-radius: 10px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.18s, transform 0.18s;
   z-index: 30;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 12px 30px rgba(5, 24, 13, 0.42), 0 0 0 3px rgba(255, 255, 255, 0.85);
+}
+
+/* 气泡下三角：明确指向所属按钮 */
+.lg-demo__btn::before {
+  content: '';
+  position: absolute;
+  left: 22px;
+  bottom: calc(100% + 3px);
+  transform: translateY(4px);
+  width: 0;
+  height: 0;
+  border: 6px solid transparent;
+  border-top-color: #123a26;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s, transform 0.18s;
+  z-index: 31;
+}
+
+.lg-demo__btn:hover::before {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .lg-demo__btn:hover::after {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translateY(0);
+}
+
+/* 右侧按钮的气泡右对齐，箭头同步 */
+.lg-demo__btn--soft::after {
+  left: auto;
+  right: 0;
+}
+.lg-demo__btn--soft::before {
+  left: auto;
+  right: 22px;
 }
 
 /* 其他方式登录：线性绿色图标 + 文字标签 */
@@ -1393,9 +1458,20 @@ const LEGAL = {
 }
 
 .lg-other small {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.55);
+  color: #6e7c73;
   letter-spacing: 1px;
+  white-space: nowrap;
+}
+.lg-other small::before,
+.lg-other small::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e8eee8;
 }
 
 .lg-other__btns {
@@ -1421,17 +1497,17 @@ const LEGAL = {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: #7fce9d;
-  border: 1.5px solid rgba(88, 200, 120, 0.5);
-  background: rgba(88, 200, 120, 0.08);
+  color: #1f6b4a;
+  border: 1.5px solid #c5ddc9;
+  background: #f3f9f4;
   transition: all 0.15s;
 }
 
 .lg-other__item:hover .lg-other__ico {
-  background: rgba(88, 200, 120, 0.18);
-  border-color: #7fce9d;
+  background: #e7f4ea;
+  border-color: #1f6b4a;
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(20, 90, 50, 0.35);
+  box-shadow: 0 6px 16px -6px rgba(31, 107, 74, 0.4);
 }
 
 .lg-other__item:active .lg-other__ico {
@@ -1441,7 +1517,7 @@ const LEGAL = {
 .lg-other__item em {
   font-style: normal;
   font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.72);
+  color: #4e5d54;
   letter-spacing: 0.5px;
 }
 
@@ -1450,11 +1526,11 @@ const LEGAL = {
   margin-top: 12px;
   padding: 9px 12px;
   border-radius: 12px;
-  background: linear-gradient(135deg, rgba(88, 200, 120, 0.14), rgba(31, 138, 76, 0.1));
-  border: 1px solid rgba(88, 200, 120, 0.3);
+  background: #f1f8f2;
+  border: 1px solid #d9ebdc;
   font-size: 12px;
   line-height: 1.6;
-  color: #e2f4e8;
+  color: #2f5b42;
   text-align: left;
   animation: hintIn 0.5s ease-out both, hintBreath 3.8s 0.8s ease-in-out infinite;
 }
@@ -1491,11 +1567,11 @@ const LEGAL = {
   margin-top: 10px;
   padding: 9px 13px;
   border-radius: 12px;
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #f7f9f5;
+  border: 1px solid #e8eee4;
   font-size: 11.5px;
   line-height: 1.7;
-  color: rgba(255, 255, 255, 0.85);
+  color: #4e5d54;
   text-align: left;
 }
 
@@ -1505,8 +1581,8 @@ const LEGAL = {
   padding: 1px 7px;
   border-radius: 6px;
   font-size: 11.5px;
-  background: linear-gradient(135deg, #f0c75e, #d9a23a);
-  color: #3a2a05;
+  background: #1f6b4a;
+  color: #fff;
 }
 
 /* 知识库统计（动态数据 + 兜底） */
@@ -1518,7 +1594,7 @@ const LEGAL = {
   margin-top: 10px;
   font-size: 11.5px;
   letter-spacing: 0.4px;
-  color: #b9e6c8;
+  color: #5e6b63;
 }
 
 /* 手动刷新小图标 */
@@ -1528,14 +1604,14 @@ const LEGAL = {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  color: rgba(185, 230, 200, 0.75);
+  color: #6e7c73;
   background: transparent;
   transition: background 0.15s, color 0.15s, transform 0.15s;
 }
 
 .lg-kbstat__refresh:hover {
-  background: rgba(88, 200, 120, 0.18);
-  color: #dcefe2;
+  background: #e7f4ea;
+  color: #1f6b4a;
   transform: rotate(30deg);
 }
 
@@ -1558,7 +1634,7 @@ const LEGAL = {
   margin-top: 7px;
   font-size: 11.5px;
   letter-spacing: 1px;
-  color: rgba(255, 255, 255, 0.42);
+  color: #8a9a90;
 }
 
 /* 合规页脚 */
@@ -1573,12 +1649,12 @@ const LEGAL = {
   justify-content: center;
   gap: 6px;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.74);
   text-align: center;
 }
 
 .lg-legal button {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.92);
   background: none;
   border: none;
   padding: 0;
@@ -1657,21 +1733,21 @@ const LEGAL = {
 }
 
 .lg-kbstat.is-fail {
-  color: rgba(255, 217, 160, 0.85);
+  color: #a06a22;
 }
 
 .lg-kbstat__dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #58c878;
-  box-shadow: 0 0 8px rgba(88, 200, 120, 0.8);
+  background: #1f6b4a;
+  box-shadow: 0 0 8px rgba(31, 107, 74, 0.45);
   animation: kbPulse 2s ease-in-out infinite;
 }
 
 .lg-kbstat.is-fail .lg-kbstat__dot {
   background: #d9a23a;
-  box-shadow: 0 0 8px rgba(217, 162, 58, 0.7);
+  box-shadow: 0 0 8px rgba(217, 162, 58, 0.45);
   animation: none;
 }
 
@@ -1704,8 +1780,8 @@ const LEGAL = {
   position: fixed;
   inset: 0;
   z-index: 300;
-  background: rgba(6, 18, 10, 0.6);
-  backdrop-filter: blur(4px);
+  background: rgba(4, 16, 9, 0.7);
+  backdrop-filter: blur(5px);
   display: grid;
   place-items: center;
   padding: 20px;
@@ -1716,10 +1792,10 @@ const LEGAL = {
   max-height: 86vh;
   overflow-y: auto;
   border-radius: var(--r-lg);
-  background: rgba(16, 36, 24, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-  color: #fff;
+  background: #fffefb;
+  border: 1px solid #fff;
+  box-shadow: 0 28px 70px rgba(3, 18, 9, 0.55), 0 0 0 5px rgba(255, 255, 255, 0.08);
+  color: #163b28;
 }
 
 .om__head {
@@ -1727,22 +1803,24 @@ const LEGAL = {
   align-items: center;
   justify-content: space-between;
   padding: 15px 18px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid #e8eee8;
   font-size: 14.5px;
+  font-weight: 700;
 }
 
 .om__close {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.8);
+  background: #f1f6f1;
+  color: #4e5d54;
   font-size: 13px;
   transition: background 0.15s, transform 0.15s;
 }
 
 .om__close:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: #e2eee4;
+  color: #1f6b4a;
 }
 
 .om__close:active {
@@ -1800,7 +1878,7 @@ const LEGAL = {
 
 .om__note {
   font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.65);
+  color: #5e6b63;
   line-height: 1.7;
   margin-bottom: 12px;
 }
@@ -1824,16 +1902,16 @@ const LEGAL = {
 .om__refresh {
   padding: 7px 16px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  border: 1px solid #c5ddc9;
+  background: #f3f9f4;
+  color: #1f6b4a;
   font-size: 12px;
   font-weight: 700;
   transition: background 0.15s, transform 0.15s;
 }
 
 .om__refresh:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: #e7f4ea;
 }
 
 .om__refresh:active {
@@ -1860,9 +1938,9 @@ const LEGAL = {
   flex-shrink: 0;
   padding: 0 14px;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  border: 1px solid #c5ddc9;
+  background: #f3f9f4;
+  color: #1f6b4a;
   font-size: 12.5px;
   font-weight: 700;
   white-space: nowrap;
@@ -1870,7 +1948,7 @@ const LEGAL = {
 }
 
 .lg-code-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.2);
+  background: #e7f4ea;
 }
 
 .lg-code-btn:active:not(:disabled) {
@@ -1885,13 +1963,13 @@ const LEGAL = {
 .lg-code-hint {
   display: block;
   font-size: 12.5px;
-  color: #ffd9a0;
+  color: #8a6420;
   margin-top: 6px;
   font-style: normal;
 }
 
 .lg-code-hint b {
-  color: #ffe9bd;
+  color: #a06a22;
   letter-spacing: 2px;
 }
 
@@ -1974,4 +2052,19 @@ const LEGAL = {
 
 /* 矮屏（笔记本小窗口）压缩纵向留白 */
 
+
+/* 两个体验账号的用途常驻可见，不必悬停才知道区别 */
+.lg-demo__notes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #8a9a90;
+}
+.lg-demo__notes span {
+  white-space: nowrap;
+}
 </style>

@@ -111,7 +111,7 @@ const onSubmit = () => {
     </div>
 
     <!-- 服务端错误：同样以行内红字呈现 -->
-    <p v-if="serverError" class="lform__server-err" role="alert">⚠️ {{ serverError }}</p>
+    <p v-if="serverError" class="lform__server-err" role="alert">{{ serverError }}</p>
 
     <AppButton
       block
@@ -138,7 +138,7 @@ const onSubmit = () => {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: rgba(255, 255, 255, 0.82);
+  color: #3d5247;
   cursor: pointer;
   user-select: none;
 }
@@ -147,7 +147,7 @@ const onSubmit = () => {
   width: 15px;
   height: 15px;
   margin: 0;
-  accent-color: #2f9e5f;
+  accent-color: #1f6b4a;
   cursor: pointer;
   vertical-align: middle;
 }
@@ -157,7 +157,7 @@ const onSubmit = () => {
 }
 
 .lform__forgot {
-  color: rgba(255, 255, 255, 0.72);
+  color: #5e6b63;
   text-decoration: underline dashed;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -165,7 +165,7 @@ const onSubmit = () => {
 }
 
 .lform__forgot:hover {
-  color: #9fd8ae;
+  color: #1f6b4a;
 }
 
 .lform__forgot:active {
@@ -174,9 +174,9 @@ const onSubmit = () => {
 
 .lform__server-err {
   font-size: 12px;
-  color: #ffb3ab;
-  background: rgba(180, 52, 47, 0.22);
-  border: 1px solid rgba(255, 130, 120, 0.35);
+  color: #a3302a;
+  background: #fdf0ee;
+  border: 1px solid #f0cdc8;
   border-radius: 10px;
   padding: 8px 11px;
   margin-bottom: 12px;
