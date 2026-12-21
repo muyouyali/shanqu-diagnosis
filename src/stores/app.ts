@@ -267,6 +267,9 @@ export const useAppStore = defineStore('app', () => {
     localStorage.setItem('ylnz_high_contrast', v ? '1' : '0')
   }
 
+  /** 只读评审模式：前端统一禁用管理类写按钮，服务端另有强制裁决 */
+  const readonlyMode = computed(() => user.value?.isReviewer === true)
+
   return {
     userId,
     recordsUserId,
@@ -284,6 +287,7 @@ export const useAppStore = defineStore('app', () => {
     setCrop,
     user,
     isExpert,
+    readonlyMode,
     unread,
     restoreUser,
     setAuth,

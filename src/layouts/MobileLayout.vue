@@ -16,7 +16,7 @@ const router = useRouter()
 
 /* ===== Backtop 回到顶部 ===== */
 const showBacktop = ref(false)
-const onScroll = () => (showBacktop.value = window.scrollY > 500)
+const onScroll = () => (showBacktop.value = window.scrollY > window.innerHeight)
 const scrollTop = () => window.scrollTo({ top: 0, behavior: 'smooth' })
 onMounted(() => window.addEventListener('scroll', onScroll, { passive: true }))
 onUnmounted(() => window.removeEventListener('scroll', onScroll))
@@ -106,8 +106,8 @@ const go = (path: string) => {
       </div>
     </header>
 
-    <!-- 演示提示条：仅本地开发环境显示，参赛部署版本不渲染 -->
-    <DemoBanner v-if="isDev" />
+    <!-- 演示提示条：开发环境或只读评审账号常驻显示，不遮挡导航 -->
+    <DemoBanner v-if="isDev || store.user?.isReviewer" />
 
     <main class="mobile-shell__main">
       <router-view v-slot="{ Component }">
@@ -427,8 +427,8 @@ const go = (path: string) => {
   /* 抬到粘性主操作栏之上，避免两个底部操作层互相压盖 */
   bottom: calc(var(--tabbar-h) + 96px + env(safe-area-inset-bottom, 0px));
   z-index: 180;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--r-full);
   display: grid;
   place-items: center;

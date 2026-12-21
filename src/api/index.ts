@@ -81,6 +81,9 @@ export const api = {
     http.post<{ ok: boolean; item: CropSubmission }>('/crops/submit', payload).then((r) => r.data),
 
   /** 作物提交列表（后台审核用） */
+  /** 农户「我的共建」：服务端按当前账号过滤，不触发专家列表的 403 */
+  myCropSubmissions: () =>
+    http.get<{ total: number; items: CropSubmission[] }>('/crops/submissions/mine').then((r) => r.data),
   cropSubmissions: (params?: { status?: string; province?: string }) =>
     http
       .get<{ total: number; items: CropSubmission[] }>('/crops/submissions', { params })

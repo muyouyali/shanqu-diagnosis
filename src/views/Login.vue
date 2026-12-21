@@ -1165,7 +1165,7 @@ const LEGAL = {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 1.5px;
-  color: #5e6b63;
+  color: #3f5448;
   margin: 7px 0 18px;
 }
 
@@ -1316,7 +1316,7 @@ const LEGAL = {
 .lg-switch {
   margin: 11px 0 2px;
   font-size: 12.5px;
-  color: #5e6b63;
+  color: #3f5448;
 }
 
 .lg-switch__link {
@@ -1347,7 +1347,7 @@ const LEGAL = {
   align-items: center;
   gap: 10px;
   font-size: 12.5px;
-  color: #6e7c73;
+  color: #455a4d;
   letter-spacing: 1px;
   white-space: nowrap;
 }

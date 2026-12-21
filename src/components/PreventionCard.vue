@@ -4,17 +4,26 @@
  * 因子（海拔 / 物候 / 连续降雨 / 湿度温度）与逐条建议均由服务端确定性规则生成，
  * 每条建议可展开「为什么给这条建议」，显示触发因子数值与来源，不做风险评级、不给药剂剂量。
  */
-import { ref, watch, onMounted } from 'vue'
+import { ref, watch, onMounted, computed } from 'vue'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import api from '@/api'
 import type { PreventionResponse } from '@/types'
 
+/** region/cropId 由首页按地图选择传入；不传时退回「我的常驻产区」 */
+const props = defineProps<{ region?: string; cropId?: string; focusLabel?: string }>()
+const emit = defineEmits<{ (e: 'reset'): void }>()
 const store = useAppStore()
+const useRegion = computed(() => props.region || store.region)
+const useCropId = computed(() => props.cropId || store.selectedCropId)
+const normCity = (s?: string) => String(s || '').replace(/(白族自治州|壮族苗族|哈尼族彝族|傣族景颇族|彝族|傣族|白族|藏族|傈僳族)?(自治州|州|市)$/, '')
+const isFocused = computed(() => !!props.region && normCity(props.region) !== normCity(store.region))
 const data = ref<PreventionResponse | null>(null)
 const loading = ref(true)
 const failed = ref(false)
 const openReasons = ref<Set<string>>(new Set())
+/** 移动端默认收起建议明细，缩短首页长度；因子卡仍常驻 */
+const expanded = ref(typeof window === 'undefined' || window.innerWidth > 720)
 let seq = 0
 
 const load = async () => {
@@ -23,8 +32,8 @@ const load = async () => {
   failed.value = false
   try {
     const r = await api.prevention({
-      region: store.region,
-      cropId: store.selectedCropId || ''
+      region: useRegion.value,
+      cropId: useCropId.value || ''
     })
     if (my !== seq) return // 快速切换地区时丢弃旧响应
     data.value = r
@@ -36,7 +45,7 @@ const load = async () => {
 }
 
 onMounted(load)
-watch(() => [store.region, store.selectedCropId], load)
+watch(() => [useRegion.value, useCropId.value], load)
 
 const toggleReason = (id: string) => {
   const next = new Set(openReasons.value)
@@ -66,8 +75,13 @@ const factorLabel = (key: string) =>
         <div>
           <h2 class="pv__title">个性化预防建议</h2>
           <p class="pv__sub">
-            {{ data?.cropName || '当前地区主栽作物' }} · {{ data?.region || store.region }}
+            {{ data?.cropName || '当前地区主栽作物' }} · {{ data?.region || useRegion }}
             <span v-if="data">· 规则版 {{ data.ruleVersion }} · {{ fmtTime(data.generatedAt) }} 生成</span>
+          </p>
+          <p v-if="focusLabel" class="pv__scope" :class="{ 'pv__scope--focus': isFocused }">
+            <AppIcon name="map-pin" :size="12" />
+            {{ isFocused ? `当前查看：${focusLabel}（地图所选，非常驻产区）` : `我的常驻产区：${focusLabel}` }}
+            <button v-if="isFocused" type="button" class="pv__scope-btn" @click="emit('reset')">回到我的常驻产区</button>
           </p>
         </div>
       </div>
@@ -95,7 +109,10 @@ const factorLabel = (key: string) =>
         </div>
       </div>
 
-      <ul class="pv__list">
+      <button v-if="data?.advice?.length" type="button" class="pv__fold" :aria-expanded="expanded" @click="expanded = !expanded">
+        {{ expanded ? '收起建议明细' : `展开 ${data.advice.length} 条预防建议` }}
+      </button>
+      <ul v-if="expanded" class="pv__list">
         <li v-for="(a, i) in data.advice" :key="a.id" class="pv__item">
           <div class="pv__item-main">
             <span class="pv__num">{{ String(i + 1).padStart(2, '0') }}</span>
@@ -183,6 +200,24 @@ const factorLabel = (key: string) =>
   font-size: 11.5px;
   line-height: 1.6;
   color: #6b7873;
+}
+
+.pv__fold {
+  display: block; width: 100%; margin: 12px 0 0; padding: 9px;
+  border: 1px dashed rgba(31, 107, 74, 0.28); border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55); color: var(--c-primary-700);
+  font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+
+.pv__scope {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+  margin: 6px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--c-text-3);
+}
+.pv__scope--focus { color: var(--c-primary-700); font-weight: 600; }
+.pv__scope-btn {
+  border: none; background: none; padding: 0 2px; font-size: 11.5px;
+  color: var(--c-primary-action); font-weight: 700; text-decoration: underline;
+  text-underline-offset: 2px; cursor: pointer;
 }
 
 .pv__tag {

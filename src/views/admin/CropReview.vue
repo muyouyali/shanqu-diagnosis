@@ -473,10 +473,10 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
             </div>
 
             <footer class="rv__footer">
-              <button class="rv__btn rv__btn--reject" :disabled="busy" @click="review('rejected')">
+              <button class="rv__btn rv__btn--reject" :disabled="busy || store.readonlyMode" @click="review('rejected')">
                 驳回
               </button>
-              <button class="rv__btn rv__btn--pass" :disabled="busy" @click="review('approved')">
+              <button class="rv__btn rv__btn--pass" :disabled="busy || store.readonlyMode" @click="review('approved')">
                 <AppIcon name="check" :size="15" /> 通过并收录
               </button>
             </footer>
@@ -573,10 +573,10 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
             </div>
 
             <footer v-if="sActive.status === 'pending'" class="rv__footer">
-              <button class="rv__btn rv__btn--reject" :disabled="sBusy" @click="reviewSample('rejected')">
+              <button class="rv__btn rv__btn--reject" :disabled="sBusy || store.readonlyMode" @click="reviewSample('rejected')">
                 驳回
               </button>
-              <button class="rv__btn rv__btn--pass" :disabled="sBusy" @click="reviewSample('approved')">
+              <button class="rv__btn rv__btn--pass" :disabled="sBusy || store.readonlyMode" @click="reviewSample('approved')">
                 <AppIcon name="check" :size="15" /> 通过并入库
               </button>
             </footer>
@@ -1350,4 +1350,6 @@ const reviewSample = async (next: 'approved' | 'rejected') => {
     justify-content: flex-end;
   }
 }
+
+.rv__btn:disabled { opacity: 0.45; cursor: not-allowed; }
 </style>

@@ -36676,6 +36676,27 @@
   ],
   "reviewRequests": [
     {
+      "id": 983,
+      "status": "pending",
+      "opinion": "",
+      "expertId": null,
+      "expertName": "",
+      "image": "/diseases/img/sq-black-spot.jpg",
+      "aiDisease": "三七疫病",
+      "aiConfidence": 0.62,
+      "outcome": null,
+      "finalDisease": "",
+      "completedAt": null,
+      "createdAt": "2026-12-20T03:20:00.000Z",
+      "userId": 9002,
+      "userName": "李农户",
+      "recordId": 14,
+      "cropId": "sanqi",
+      "cropName": "文山三七",
+      "region": "文山市",
+      "question": "叶片出现近圆形褐色病斑、中心灰褐有同心轮纹，潮湿时表面见黑色霉层。AI 初诊为三七疫病（把握度 62%），但病斑轮纹与黑霉层更像黑斑病，请专家确认病斑类型与用药方向。"
+    },
+    {
       "id": 382,
       "status": "done",
       "opinion": "照片病斑呈同心轮纹、中央凹陷，与黑斑病特征吻合；建议剪除病叶并集中销毁，喷施苯醚甲环唑 1500 倍液，间隔 10 天连喷 2 次；加强通风降湿。",

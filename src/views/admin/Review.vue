@@ -340,15 +340,15 @@ onMounted(async () => {
           <button class="rv-card__btn rv-card__btn--ghost" @click="openDetail('review', r)">
             <AppIcon name="search" :size="13" /> 查看详情
           </button>
-          <button v-if="r.status === 'pending'" class="rv-card__btn" @click="openHandle('review', r)">
+          <button v-if="r.status === 'pending'" class="rv-card__btn" :disabled="store.readonlyMode" @click="openHandle('review', r)">
             <AppIcon name="check" :size="13" /> 去处理
           </button>
           <template v-else>
-            <button class="rv-card__btn rv-card__btn--ghost" @click="openHandle('review', r)">
+            <button class="rv-card__btn rv-card__btn--ghost" :disabled="store.readonlyMode" @click="openHandle('review', r)">
               <AppIcon name="edit" :size="13" /> 重新复核
             </button>
           </template>
-          <button class="rv-card__btn rv-card__btn--danger" aria-label="删除复核工单" @click="pendingDelete = { kind: 'review', item: r }">
+          <button class="rv-card__btn rv-card__btn--danger" aria-label="删除复核工单" :disabled="store.readonlyMode" @click="pendingDelete = { kind: 'review', item: r }">
             <AppIcon name="trash" :size="13" /> <span class="rv-card__btn-text">删除</span>
           </button>
         </div>
@@ -377,10 +377,10 @@ onMounted(async () => {
           <button class="rv-card__btn rv-card__btn--ghost" @click="openDetail('consult', c)">
             <AppIcon name="search" :size="13" /> 查看详情
           </button>
-          <button v-if="c.status === 'pending'" class="rv-card__btn" @click="openHandle('consult', c)">
+          <button v-if="c.status === 'pending'" class="rv-card__btn" :disabled="store.readonlyMode" @click="openHandle('consult', c)">
             <AppIcon name="chat" :size="13" /> 回复农户
           </button>
-          <button class="rv-card__btn rv-card__btn--danger" aria-label="删除咨询" @click="pendingDelete = { kind: 'consult', item: c }">
+          <button class="rv-card__btn rv-card__btn--danger" aria-label="删除咨询" :disabled="store.readonlyMode" @click="pendingDelete = { kind: 'consult', item: c }">
             <AppIcon name="trash" :size="13" /> <span class="rv-card__btn-text">删除</span>
           </button>
         </div>
@@ -452,12 +452,12 @@ onMounted(async () => {
           <div class="of-card__ops">
             <button
               class="of-card__btn of-card__btn--ok"
-              :disabled="outcomeBusy !== null"
+              :disabled="outcomeBusy !== null || store.readonlyMode"
               @click="reviewOutcome(o.id, 'approve')"
             >{{ outcomeBusy === o.id ? '处理中…' : '通过并入库' }}</button>
             <button
               class="of-card__btn of-card__btn--no"
-              :disabled="outcomeBusy !== null"
+              :disabled="outcomeBusy !== null || store.readonlyMode"
               @click="reviewOutcome(o.id, 'reject')"
             >驳回</button>
           </div>
@@ -541,14 +541,14 @@ onMounted(async () => {
                 <div class="rv-dialog__btns">
                   <button
                     class="rv-dialog__btn rv-dialog__btn--confirm"
-                    :disabled="!opinion.trim() || !finalDisease.trim() || sending"
+                    :disabled="!opinion.trim() || !finalDisease.trim() || sending || store.readonlyMode"
                     @click="decision = 'confirm'; submitHandle()"
                   >
                     {{ sending && decision === 'confirm' ? '提交中…' : '确认诊断' }}
                   </button>
                   <button
                     class="rv-dialog__btn rv-dialog__btn--reject"
-                    :disabled="!opinion.trim() || sending"
+                    :disabled="!opinion.trim() || sending || store.readonlyMode"
                     @click="decision = 'reject'; submitHandle()"
                   >
                     {{ sending && decision === 'reject' ? '提交中…' : '驳回' }}
@@ -560,7 +560,7 @@ onMounted(async () => {
               <button
                 v-else
                 class="rv-dialog__btn"
-                :disabled="!opinion.trim() || sending"
+                :disabled="!opinion.trim() || sending || store.readonlyMode"
                 @click="submitHandle"
               >
                 {{ sending ? '提交中…' : '提交并发送给农户' }}
@@ -1290,5 +1290,10 @@ onMounted(async () => {
   .rv__tabs button { flex: 0 0 auto; height: 44px; padding: 0 9px; gap: 4px; font-size: 12px; white-space: nowrap; }
   .rv__tab-full { display: none; }
   .rv__tab-short { display: inline; }
+}
+
+/* 只读评审模式：禁用态统一给出可见的灰化反馈 */
+.rv-card__btn:disabled, .of-card__btn:disabled, .rv-dialog__btn:disabled {
+  opacity: 0.45; cursor: not-allowed;
 }
 </style>

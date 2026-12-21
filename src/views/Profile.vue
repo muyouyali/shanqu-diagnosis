@@ -229,10 +229,8 @@ const loadMySubs = async () => {
   mySubs.value = [...(myLocalSubs(who) as unknown as CropSubmission[])]
   try {
     if (store.user) {
-      const res = await api.cropSubmissions({})
-      const remote = (res.items || []).filter(
-        (s) => s.submitter === who || s.submitter === store.user!.account
-      )
+      const res = await api.myCropSubmissions()
+      const remote = res.items || []
       const keys = new Set(mySubs.value.map((s) => `${s.name}|${s.createdAt}`))
       mySubs.value = [
         ...remote.filter((s) => !keys.has(`${s.name}|${s.createdAt}`)),
@@ -384,6 +382,19 @@ onMounted(async () => {
           <span class="pf-quick__icon pf-quick__icon--purple"><AppIcon name="user" :size="17" /></span>
           <span>{{ store.isExpert ? '咨询工单' : '找专家' }}</span>
         </button>
+      </section>
+
+      <!-- 显示与阅读设置：移动端不再用悬浮球遮挡内容，统一收进个人中心 -->
+      <section class="pf-card pf-a11y">
+        <h3 class="pf-card__title"><AppIcon name="settings" :size="14" /> 显示与阅读设置</h3>
+        <label class="pf-a11y__row">
+          <span><b>大字模式</b><small>提升最小字号，方便田间断网阅读</small></span>
+          <input type="checkbox" :checked="store.largeText" @change="store.setLargeText(($event.target as HTMLInputElement).checked)" />
+        </label>
+        <label class="pf-a11y__row">
+          <span><b>高对比模式</b><small>加深文字与边框，强光下更清晰</small></span>
+          <input type="checkbox" :checked="store.highContrast" @change="store.setHighContrast(($event.target as HTMLInputElement).checked)" />
+        </label>
       </section>
 
       <!-- 我的作物共建：提交记录 / 审核进度 / 审核结果（唯一完整入口） -->
@@ -1439,6 +1450,16 @@ onMounted(async () => {
 #contrib {
   scroll-margin-top: 12px;
 }
+
+.pf-a11y__row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 0; border-top: 1px solid var(--c-line-soft);
+}
+.pf-a11y__row:first-of-type { border-top: none; }
+.pf-a11y__row span { display: flex; flex-direction: column; gap: 2px; }
+.pf-a11y__row b { font-size: 13.5px; color: var(--c-text-1); }
+.pf-a11y__row small { font-size: 11.5px; color: var(--c-text-3); }
+.pf-a11y__row input { width: 20px; height: 20px; accent-color: var(--c-primary-action); }
 </style>
 
 <style scoped>

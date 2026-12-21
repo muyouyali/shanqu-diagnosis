@@ -111,7 +111,7 @@ const removeSent = async (m: Message) => {
           <em class="nt-count">{{ form.content.length }}/500</em>
         </label>
 
-        <button class="nt-send" :disabled="!form.title.trim() || !form.content.trim() || sending" @click="send">
+        <button class="nt-send" :disabled="!form.title.trim() || !form.content.trim() || sending || store.readonlyMode" @click="send">
           <AppIcon v-if="sending" name="loader" :size="14" class="spin" />
           {{ sending ? '发送中…' : form.userId === 'all' ? '发布公告' : '发送回复' }}
         </button>

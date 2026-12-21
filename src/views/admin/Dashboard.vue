@@ -74,7 +74,8 @@ const cropName = (id: string) => store.crops.find((c) => c.id === id)?.name || i
 const days = ref(30)
 const cropFilter = ref('')
 /** 统计口径：默认真实诊断；切到「全部」才把演示/示例数据一并计入并明确标注 */
-const scope = ref<'live' | 'all'>('live')
+// 评审/演示专家默认看含演示数据集（带醒目标识），真实农户业务仍默认 live
+const scope = ref<'live' | 'all'>((store.user?.isReviewer || localStorage.getItem('ylnz_demo') === '1') ? 'all' : 'live')
 
 /** 作物可搜索下拉 */
 const cropOpen = ref(false)
@@ -225,7 +226,12 @@ const initCharts = () => {
   // ---- 病害排行横向柱 ----
   if (diseaseRef.value) {
     const chart = echarts.init(diseaseRef.value)
-    const data = [...s.topDiseases].reverse()
+    const topD = s.topDiseases.slice(0, 8)
+    const restD = s.topDiseases.slice(8)
+    const compact = restD.length
+      ? [...topD, { name: `其它（${restD.length} 类）`, count: restD.reduce((a, b) => a + b.count, 0) }]
+      : topD
+    const data = [...compact].reverse()
     chart.setOption({
       grid: { left: 8, right: 44, top: 10, bottom: 6, containLabel: true },
       tooltip: {
@@ -276,11 +282,19 @@ const initCharts = () => {
       blueberry: '#4f6bd8',
       citrus: '#e08a2e'
     }
-    const pieData = s.cropDist.map((c) => ({
-      name: s.cropNames[c.cropId] || c.cropId,
-      value: c.count,
-      itemStyle: { color: colorMap[c.cropId] || '#8bd0ac' }
-    }))
+    const topC = s.cropDist.slice(0, 8)
+    const restC = s.cropDist.slice(8)
+    const pieData = [
+      ...topC.map((c) => ({
+        name: s.cropNames[c.cropId] || c.cropId,
+        value: c.count,
+        cropId: c.cropId,
+        itemStyle: { color: colorMap[c.cropId] || '#8bd0ac' }
+      })),
+      ...(restC.length
+        ? [{ name: `其它（${restC.length} 种）`, value: restC.reduce((a, b) => a + b.count, 0), cropId: '', itemStyle: { color: '#b9d3bf' } }]
+        : [])
+    ]
     // 样本太少时不画完整环形（少量切片会给出失真的占比印象），改用计数条形
     chart.setOption(s.total < 20
       ? {
@@ -299,7 +313,10 @@ const initCharts = () => {
         formatter: '{b}<br/>{c} 次 ({d}%)'
       },
       legend: {
-        bottom: 0,
+        type: 'scroll',
+        orient: 'vertical',
+        right: 4,
+        top: 'middle',
         icon: 'circle',
         itemWidth: 8,
         itemHeight: 8,
@@ -309,13 +326,17 @@ const initCharts = () => {
         {
           type: 'pie',
           radius: ['48%', '72%'],
-          center: ['50%', '44%'],
+          center: ['35%', '48%'],
           avoidLabelOverlap: true,
           itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 3 },
           label: { show: false },
           data: pieData
         }
       ]
+    })
+    chart.on('click', (p: any) => {
+      const hit = pieData.find((d) => d.name === p.name)
+      if (hit?.cropId) { cropFilter.value = hit.cropId; cropOpen.value = false }
     })
     charts.push(chart)
   }
@@ -529,7 +550,7 @@ watch([days, cropFilter, scope], load)
       <div class="chart-card">
         <div class="chart-card__head">
           <h3 class="chart-card__title">高发病害排行</h3>
-          <span class="chart-card__sub">按出现次数排序（共 {{ stats?.topDiseases.length || 0 }} 类）</span>
+          <span class="chart-card__sub">按出现次数排序 · Top8 + 其它（共 {{ stats?.topDiseases.length || 0 }} 类）</span>
         </div>
         <div ref="diseaseRef" class="chart-card__body" style="height: 240px"></div>
       </div>
@@ -537,7 +558,7 @@ watch([days, cropFilter, scope], load)
       <div class="chart-card">
         <div class="chart-card__head">
           <h3 class="chart-card__title">作物诊断分布</h3>
-          <span class="chart-card__sub">按作物类型</span>
+          <span class="chart-card__sub">按作物类型 · Top8 + 其它，点击扇区可筛选</span>
         </div>
         <div ref="cropRef" class="chart-card__body" style="height: 240px"></div>
       </div>

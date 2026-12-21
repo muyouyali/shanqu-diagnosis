@@ -15,7 +15,9 @@ onMounted(() => {
   closed.value = sessionStorage.getItem(CLOSE_KEY) === '1'
 })
 
-const visible = computed(() => !!store.user && !closed.value)
+const isReviewer = computed(() => store.user?.isReviewer === true)
+/** 评审账号的只读提示不可关闭，保证各角色页面都能看到 */
+const visible = computed(() => !!store.user && (isReviewer.value || !closed.value))
 
 const close = () => {
   closed.value = true
@@ -25,15 +27,15 @@ const close = () => {
 
 <template>
   <transition name="demo-bar">
-    <div v-if="visible" class="demo-bar" role="note">
+    <div v-if="visible" class="demo-bar" :class="{ 'is-reviewer': isReviewer }" role="note">
       <span class="demo-bar__icon"><AppIcon name="alert" :size="14" /></span>
       <p class="demo-bar__text" v-if="store.user?.isReviewer">
-        当前为<b>评审专用账号</b>，免手机号进入；评审期间的诊断记录归入演示口径，<b>不计入真实样本统计</b>，专家后台可从用户菜单进入
+        当前为<b>只读评审模式</b>（免手机号、免口令，有意开放给评委）：可查看农户端主流程与专家后台，复核确认/删除/发布等写操作已禁用；诊断记录归入演示口径，<b>不计入真实样本统计</b>
       </p>
       <p class="demo-bar__text" v-else>
         当前为<b>演示账号</b>，部分 AI 推理数据为模拟演示，用于作品展示
       </p>
-      <button class="demo-bar__close" type="button" aria-label="关闭提示" title="关闭提示" @click="close">
+      <button v-if="!isReviewer" class="demo-bar__close" type="button" aria-label="关闭提示" title="关闭提示" @click="close">
         <AppIcon name="x" :size="14" />
       </button>
     </div>
@@ -50,6 +52,13 @@ const close = () => {
   border-bottom: 1px solid #f2e2bd;
   color: #8a6420;
 }
+
+.demo-bar.is-reviewer {
+  background: #eaf5ee;
+  border-bottom-color: #c9e3d2;
+  color: #215f42;
+}
+.demo-bar.is-reviewer .demo-bar__text b { color: #174f37; }
 
 .demo-bar__icon {
   font-size: 13px;

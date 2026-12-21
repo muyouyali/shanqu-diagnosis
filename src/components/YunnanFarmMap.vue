@@ -18,7 +18,9 @@ import type { FarmMapCity, WeatherData } from '@/types'
 
 interface GeoFeature { properties: { adcode: number; name: string } }
 
-const props = defineProps<{ compact?: boolean }>()
+const props = defineProps<{ compact?: boolean; resetSignal?: number }>()
+/** 地图选中的地区/作物回传给首页，让预防建议与地图用同一份状态（第二轮复评 P0-2） */
+const emit = defineEmits<{ (e: 'pick', v: { region: string; cropId?: string }): void }>()
 const store = useAppStore()
 const chartEl = ref<HTMLElement | null>(null)
 const cities = ref<FarmMapCity[]>([])
@@ -301,6 +303,10 @@ const pickCity = async (c: FarmMapCity) => {
   selected.value = c
   activeArea.value = ''
   renderChart()
+  // 点击的州市与常驻产区同源时（文山州 ↔ 文山市），回传顶部业务地区名，
+  // 避免地图/建议/顶部出现两种写法（第二轮复评 P0-2 的一致性验收）
+  const sameAsHome = normCity(c.short) === normCity(regionName.value)
+  emit('pick', { region: sameAsHome ? regionName.value : c.short, cropId: c.cropIds[0] })
   return loadWeather(c.short, c.cropIds[0])
 }
 
@@ -309,6 +315,7 @@ const pickArea = async (name: string) => {
   activeArea.value = name
   selected.value = null
   renderChart()
+  emit('pick', { region: name })
   return loadWeather(name)
 }
 
@@ -420,8 +427,10 @@ const load = async () => {
   await syncRegion()
 }
 
-// 顶部「切换地区」后地图与详情必须跟着变
+// 顶部「切换地区」后地图与详情必须跟着变；同步回传，预防建议一起刷新
 watch(regionName, () => { if (!loading.value) syncRegion() })
+// 预防建议点「回到我的常驻产区」时，地图一并回到当前地区
+watch(() => props.resetSignal, () => { if (!loading.value) syncRegion() })
 
 onMounted(() => {
   load()

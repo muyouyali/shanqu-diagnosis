@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch, defineAsyncComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
 import WeatherWidget from '@/components/WeatherWidget.vue'
-import YunnanFarmMap from '@/components/YunnanFarmMap.vue'
+// 农情地图（含 ECharts）按需加载：首屏不再携带约 580KB 图表包，弱网/低端机先可交互
+const YunnanFarmMap = defineAsyncComponent(() => import('@/components/YunnanFarmMap.vue'))
+const mapHost = ref<HTMLElement | null>(null)
+const mapReady = ref(false)
+let mapObserver: IntersectionObserver | null = null
 import PreventionCard from '@/components/PreventionCard.vue'
 import RegionPicker from '@/components/RegionPicker.vue'
 import AlertDetailModal from '@/components/AlertDetailModal.vue'
@@ -26,6 +30,18 @@ const loadingAlert = ref(true)
 const kbStat = ref({ crops: 30, diseases: 74 })
 /** 7 天处置计划的今日待办（到期提醒），未登录/无计划时静默不展示 */
 const careToday = ref<CareTodayItem[]>([])
+/** 地图选中的地区/作物：与预防建议共用同一份状态，避免两处地名不一致 */
+const mapFocus = ref<{ region: string; cropId?: string } | null>(null)
+const mapResetSignal = ref(0)
+const onMapPick = (v: { region: string; cropId?: string }) => { mapFocus.value = v }
+const resetMapFocus = () => { mapFocus.value = null; mapResetSignal.value++ }
+const preventionLabel = computed(() => {
+  const r = mapFocus.value?.region || store.region
+  const c = mapFocus.value?.cropId
+  const all = (store as any).crops as { id: string; name: string }[] | undefined
+  const name = c && all?.find((x) => x.id === c)?.name
+  return name ? `${r} · ${name}` : r
+})
 
 const greeting = computed(() => {
   const h = new Date().getHours()
@@ -60,6 +76,15 @@ const fmtAlertTime = (iso?: string) => {
 
 onMounted(async () => {
   bannerRestart()
+  // 只在地图进入视口时才加载 ECharts 与行政区划数据（首屏不下载约 580KB 图表包）
+  if (mapHost.value && 'IntersectionObserver' in window) {
+    mapObserver = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) { mapReady.value = true; mapObserver?.disconnect() }
+    }, { rootMargin: '0px 0px -25% 0px' })
+    mapObserver.observe(mapHost.value)
+  } else {
+    mapReady.value = true
+  }
   try {
     await store.loadCrops()
   } catch {
@@ -83,6 +108,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (bannerTimer) clearInterval(bannerTimer)
+  mapObserver?.disconnect()
 })
 
 /** 地区切换后预警/风险也跟随刷新 */
@@ -397,13 +423,21 @@ const hueOf = (name: string) => {
     </section>
 
     <!-- ===== 云南农情地图 ===== -->
-    <section class="section">
-      <YunnanFarmMap />
+    <section ref="mapHost" class="section">
+      <YunnanFarmMap v-if="mapReady" :reset-signal="mapResetSignal" @pick="onMapPick" />
+      <div v-else class="map-lazy" aria-label="农情地图即将加载">
+        <AppIcon name="map-pin" :size="18" /> 云南农情地图 · 滚动到此处加载
+      </div>
     </section>
 
     <!-- ===== 个性化预防建议：海拔/物候/连续降雨 + 真实气象 + 知识库 ===== -->
     <section class="section">
-      <PreventionCard />
+      <PreventionCard
+        :region="mapFocus?.region"
+        :crop-id="mapFocus?.cropId"
+        :focus-label="preventionLabel"
+        @reset="resetMapFocus"
+      />
     </section>
 
     <!-- ===== 地区作物百科 ===== -->
@@ -632,6 +666,20 @@ const hueOf = (name: string) => {
 </template>
 
 <style scoped>
+.map-lazy {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 260px; border-radius: var(--r-lg);
+  border: 1px dashed var(--c-line); background: var(--c-bg-card);
+  color: var(--c-text-3); font-size: 13px;
+}
+/* 移动端首页瘦身：预警长文与规则详情折叠，深度内容进详情弹层 */
+@media (max-width: 720px) {
+  .alert-card__text {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .alert-card__basis { display: none; }
+  .alert-card__actions li:nth-child(n+2) { display: none; }
+}
 .home {
   padding-bottom: 16px;
 }

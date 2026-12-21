@@ -73,7 +73,9 @@ const emptyMetrics = () => ({
   // 业务链路维度：一次 /api/diagnose 或 /api/qa 记一次，供状态页展示真实增量
   business: {
     diagnose: { calls: 0, failures: 0, totalLatencyMs: 0 },
-    qa: { calls: 0, failures: 0, totalLatencyMs: 0 }
+    qa: { calls: 0, failures: 0, totalLatencyMs: 0 },
+    /** 演示/评审调用单列，不计入真实农户业务（第二轮复评 P1-2） */
+    demo: { calls: 0, failures: 0 }
   },
   lastBusiness: null
 })
@@ -87,7 +89,8 @@ const loadMetrics = () => {
       ...raw,
       business: {
         diagnose: { ...base.business.diagnose, ...(raw.business?.diagnose || {}) },
-        qa: { ...base.business.qa, ...(raw.business?.qa || {}) }
+        qa: { ...base.business.qa, ...(raw.business?.qa || {}) },
+        demo: { ...base.business.demo, ...(raw.business?.demo || {}) }
       },
       history: Array.isArray(raw.history) ? raw.history.slice(-MAX_HISTORY) : []
     }
@@ -128,7 +131,14 @@ export const recordFailure = () => {
  * 业务链路记账：在 /api/diagnose 与 /api/qa 出口统一调用
  * kind: 'diagnose' | 'qa'; ok: 是否成功; degraded: 是否降级/回退
  */
-export const recordBusinessCall = ({ kind, ok = true, latencyMs = 0, model = '', degraded = false, note = '' }) => {
+export const recordBusinessCall = ({ kind, ok = true, latencyMs = 0, model = '', degraded = false, note = '', demo = false }) => {
+  if (demo) {
+    // 演示/评审调用单列：不污染真实业务计数，也不覆盖「最近一次真实调用」
+    metrics.business.demo.calls++
+    if (!ok) metrics.business.demo.failures++
+    persistMetrics()
+    return
+  }
   const bucket = metrics.business[kind]
   if (!bucket) return
   bucket.calls++

@@ -16,8 +16,8 @@
  *   └────────┬─────────┘
  *            ↓
  *   ┌──────────────────┐
- *   │ Treatment Agent  │ 用药智能体：RAG 检索安全数据 → 方案生成
- *   │ (用药指导 Agent)  │ 工具：知识库检索 + 农药安全校验
+ *   │ Treatment Agent  │ 处置解释智能体：确定性方案骨架 → 个体化解释
+ *   │ (处置解释 Agent)  │ 工具：知识库检索 + 农药安全校验
  *   └────────┬─────────┘
  *            ↓
  *   [输出: 诊断 + 分级方案 + 安全警示]
@@ -312,10 +312,10 @@ const runTriageAgent = async ({ cropId, imageBase64, symptomsText, altitude, wea
   return { diagnosis, usedFallback, aiError }
 }
 
-// ==================== Agent 2：用药指导 ====================
+// ==================== Agent 2：个体化处置解释与复诊 ====================
 /**
  * 同作物 + 同病害的「已生成方案」短时缓存：
- * 演示中反复诊断同一高频病害时复用结构化方案，避免每次都等约 24 秒的用药生成，
+ * 演示中反复诊断同一高频病害时复用结构化方案，避免每次都等约 24 秒的整套模型方案生成，
  * 并在轨迹中明确标注为缓存复用，不冒充"本次重新调用模型"。
  * 注意：这不是"专家审核过的模板"，如要启用专家模板需另行导入审核后的数据。
  */
@@ -381,17 +381,21 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
       { step: 1, action: '隔离病株', detail: '及时摘除或拔除病株，带出田外销毁，减少传染源' },
       { step: 2, action: '改善环境', detail: '疏通排水沟，加强通风，降低田间湿度' }
     ],
-    nonChemical: (topDisease?.prevention || topDisease?.treatment || []).slice(0, 3).map((m) => ({
-      type: '农业措施',
-      measure: String(m).split('，')[0],
-      detail: String(m)
-    })),
+    nonChemical: (topDisease?.prevention || topDisease?.treatment || [])
+      .filter((m) => !/喷药|施药|药剂|喷施|喷洒|灌根|拌种/.test(String(m)))
+      .slice(0, 3).map((m) => ({
+        type: '农业措施',
+        measure: String(m).split('，')[0],
+        detail: String(m)
+      })),
     chemicalPlan: diagnosis.isPhysiological ? [] : matchPest.map((p) => ({
       targetDisease: diagnosis.results[0].name,
       chemical: p.chemical,
       formulation: p.dosage.split(' ')[0] || '',
       dosage: p.dosage,
-      method: '叶面喷雾或灌根（依病害部位而定）',
+      method: /根腐|根茎|块茎|茎基|根肿|枯萎|立枯|疫病/.test(diagnosis.results[0].name)
+        ? '灌根或喷淋茎基部（按现行标签标明的施用方式）'
+        : '叶面喷雾（按现行标签标明的施用方式）',
       frequency: '7-10 天一次，连用 2-3 次',
       safeInterval: p.interval,
       avoidMix: p.avoid,
@@ -439,7 +443,8 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
   // ===== 用药依据编号化 =====
   // 只使用本地真实存在的知识库条目与农药安全数据表字段，不编造农药登记证号；
   // 数据表未收录证号时明确提示以实物标签与当地植保站为准。
-  const kbEvidence = kb.hits.slice(0, 3).map((h, i) => ({
+  // kb 证据只保留会被 evidenceLinks 引用的首条，避免列出未引用片段
+  const kbEvidence = kb.hits.slice(0, 1).map((h, i) => ({
     id: `R${i + 1}`,
     kind: 'kb',
     title: h.disease.name,
@@ -447,14 +452,25 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
     score: Number((h.scoreNormalized ?? 0).toFixed(3)),
     source: (h.disease.references || [])[0] || '本地植保知识库条目'
   }))
-  const pesticideEvidence = pestHits.slice(0, 5).map((p, i) => ({
+  // 依据与药剂一一对应：只给 safePlan 实际采用的药剂编号
+  const usedPest = matchPest.filter((p) => safePlan.some((c) => c.chemical === p.chemical))
+  const pesticideEvidence = usedPest.map((p, i) => ({
     id: `P${i + 1}`,
     kind: 'pesticide',
     title: `${p.chemical}｜${p.cropName || ''} ${(p.target || []).join('、')}`,
     detail: `标签剂量 ${p.dosage}；安全间隔 ${p.interval}；禁忌 ${p.avoid}`,
     note: p.note || '',
-    source: '本地农药安全数据表（整理自公开植保资料）'
+    source: '本地农药安全数据表（整理自公开植保资料，非官方实时登记库）'
   }))
+  // 命中但未被本方案采用的药剂：作为鉴别警示单列，绝不混进「本方案依据」
+  const notApplicable = pestHits
+    .filter((p) => !usedPest.includes(p))
+    .slice(0, 3)
+    .map((p) => ({
+      chemical: p.chemical,
+      reason: `适用于 ${(p.target || []).join('、') || '其它防治对象'}，不对应本次诊断的「${diagnosis.results[0].name}」`,
+      note: p.note || ''
+    }))
   const evidence = [...kbEvidence, ...pesticideEvidence]
   const chemicalPlan = safePlan.map((c) => {
     const hit = pesticideEvidence.find((p) => p.title.startsWith(String(c.chemical || '')))
@@ -487,7 +503,8 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
       chemicalPlan,
       evidence,
       evidenceLinks,
-      evidenceNote: '逐条"参考依据"指向可核对的知识库片段或农药安全数据表条目，不等于逐字引用；通用处置与模型个体化提醒不挂编号；数据表未收录农药登记证号，具体登记作物、防治对象与剂量请以农药标签及当地植保站指导为准。',
+      notApplicable,
+      evidenceNote: '依据来自本地植保知识库与本地整理的农药安全数据表，不是官方实时农药登记数据库；逐条"参考依据"不等于逐字引用，通用处置与模型个体化提醒不挂编号。数据表未收录农药登记证号、登记作物、登记防治对象与数据日期，登记信息、剂量、施用方法与安全间隔期请以现行农药标签及当地植保站审核为准。',
       safetyWarnings: Array.isArray(raw.safetyWarnings) ? raw.safetyWarnings : [],
       followUp: raw.followUp || '',
       needExpert: Boolean(raw.needExpert)
@@ -601,7 +618,7 @@ const buildDecisions = ({ diagnosis, gate, treatment, weather, triageFallback })
     {
       step: 6,
       kind: treatment.templateCache ? 'cache' : treatment.usedFallback ? 'rule' : 'model',
-      title: '用药生成（模型 / 缓存 / 兜底）',
+      title: '个体化处置解释与复诊（模型 / 缓存 / 兜底）',
       input: '闸门结论 + 知识库片段 + 农药安全数据 + 天气窗口',
       rule: '高频病害复用短时缓存的结构化方案；模型只做个体化解释与复诊建议',
       outcome: treatment.templateCache
@@ -697,7 +714,7 @@ export const runDiagnosisWorkflow = async (input) => {
 
   // ---- Stage 3: 用药指导（内部含 RAG 检索） ----
   const t3 = Date.now()
-  report({ stage: 'treatment', agent: '用药生成 Agent', status: 'running', publicMessage: '正在检索本地植保知识库并生成分级用药方案…' })
+  report({ stage: 'treatment', agent: '个体化处置解释与复诊 Agent', status: 'running', publicMessage: '正在核对知识库与农药安全数据，生成个体化处置解释与复诊建议…' })
   const treatment = await runTreatmentAgent({
     cropId: resolvedCropId,
     diagnosis: triage.diagnosis,
@@ -707,13 +724,13 @@ export const runDiagnosisWorkflow = async (input) => {
   })
   const treatmentMs = Date.now() - t3
   report({
-    stage: 'treatment', agent: '用药生成 Agent', status: 'done', durationMs: treatmentMs,
+    stage: 'treatment', agent: '个体化处置解释与复诊 Agent', status: 'done', durationMs: treatmentMs,
     publicMessage: treatment.templateCache
-      ? '复用已生成的结构化方案（缓存命中），无需重复等待用药生成'
+      ? '复用已生成的结构化方案（缓存命中），无需重复等待模型解释'
       : `检索到 ${treatment.kbHits?.length || 0} 条资料，分级用药方案已生成`
   })
 
-  // ---- Stage 3: RAG 检索（召回知识库原文，作为用药生成的依据） ----
+  // ---- Stage 3: RAG 检索（召回知识库原文，作为处置解释与依据） ----
   if (treatment.kbHits?.length) {
     const top = treatment.kbHits[0]
     trace.push({
@@ -726,10 +743,10 @@ export const runDiagnosisWorkflow = async (input) => {
     })
   }
 
-  // ---- Stage 4: 用药生成 ----
+  // ---- Stage 4: 个体化处置解释与复诊 ----
   trace.push({
     stage: 'treatment',
-    agent: '用药生成 Agent',
+    agent: '个体化处置解释与复诊 Agent',
     durationMs: treatmentMs,
     status: treatment.usedFallback ? 'fallback' : 'success',
     detail: treatment.templateCache

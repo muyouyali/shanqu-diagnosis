@@ -304,6 +304,8 @@ export interface Treatment {
   evidenceLinks?: EvidenceLink[]
   /** 依据边界说明（不编造登记证号） */
   evidenceNote?: string
+  /** 命中检索但本方案未采用的药剂：鉴别警示，不混入本方案依据 */
+  notApplicable?: { chemical: string; reason: string; note?: string }[]
 }
 
 export interface TraceItem {
@@ -550,6 +552,8 @@ export interface MetricsResponse {
   business?: {
     diagnose: { calls: number; failures: number; totalLatencyMs: number }
     qa: { calls: number; failures: number; totalLatencyMs: number }
+    /** 演示/评审调用单列，不计入真实农户业务 */
+    demo?: { calls: number; failures: number }
   }
   lastBusiness?: {
     kind: 'diagnose' | 'qa'
@@ -565,6 +569,8 @@ export interface MetricsResponse {
     p50Sec: number | null
     p95Sec: number | null
     samples: number
+    /** 仅 1 次样本时的端到端耗时（秒），用于避免看板只显示破折号 */
+    singleSec?: number | null
     targetSec: number
     note: string
   }
@@ -629,7 +635,7 @@ export interface CarePlan {
   diagnosedAt?: string
   startDate: string
   weatherSource: string
-  sprayWindow: { day: number; date: string; rainProb: number; tight: boolean } | null
+  sprayWindow: { day: number; date: string; rainProb: number; tight: boolean; afterDay?: number; reason?: string } | null
   ruleVersion: string
   items: CareDay[]
   userId?: string

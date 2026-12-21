@@ -82,8 +82,8 @@ onMounted(() => {
         </div>
       </header>
 
-      <!-- 演示提示条：仅本地开发环境显示，参赛部署版本不渲染 -->
-      <DemoBanner v-if="isDev" />
+      <!-- 演示提示条：开发环境或只读评审账号常驻显示，不遮挡导航 -->
+      <DemoBanner v-if="isDev || store.user?.isReviewer" />
 
       <section class="content">
         <router-view v-slot="{ Component }">

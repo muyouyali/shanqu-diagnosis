@@ -99,7 +99,8 @@ onMounted(load)
         <AppIcon name="cloud" :size="17" />
         <div>
           <strong>可操作施药窗口：第 {{ plan.sprayWindow.day }} 天（{{ plan.sprayWindow.date }}）</strong>
-          <p>降水概率 {{ plan.sprayWindow.rainProb }}%{{ plan.sprayWindow.tight ? '，属雨歇抢晴窗口，请避开降雨时段' : '，为未来 4 天最低' }}。气象来源：{{ plan.weatherSource }}</p>
+          <p>降水概率 {{ plan.sprayWindow.rainProb }}%{{ plan.sprayWindow.tight ? '，属雨歇抢晴窗口，请避开降雨时段' : '，为清园后 4 天内最低' }}；施药任务已排在第 {{ plan.sprayWindow.day }} 天。气象来源：{{ plan.weatherSource }}</p>
+          <p class="care__window-reason">{{ plan.sprayWindow.reason }}</p>
         </div>
       </section>
 
@@ -220,6 +221,7 @@ onMounted(load)
 }
 .care__window strong { font-size: 13.5px; }
 .care__window p { margin: 5px 0 0; font-size: 12px; line-height: 1.6; color: var(--c-text-2); }
+.care__window .care__window-reason { font-size: 11.5px; color: var(--c-text-3); }
 .care__days { display: flex; flex-direction: column; gap: 12px; }
 .care-day { padding: 15px; }
 .care-day.is-today { border-color: var(--c-primary-400); box-shadow: var(--sh-sm); }

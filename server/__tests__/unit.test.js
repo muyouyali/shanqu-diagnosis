@@ -328,3 +328,48 @@ describe('转归回流条目：只记录真实反馈、不冒充病害知识', (
     assert.match(OUTCOME_NOTE, /待审核/)
   })
 })
+
+// ==================== 第二轮复评 P0-1：7 天处置计划一致性契约 ====================
+describe('7 天处置计划：窗口与施药任务、天气文案一致', () => {
+  const days = (rain) => Array.from({ length: 7 }, (_, i) => ({
+    day: `D${i}`, cond: rain[i] >= 50 ? '中雨' : '多云', rainProb: rain[i],
+    tempLow: 14, tempHigh: 24, humidity: rain[i] >= 50 ? 88 : 62
+  }))
+
+  test('施药任务排在推荐窗口当天，且 windowTag 只挂在 spray 任务', async () => {
+    const { buildCarePlan, CARE_RULE_VERSION } = await import('../care-plan.js')
+    const p = buildCarePlan({
+      record: { id: 1, cropName: '文山三七', region: '文山市', diagnosis: { results: [{ name: '三七黑斑病' }] }, treatment: {} },
+      forecast: { source: '单测气象', days: days([80, 10, 20, 30, 45, 15, 25]) }
+    })
+    assert.equal(p.ruleVersion, CARE_RULE_VERSION)
+    assert.equal(p.sprayWindow.day, 2, 'D1 清园后从 D2 起选窗口')
+    const spray = p.items.find((x) => x.kind === 'spray')
+    assert.equal(spray.day, p.sprayWindow.day)
+    assert.equal(spray.windowTag, '适宜施药窗口')
+    assert.ok(p.items.filter((x) => x.windowTag).every((x) => x.kind === 'spray'))
+    assert.equal(p.items.length, 7)
+  })
+
+  test('文案只引用当天气象，无雨日不写雨后 48 小时、雨天不写晴天中午', async () => {
+    const { buildCarePlan } = await import('../care-plan.js')
+    const mk = (rain) => buildCarePlan({
+      record: { id: 2, diagnosis: { results: [{ name: '三七黑斑病' }] }, treatment: {} },
+      forecast: { source: '单测气象', days: days(rain) }
+    })
+    const dry = mk([10, 10, 10, 10, 10, 10, 10])
+    assert.ok(!dry.items.some((x) => /雨后 48 小时/.test(x.detail)))
+    assert.ok(dry.items.some((x) => /雨前巡查/.test(x.detail)))
+    const wet = mk([80, 75, 70, 65, 60, 55, 50])
+    assert.ok(!wet.items.some((x) => /晴天中午/.test(x.detail)))
+    assert.ok(wet.items.every((x) => x.weather !== '暂无气象数据'))
+  })
+
+  test('气象缺失时不崩溃，仍给出 7 条任务与兜底提示', async () => {
+    const { buildCarePlan } = await import('../care-plan.js')
+    const p = buildCarePlan({ record: { id: 3, diagnosis: { results: [] }, treatment: {} }, forecast: null })
+    assert.equal(p.sprayWindow, null)
+    assert.equal(p.items.length, 7)
+    assert.ok(p.items.some((x) => /暂无气象数据/.test(x.detail)))
+  })
+})

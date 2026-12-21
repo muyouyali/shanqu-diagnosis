@@ -225,4 +225,9 @@ onUnmounted(() => window.removeEventListener('ylnz:auth-expired', onAuthExpired)
 @media (min-width: 900px) {
   .a11y { bottom: 24px; }
 }
+
+/* 移动端只保留一个回到顶部悬浮球：Aa 设置已收进个人中心，避免遮挡主按钮与长内容 */
+@media (max-width: 720px) {
+  body .a11y { display: none; }
+}
 </style>

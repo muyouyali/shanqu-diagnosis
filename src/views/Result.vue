@@ -482,6 +482,12 @@ const submitReview = async () => {
             </div>
           </div>
           <p class="treat-evidence__disclaimer"><AppIcon name="info" :size="13" /> {{ treatment?.evidenceNote }}</p>
+          <div v-if="treatment?.notApplicable?.length" class="treat-na">
+            <h4>不适用于本次诊断（鉴别提示）</h4>
+            <p v-for="n in treatment.notApplicable" :key="n.chemical">
+              <b>{{ n.chemical }}</b>：{{ n.reason }}<template v-if="n.note">（{{ n.note }}）</template>
+            </p>
+          </div>
         </div>
       </div>
 
@@ -1547,10 +1553,25 @@ const submitReview = async () => {
   gap: 6px;
   align-items: flex-start;
   margin: 12px 0 0;
+  padding: 9px 11px;
+  border: 1px solid var(--c-accent-300, #f0b877);
+  border-radius: 10px;
+  background: var(--c-accent-100, #fdf0e4);
   font-size: 12px;
   line-height: 1.6;
-  color: var(--c-text-3);
+  color: #7a5518;
 }
+
+.treat-na {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--c-bg-muted, #f9fbfa);
+  border: 1px solid var(--c-line);
+}
+.treat-na h4 { margin: 0 0 6px; font-size: 12.5px; color: var(--c-text-2); }
+.treat-na p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--c-text-3); }
+.treat-na b { color: var(--c-text-2); }
 
 .chem__grid {
   display: grid;

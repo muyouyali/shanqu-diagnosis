@@ -21,7 +21,7 @@ import { isConfigured, getConfigSummary, metrics, chatText, chatStream, chatRaw,
 import { getWeatherForecast, executeTool, runWithTools, TOOL_DEFINITIONS } from './ai/tools.js'
 import { buildQAPrompt, buildReviewPrompt, buildAlertPrompt, CROP_NAME } from './ai/prompts.js'
 import { runDiagnosisWorkflow, EVAL_ABLATION } from './agents/workflow.js'
-import { buildCarePlan, VALID_CARE_STATUS } from './care-plan.js'
+import { buildCarePlan, VALID_CARE_STATUS, CARE_RULE_VERSION } from './care-plan.js'
 import { buildPreventionAdvice, pickCropForRegion } from './prevention.js'
 import { buildOutcomeEntry, OUTCOME_NOTE, OUTCOME_STATUS_TEXT } from './outcome-feedback.js'
 import { maybeAutoReview } from './auto-review.js'
@@ -207,6 +207,43 @@ const ROLE_MATRIX = [
   { pattern: /^\/outcome-feedback$/, methods: ['GET'], roles: ['expert', 'admin'] },
   { pattern: /^\/outcome-feedback\/\d+\/review$/, methods: ['POST'], roles: ['expert', 'admin'] }
 ]
+
+/**
+ * 评审专用账号只读边界（第二轮复评 P0-3）。
+ * 保留农户端体验所需写入（诊断/问答/复诊/7 天计划/复核申请等），
+ * 只对「专家端管理类写操作」统一拒绝，避免访客以评审身份改动真实数据。
+ */
+const REVIEWER_READONLY = [
+  /^\/crops\/submit$/,
+  /^\/crops\/submissions\/\d+$/,
+  /^\/consults\/\d+$/,
+  /^\/review-requests\/\d+$/,
+  /^\/messages$/,
+  /^\/messages\/sent\/\d+$/,
+  /^\/samples$/,
+  /^\/samples\/\d+$/,
+  /^\/kb\/ai-expand$/,
+  /^\/kb\/ai-entries\/\d+$/,
+  /^\/outcome-feedback\/\d+\/review$/,
+  /^\/alerts\/publish$/,
+  /^\/demo\/(reset|cleanup)$/,
+  /^\/records(\/\d+)?$/,
+  /^\/auth\/(profile|account)$/,
+  /^\/review\/(save|saved\/\d+)$/
+]
+app.use('/api', (req, res, next) => {
+  const user = currentUser(req)
+  if (user?.isReviewer !== true || req.method === 'GET') return next()
+  const p = req.path
+  const method = req.method.toUpperCase()
+  // ROLE_MATRIX 内的写接口本就属于管理类，评审账号一律只读
+  const inMatrix = ROLE_MATRIX.some((r) => r.pattern.test(p) && (!r.methods || r.methods.includes(method)))
+  if (inMatrix || REVIEWER_READONLY.some((r) => r.test(p))) {
+    console.info('[audit] 只读评审模式拒绝写操作', { account: user.account, path: p, method })
+    return res.status(403).json({ error: '只读评审模式：该操作仅演示/专家/管理员可执行', readonly: true })
+  }
+  next()
+})
 
 app.use('/api', (req, res, next) => {
   const p = req.path
@@ -580,6 +617,17 @@ app.get('/api/crops/submissions', (req, res) => {
 })
 
 // 审核通过 / 驳回（专家权限）
+/** 我的作物共建：农户只看自己提交的条目，不再请求专家审核列表（第二轮复评 P1-6） */
+app.get('/api/crops/submissions/mine', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const all = store.listCropSubmissions({ limit: 100 }).items
+  const items = all.filter(
+    (x) => x.submitter === user.nickname || x.submitter === user.account
+  )
+  res.json({ total: items.length, items })
+})
+
 app.patch('/api/crops/submissions/:id', (req, res) => {
   if (!requireExpert(req, res)) return
   const { status, note } = req.body || {}
@@ -721,8 +769,21 @@ app.post('/api/diagnose/submit', (req, res) => {
         task.status = 'done'
         task.result = { ...result, recordId: record.id, autoReviewRequestId }
       }
-      diagRecentMs.push(result.meta?.totalMs || 0)
-      if (diagRecentMs.length > 20) diagRecentMs.shift()
+      // 异步链路同样计入业务指标；示例/评审调用单列，不冒充真实农户业务
+      recordBusinessCall({
+        kind: 'diagnose',
+        ok: true,
+        latencyMs: Number(result.meta?.totalMs) || (Date.now() - (task?.createdAt || Date.now())),
+        model: metrics.lastModel || getConfigSummary().visionModel,
+        degraded: Boolean(result.meta?.usedFallback),
+        note: '多模态诊断链路（异步任务）',
+        demo: resolveRecordSource(req, body.source) !== 'live' || currentUser(req)?.isReviewer === true
+      })
+      const ms = Number(result.meta?.totalMs)
+      if (resolveRecordSource(req, body.source) === 'live' && Number.isFinite(ms) && ms > 0) {
+        diagRecentMs.push(ms)
+        if (diagRecentMs.length > 20) diagRecentMs.shift()
+      }
     } catch (err) {
       console.error('[diagTask]', err)
       const task = diagTasks.get(id)
@@ -731,6 +792,10 @@ app.post('/api/diagnose/submit', (req, res) => {
         task.error = err.message || '诊断服务异常'
         task.errorCode = err.code || 'INTERNAL_ERROR'
       }
+      recordBusinessCall({
+        kind: 'diagnose', ok: false, latencyMs: Date.now() - (diagTasks.get(id)?.createdAt || Date.now()),
+        model: metrics.lastModel || '', note: err.code || 'INTERNAL_ERROR', demo: true
+      })
     }
   })()
 
@@ -835,7 +900,8 @@ app.post('/api/diagnose', async (req, res) => {
       latencyMs: Date.now() - startedAt,
       model: metrics.lastModel || getConfigSummary().visionModel,
       degraded: Boolean(result.meta?.usedFallback),
-      note: '多模态诊断链路'
+      note: '多模态诊断链路',
+      demo: resolveRecordSource(req, req.body?.source) !== 'live' || currentUser(req)?.isReviewer === true
     })
     res.json({ ...result, recordId: record.id, autoReviewRequestId })
   } catch (err) {
@@ -845,7 +911,8 @@ app.post('/api/diagnose', async (req, res) => {
       ok: false,
       latencyMs: Date.now() - startedAt,
       model: metrics.lastModel || '',
-      note: err.code || 'INTERNAL_ERROR'
+      note: err.code || 'INTERNAL_ERROR',
+      demo: currentUser(req)?.isReviewer === true
     })
     const isImageRejection = errCodeIsImageRejection(err.code)
     const status = err.code === 'DIAGNOSIS_UNAVAILABLE' ? 503 : isImageRejection ? 422 : 500
@@ -996,7 +1063,8 @@ app.post('/api/qa/stream', async (req, res) => {
       latencyMs: Date.now() - startedAt,
       model: metrics.lastModel || getConfigSummary().textModel,
       degraded,
-      note
+      note,
+      demo: currentUser(req)?.isReviewer === true
     })
 
   const kb = filterValidHits(resolveKbContext(String(question), cropId || null), cropId || null)
@@ -1143,7 +1211,8 @@ app.post('/api/qa', async (req, res) => {
       latencyMs: Date.now() - startedAt,
       model: metrics.lastModel || getConfigSummary().textModel,
       degraded,
-      note
+      note,
+      demo: currentUser(req)?.isReviewer === true
     })
 
   const kb = filterValidHits(resolveKbContext(question, cropId || null), cropId || null)
@@ -1269,7 +1338,8 @@ const publicExpert = (e) => ({
   specialty: e.specialty || [],
   region: e.region || '',
   verified: e.verified !== false,
-  isDemoExpert: DEMO_EXPERT_IDS.has(e.id) || e.isDemo === true,
+  // 未完成认证与授权的账号一律标「演示专家」，与 organization 里的（演示）口径保持一致
+  isDemoExpert: DEMO_EXPERT_IDS.has(e.id) || e.isDemo === true || e.isCertified !== true || /演示/.test(String(e.organization || e.org || '')),
   role: 'expert'
 })
 
@@ -2963,14 +3033,27 @@ app.get('/api/care-plans/:recordId', async (req, res) => {
     return res.status(403).json({ error: '只能查看自己的处置计划' })
   }
   let plan = store.getCarePlan(record.id, user.id)
-  if (!plan) {
+  // 规则升级后按新契约重建（第二轮复评 P0-1：旧版把窗口标签挂在摘叶任务、施药排在 D3）
+  const stale = plan && plan.ruleVersion !== CARE_RULE_VERSION
+  if (!plan || stale) {
     let forecast = null
     try {
       forecast = await getWeatherForecast(record.region || '文山市', record.cropId)
     } catch (e) {
       console.warn('[carePlan] 天气不可用，按无气象窗口生成', e?.message)
     }
-    plan = store.saveCarePlan(buildCarePlan({ record, forecast }), user.id)
+    const fresh = buildCarePlan({ record, forecast })
+    if (stale) {
+      // 只迁移用户已登记的完成状态与备注，不把旧任务文案/标签带进新计划
+      for (const it of fresh.items) {
+        const old = (plan.items || []).find((x) => Number(x.day) === Number(it.day))
+        if (old && old.status && old.status !== 'pending') {
+          it.status = old.status
+          it.note = old.note || ''
+        }
+      }
+    }
+    plan = store.saveCarePlan(fresh, user.id)
   }
   res.json({ plan })
 })
@@ -3173,6 +3256,7 @@ app.get('/api/metrics', (req, res) => {
       p50Sec: diagEta()?.p50Sec ?? null,
       p95Sec: diagEta()?.p95Sec ?? null,
       samples: diagRecentMs.length,
+      singleSec: diagRecentMs.length === 1 ? Math.round(diagRecentMs[0] / 1000) : null,
       targetSec: 15,
       note: '来自最近真实诊断任务的端到端耗时，重启后从已持久化的新链路记录恢复样本，非压测数据'
     },

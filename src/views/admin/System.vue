@@ -168,7 +168,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="stat">
               <span class="stat__num">{{ metrics?.avgLatencyMs || 0 }}</span>
-              <span class="stat__label">平均延迟（毫秒）</span>
+              <span class="stat__label">平均模型调用延迟（毫秒）</span>
             </div>
             <div class="stat">
               <span class="stat__num">{{ metrics?.totalTokens || 0 }}</span>
@@ -176,8 +176,9 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="biz-line">
-            <span>业务链路：图像诊断 <b>{{ metrics?.business?.diagnose?.calls || 0 }}</b> 次 · 农技问答 <b>{{ metrics?.business?.qa?.calls || 0 }}</b> 次</span>
-            <span>失败 <b>{{ metrics?.failures || 0 }}</b> 次</span>
+            <span>真实农户业务：图像诊断 <b>{{ metrics?.business?.diagnose?.calls || 0 }}</b> 次 · 农技问答 <b>{{ metrics?.business?.qa?.calls || 0 }}</b> 次</span>
+            <span>演示/评审调用 <b>{{ metrics?.business?.demo?.calls || 0 }}</b> 次（单列，不计真实业务）</span>
+            <span>模型调用失败 <b>{{ metrics?.failures || 0 }}</b> 次</span>
           </div>
           <div class="hint-box">
             <AppIcon name="info" :size="13" />
@@ -198,7 +199,7 @@ onBeforeUnmount(() => {
         <div v-if="metrics?.lastBusiness" class="last-call__grid">
           <div><span>业务链路</span><b>{{ metrics.lastBusiness.kind === 'diagnose' ? '图像诊断' : '农技问答' }}</b></div>
           <div><span>完成耗时</span><b>{{ (metrics.lastBusiness.latencyMs / 1000).toFixed(1) }} 秒</b></div>
-          <div><span>模型角色</span><b>{{ metrics.lastBusiness.kind === 'diagnose' ? '视觉识别 + 用药生成' : 'RAG 文本生成' }}</b></div>
+          <div><span>模型角色</span><b>{{ metrics.lastBusiness.kind === 'diagnose' ? '视觉识别 + 个体化处置解释' : 'RAG 文本生成' }}</b></div>
           <div>
             <span>运行状态</span>
             <b :class="metrics.lastBusiness.ok ? 'is-ok' : 'is-warn'">
@@ -223,11 +224,11 @@ onBeforeUnmount(() => {
         <div class="perf__grid">
           <div class="perf__cell">
             <span>P50 端到端</span>
-            <b>{{ diagLatency?.p50Sec ?? '—' }}<i>秒</i></b>
+            <b>{{ diagLatency?.p50Sec ?? diagLatency?.singleSec ?? '待采样' }}<i v-if="diagLatency?.p50Sec != null || diagLatency?.singleSec != null">秒</i></b>
           </div>
           <div class="perf__cell">
             <span>P95 端到端</span>
-            <b>{{ diagLatency?.p95Sec ?? '—' }}<i>秒</i></b>
+            <b>{{ diagLatency?.p95Sec ?? '待采样' }}<i v-if="diagLatency?.p95Sec != null">秒</i></b>
           </div>
           <div class="perf__cell">
             <span>样本量</span>
@@ -236,7 +237,7 @@ onBeforeUnmount(() => {
           <div class="perf__cell">
             <span>P50 达标</span>
             <b :class="diagLatency?.p50Sec == null ? '' : diagLatency.p50Sec <= (diagLatency.targetSec || 15) ? 'is-ok' : 'is-warn'">
-              {{ diagLatency?.p50Sec == null ? '待采样' : diagLatency.p50Sec <= (diagLatency.targetSec || 15) ? '已达标' : '超目标' }}
+              {{ diagLatency?.p50Sec == null ? '样本不足' : diagLatency.p50Sec <= (diagLatency.targetSec || 15) ? '已达标' : '超目标' }}
             </b>
           </div>
         </div>
@@ -253,19 +254,25 @@ onBeforeUnmount(() => {
             <b>{{ diagLatency.p95Sec }} / {{ diagLatency.targetSec }}s</b>
           </div>
         </div>
+        <div v-else-if="diagLatency?.singleSec != null" class="empty-hint">
+          目前仅 1 次真实诊断，端到端 {{ diagLatency.singleSec }} 秒，仅供参考；完成 2 次以上后显示 P50/P95 与目标对比。
+        </div>
         <div v-else class="empty-hint">完成 2 次以上真实诊断后，这里会显示 P50/P95 与目标对比。</div>
 
         <div class="perf__measures">
           <strong>已实施的延迟优化</strong>
           <p>方案骨架由知识库与农药安全数据表确定性生成、模型只做个体化解释 · 高频病害复用结构化方案缓存 · 常见问题缓存检索结果 · 问答逐字小包合并为短语帧 · 等待期间持续给出真实阶段消息，不放假进度。</p>
         </div>
-        <div class="hint-box">
-          <AppIcon name="info" :size="13" />
-          <span>
-            {{ diagLatency?.note || '数据来自最近真实诊断任务' }}；消融开关：{{ metrics?.ablation === 'none' ? '未启用（线上默认）' : (metrics?.ablation || '未启用') }}。
-            可复现评估请用 scripts/evaluate.mjs 配合标注集实测，不用站内示例充当盲测。
-          </span>
-        </div>
+        <details class="perf__dev">
+          <summary>评估与研发口径（展开查看）</summary>
+          <div class="hint-box">
+            <AppIcon name="info" :size="13" />
+            <span>
+              {{ diagLatency?.note || '数据来自最近真实诊断任务' }}；消融开关：{{ metrics?.ablation === 'none' ? '未启用（线上默认）' : (metrics?.ablation || '未启用') }}。
+              可复现评估请用 scripts/evaluate.mjs 配合标注集实测，不用站内示例充当盲测。
+            </span>
+          </div>
+        </details>
       </div>
 
       <!-- 调用记录 -->
@@ -741,4 +748,14 @@ onBeforeUnmount(() => {
 @media (max-width: 760px) {
   .perf__grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+.perf__dev { margin-top: 10px; }
+.perf__dev summary {
+  cursor: pointer; font-size: 12px; color: var(--c-text-3);
+  padding: 6px 0; list-style: none;
+}
+.perf__dev summary::-webkit-details-marker { display: none; }
+.perf__dev summary::before { content: '▸ '; }
+.perf__dev[open] summary::before { content: '▾ '; }
+.perf__dev .hint-box { margin-top: 4px; }
 </style>
