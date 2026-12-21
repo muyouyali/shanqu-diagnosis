@@ -287,7 +287,8 @@ export const getWeatherForecast = async (region, cropId) => {
     warnings,
     riskPeak,
     riskLevel: riskPeak >= 75 ? 'high' : riskPeak >= 60 ? 'medium' : 'low',
-    cropNote: cropId ? (cropRiskNote[cropId] || '关注高湿天气带来的真菌病害压力') : cropRiskNote.sanqi
+    // 未指定作物时给中性提示：不能默认套用三七（否则百色等跨省地区会出现「文山三七」式错配）
+    cropNote: cropId ? (cropRiskNote[cropId] || '关注高湿天气带来的真菌病害压力') : '高湿多雨天气易加重病害压力，注意排水、通风与雨后巡查',
   }
 }
 
