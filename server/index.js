@@ -1231,7 +1231,9 @@ app.patch('/api/consults/:id', (req, res) => {
   if (user.role !== 'expert') return res.status(403).json({ error: '仅专家可操作' })
   const reply = String(req.body?.reply || '').trim().slice(0, 600)
   if (!reply) return res.status(400).json({ error: '请填写回复内容' })
+  // 判断必须在 update 之前：listConsults 返回缓存对象引用，update 后会被同一对象改写
   const before = store.listConsults().find((x) => x.id === Number(req.params.id))
+  const isNewReply = before?.status !== 'done' || before?.reply !== reply
   const c = store.updateConsult(req.params.id, {
     status: 'done',
     reply,
@@ -1241,7 +1243,6 @@ app.patch('/api/consults/:id', (req, res) => {
   })
   if (!c) return res.status(404).json({ error: '咨询单不存在' })
   // 回复同步推送到农户消息中心，并带上原问题，让农户能关联到当初的提问
-  const isNewReply = before?.status !== 'done' || before?.reply !== reply
   if (isNewReply) {
     store.createMessage({
       userId: c.userId,
