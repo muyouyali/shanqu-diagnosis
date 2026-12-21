@@ -52,20 +52,29 @@ const fmtTime = (iso?: string) => {
 
 const monitoring = computed(() => (selected.value?.diagnosisCount || 0) < 5)
 const riskText = computed(() => {
-  if (!weather.value) return '正在读取该产区未来 7 天气象…'
+  if (weatherLoading.value) return '正在读取该产区未来 7 天气象，请稍候…'
+  if (!weather.value) return '该产区气象暂时不可用，风险说明仅依据知识库与真实诊断量，不作分级预警。'
   const w = weather.value
   const first = (w.warnings || [])[0]
   const map: Record<string, string> = { low: '较低', medium: '中等', high: '偏高' }
-  const base = `未来 7 天峰值病害风险指数 ${w.riskPeak}（${map[w.riskLevel] || w.riskLevel}）`
+  const base = `${w.region}未来 7 天峰值病害风险指数 ${w.riskPeak}（${map[w.riskLevel] || w.riskLevel}）`
   return first ? `${base}；${first.desc || first.content || ''}` : `${base}；${w.cropNote || '暂无额外提示'}`
 })
+
+const isSelected = (geoName: string) => selected.value?.geoName === geoName
 
 const renderChart = () => {
   if (!chartEl.value || !cities.value.length) return
   const data = cities.value.map((c) => ({
     name: c.geoName,
     value: c.diagnosisCount,
-    itemStyle: { areaColor: colorOf(c.diagnosisCount) }
+    itemStyle: {
+      areaColor: colorOf(c.diagnosisCount),
+      // 当前查看的州市用深描边标出，让「点哪看哪」有明确视觉反馈
+      ...(isSelected(c.geoName)
+        ? { borderColor: '#0d3a25', borderWidth: 2.4, shadowColor: 'rgba(13,58,37,.22)', shadowBlur: 9 }
+        : {})
+    }
   }))
   const option: any = {
     tooltip: {
@@ -105,6 +114,12 @@ const renderChart = () => {
     }]
   }
   if (!chart) chart = echarts.init(chartEl.value)
+  // setOption 不清除事件，先 off 再 on 保证重试/重绘时只有一份监听
+  chart.off('click')
+  chart.on('click', (p: any) => {
+    const c = cities.value.find((x) => x.geoName === p.name)
+    if (c) pickCity(c)
+  })
   chart.setOption(option, true)
 }
 
@@ -114,6 +129,8 @@ const pickCity = async (c: FarmMapCity) => {
   selected.value = c
   weather.value = null
   weatherLoading.value = true
+  // 立即刷新选中描边，不等天气返回
+  renderChart()
   try {
     weather.value = await api.weather(c.short, c.cropIds[0])
   } catch {
@@ -179,6 +196,17 @@ onBeforeUnmount(() => {
     <template v-else>
       <div class="farm-map__body">
         <div ref="chartEl" class="farm-map__chart"></div>
+        <!-- 与地图点击等价的州市切换入口：移动端/触屏点小区域不准时也能用 -->
+        <div class="farm-map__cities" role="group" aria-label="选择州市查看农情">
+          <button
+            v-for="c in cities"
+            :key="c.geoName"
+            type="button"
+            :class="{ 'is-active': isSelected(c.geoName), 'is-key': c.keyRegion }"
+            :aria-pressed="isSelected(c.geoName)"
+            @click="pickCity(c)"
+          >{{ c.short }}</button>
+        </div>
         <div class="farm-map__legend">
           <span>诊断量</span>
           <i v-for="(c, i) in ['#e9f1ec','#cfe5d8','#a7d2ba','#74b795','#3f8d66']" :key="i" :style="{ background: c }"></i>
@@ -199,7 +227,8 @@ onBeforeUnmount(() => {
           <div><dt>主栽作物</dt><dd>{{ selected.crops.join('、') || '暂无白名单数据' }}</dd></div>
           <div><dt>当前物候参考</dt><dd>{{ selected.phenology || '知识库未收录' }}</dd></div>
           <div><dt>栽培农时</dt><dd>{{ selected.season || '知识库未收录' }}</dd></div>
-          <div><dt>气象来源</dt><dd>{{ weather?.source || '读取中…' }}</dd></div>
+          <div><dt>气象来源</dt><dd>{{ weather?.source || (weatherLoading ? '读取中…' : '暂不可用') }}</dd></div>
+          <div><dt>数据更新时刻</dt><dd>{{ fmtTime(meta.updatedAt) }}</dd></div>
         </div>
         <p class="farm-detail__risk"><AppIcon name="info" :size="13" /> {{ riskText }}</p>
         <p class="farm-detail__hint">
@@ -228,6 +257,15 @@ onBeforeUnmount(() => {
 .farm-map__state button { margin-left: 8px; padding: 6px 12px; border: 1px solid var(--c-line); border-radius: 8px; background: #fff; cursor: pointer; }
 .farm-map__body { margin-top: 10px; }
 .farm-map__chart { width: 100%; height: 330px; }
+.farm-map__cities { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: thin; }
+.farm-map__cities button {
+  flex: none; padding: 5px 10px; min-height: 30px; border: 1px solid var(--c-line);
+  border-radius: 999px; background: #fff; color: var(--c-text-2); font-size: 11.5px;
+  white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s, color .15s;
+}
+.farm-map__cities button.is-key { border-color: var(--c-primary-100); color: var(--c-primary-700); }
+.farm-map__cities button.is-active { background: var(--c-primary-600); border-color: var(--c-primary-600); color: #fff; font-weight: 600; }
+.farm-map__cities button:focus-visible { outline: 2px solid var(--c-primary-600); outline-offset: 2px; }
 .farm-map__legend { display: flex; align-items: center; gap: 5px; justify-content: center; font-size: 11.5px; color: var(--c-text-3); }
 .farm-map__legend i { width: 20px; height: 9px; border-radius: 2px; display: block; }
 .farm-map__note { margin: 8px 0 0; text-align: center; font-size: 11.5px; color: var(--c-text-3); }
