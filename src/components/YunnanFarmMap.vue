@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 云南农情地图
- * 以云南 16 州市真实行政区边界（阿里云 DataV 公开 GeoJSON）为载体，
- * 叠加近 30 天「真实诊断量」与主栽作物。颜色只表示诊断量，不表示风险等级；
- * 样本不足的产区统一显示「监测中」，不为了好看伪造红色高风险。
+ * 农情地图（按地区自适应）
+ * - 云南 16 州市：叠加近 30 天真实诊断量，颜色只表示诊断量，不表示风险等级。
+ * - 其它省份：加载该省真实行政区划 GeoJSON 并高亮当前地区，可下钻到县区；
+ *   这些地区没有诊断量统计，颜色只用于定位，不伪造风险或疫情数据。
+ * 行政区划边界来自阿里云 DataV 公开 GeoJSON，气象来自 Open-Meteo。
  */
 import { ref, onMounted, onBeforeUnmount, computed, nextTick, watch } from 'vue'
 import echarts from '@/data/echarts'
@@ -11,7 +12,11 @@ import AppIcon from '@/components/AppIcon.vue'
 import api from '@/api'
 import { useAppStore } from '@/stores/app'
 import { CITY_TAG_NAME } from '@/data/cityCrops'
+import { provinceOfRegion } from '@/data/regions'
+import { PROVINCE_ADCODE, normRegion, findFeatureAdcode } from '@/data/geoAdcodes'
 import type { FarmMapCity, WeatherData } from '@/types'
+
+interface GeoFeature { properties: { adcode: number; name: string } }
 
 const props = defineProps<{ compact?: boolean }>()
 const store = useAppStore()
@@ -21,11 +26,20 @@ const meta = ref({ total: 0, days: 30, updatedAt: '', source: '', note: '' })
 const loading = ref(true)
 const loadError = ref('')
 const selected = ref<FarmMapCity | null>(null)
-/** city = 查看云南某州市；region = 查看当前切换的跨省地区（云南地图不覆盖） */
-const viewMode = ref<'city' | 'region'>('city')
+/** yunnan = 云南 16 州市业务图；province = 该省地级图；county = 该市县区图 */
+const mapMode = ref<'yunnan' | 'province' | 'county'>('yunnan')
+const geoName = ref('yunnan')
+const geoFeatures = ref<GeoFeature[]>([])
+const activeArea = ref('')
+const countyParent = ref('')
+const geoError = ref('')
+const geoCache = new Map<string, any>()
 const weather = ref<WeatherData | null>(null)
 const weatherLoading = ref(false)
 let chart: ReturnType<typeof echarts.init> | null = null
+/** 请求序号：快速切换地区时，只接受最新一次天气/地图响应，避免旧数据覆盖新视图 */
+let weatherSeq = 0
+let regionSeq = 0
 
 /** 同色系明度梯度：只表达诊断量，不使用红色风险色 */
 const colorOf = (n: number) => {
@@ -39,13 +53,19 @@ const colorOf = (n: number) => {
 const shortOf = (geoName: string) =>
   cities.value.find((c) => c.geoName === geoName)?.short || geoName
 
-/** 地图标签用州市短名，避免「大理白族」这类截断残留 */
-const labelOf = (geoName: string) =>
-  shortOf(geoName)
+/** 云南地图标签用州市短名，避免「大理白族」这类截断残留 */
+const labelOf = (name: string) =>
+  shortOf(name)
     .replace(/(壮族苗族|哈尼族彝族|傣族景颇族|傈僳族|藏族|彝族|傣族|白族)自治州$/, '')
     .replace(/自治州$/, '')
     .replace(/(壮族苗族|哈尼族彝族|傣族景颇族|傈僳族|藏族|彝族|傣族|白族)$/, '')
     .replace(/(州|市)$/, '')
+
+/** 跨省地图标签：去掉民族与行政后缀，过长再截断 */
+const shortGeoName = (name: string) => {
+  const n = normRegion(name)
+  return (n.length > 6 ? n.slice(0, 6) : n) || name
+}
 
 const fmtTime = (iso?: string) => {
   if (!iso) return '刚刚更新'
@@ -56,6 +76,11 @@ const fmtTime = (iso?: string) => {
 }
 
 const regionName = computed(() => store.region || '')
+const provinceName = computed(() => provinceOfRegion(regionName.value) || '')
+const provinceAdcode = computed(() => PROVINCE_ADCODE[provinceName.value] || 0)
+const isYunnan = computed(() => mapMode.value === 'yunnan')
+const hasYunnanData = computed(() => isYunnan.value && !!selected.value)
+
 /** 去掉「州/市/自治州」等后缀，用于「文山市 ↔ 文山州」这类同产区不同写法 */
 const normCity = (s: string) =>
   s.replace(/(白族自治州|壮族苗族|哈尼族彝族|傣族景颇族|彝族|傣族|白族|藏族|傈僳族)?(自治州|州|市)$/, '')
@@ -67,23 +92,47 @@ const cityForRegion = (region: string): FarmMapCity | null => {
     || cities.value.find((c) => normCity(c.short) === normCity(region))
     || null
 }
-const outsideYunnan = computed(() => viewMode.value === 'region')
 
-const detailTitle = computed(() =>
-  outsideYunnan.value ? regionName.value : (selected.value?.short || regionName.value)
-)
-const headSub = computed(() => outsideYunnan.value
-  ? `当前地区 ${regionName.value} 不在云南产区范围 · 地图展示云南 16 州市，下方可看当前地区农情`
-  : `16 州市产区 · 当前地区 ${regionName.value} · 点击州市查看天气、主栽作物与监测状态`)
+/** 在该省/该市 GeoJSON 中找当前地区对应的行政单元名 */
+const areaForRegion = (region: string): string => {
+  if (!region || !geoFeatures.value.length) return region
+  const n = normRegion(region)
+  return geoFeatures.value.find((f) => f.properties.name === region)?.properties.name
+    || geoFeatures.value.find((f) => normRegion(f.properties.name) === n)?.properties.name
+    || geoFeatures.value.find((f) => f.properties.name.includes(n) || normRegion(f.properties.name).includes(n))?.properties.name
+    || region
+}
 
-/** 详情字段统一产出：跨省地区不伪造诊断量、物候与农时 */
+const headTitle = computed(() => {
+  if (mapMode.value === 'province') return `${provinceName.value} · 行政区划图`
+  if (mapMode.value === 'county') return `${countyParent.value} · 县区图`
+  return '云南农情地图'
+})
+const headSub = computed(() => {
+  if (mapMode.value === 'province') return `当前地区 ${regionName.value} 已高亮 · 点击州市或下方标签查看当地气象`
+  if (mapMode.value === 'county') return `${countyParent.value} 下辖县区 · 点击县区查看当地气象`
+  return `16 州市产区 · 当前地区 ${regionName.value} · 点击州市查看天气、主栽作物与监测状态`
+})
+const regionNote = computed(() => {
+  if (geoError.value) return geoError.value
+  if (isYunnan.value) return ''
+  if (mapMode.value === 'county') {
+    return `已下钻到 ${countyParent.value} 下辖县区；县区暂无诊断量统计，颜色仅用于定位，气象来自真实接口，不代表风险等级。`
+  }
+  return `当前地区 ${regionName.value} 不在云南 16 州市范围，已切换到「${provinceName.value}」行政区划图并高亮当前地区；该地区暂无诊断量统计，颜色只用于定位，不伪造风险或疫情数据。`
+})
+
+const detailTitle = computed(() => selected.value?.short || activeArea.value || regionName.value)
+const monitoring = computed(() => (selected.value?.diagnosisCount || 0) < 5)
+
+/** 详情字段统一产出：非云南产区不伪造诊断量、物候与农时 */
 const detailRows = computed(() => {
   const src = weather.value?.source || (weatherLoading.value ? '读取中…' : '暂不可用')
   const updated = fmtTime(meta.value.updatedAt)
-  if (outsideYunnan.value) {
+  if (!hasYunnanData.value) {
     return [
-      { label: '真实诊断', value: '不计入云南 16 州市统计' },
-      { label: '代表作物', value: CITY_TAG_NAME[regionName.value] || '知识库未收录' },
+      { label: '真实诊断', value: '暂无该地区诊断量统计' },
+      { label: '代表作物', value: CITY_TAG_NAME[activeArea.value] || CITY_TAG_NAME[regionName.value] || '知识库未收录' },
       { label: '当前物候参考', value: '未收录该产区物候' },
       { label: '栽培农时', value: '未收录该产区农时' },
       { label: '气象来源', value: src },
@@ -101,8 +150,8 @@ const detailRows = computed(() => {
 })
 
 const detailHint = computed(() => {
-  if (outsideYunnan.value) {
-    return `当前地区 ${regionName.value} 不在云南 16 州市范围，地图颜色与诊断量只代表云南产区，不代表该地区。下方已切换为该地区真实气象与代表作物；未收录的物候、农时如实留空，不做推测。`
+  if (!hasYunnanData.value) {
+    return `该地图为公开行政区划边界，仅用于定位 ${activeArea.value || regionName.value}；系统没有该地区的诊断量、物候与农时数据，因此如实留空，不做推测。气象与风险指数来自真实接口，不代表当地疫情。`
   }
   const base = monitoring.value
     ? '该产区样本量不足，暂不发布分级预警，颜色保持中性。'
@@ -110,10 +159,9 @@ const detailHint = computed(() => {
   return `${base} 物候按当前月份与知识库栽培季节给出参考，不是实时田间观测；农时为知识库收录的栽培季节。`
 })
 
-const monitoring = computed(() => (selected.value?.diagnosisCount || 0) < 5)
 const riskText = computed(() => {
-  if (weatherLoading.value) return '正在读取该产区未来 7 天气象，请稍候…'
-  if (!weather.value) return '该产区气象暂时不可用，风险说明仅依据知识库与真实诊断量，不作分级预警。'
+  if (weatherLoading.value) return '正在读取该地区未来 7 天气象，请稍候…'
+  if (!weather.value) return '该地区气象暂时不可用，风险说明仅依据知识库与真实诊断量，不作分级预警。'
   const w = weather.value
   const first = (w.warnings || [])[0]
   const map: Record<string, string> = { low: '较低', medium: '中等', high: '偏高' }
@@ -121,47 +169,83 @@ const riskText = computed(() => {
   return first ? `${base}；${first.desc || first.content || ''}` : `${base}；${w.cropNote || '暂无额外提示'}`
 })
 
-const isSelected = (geoName: string) => selected.value?.geoName === geoName
+const isSelected = (name: string) => isYunnan.value
+  ? selected.value?.geoName === name
+  : normRegion(name) === normRegion(activeArea.value)
+
+const chipList = computed(() => isYunnan.value
+  ? cities.value.map((c) => ({ key: c.geoName, label: c.short, keyRegion: c.keyRegion }))
+  : geoFeatures.value.map((f) => ({ key: f.properties.name, label: shortGeoName(f.properties.name), keyRegion: false })))
+
+const drillAdcode = computed(() => mapMode.value === 'province'
+  ? findFeatureAdcode(geoFeatures.value, activeArea.value)
+  : null)
 
 const renderChart = () => {
-  if (!chartEl.value || !cities.value.length) return
-  const data = cities.value.map((c) => ({
-    name: c.geoName,
-    value: c.diagnosisCount,
-    itemStyle: {
-      areaColor: colorOf(c.diagnosisCount),
-      // 当前查看的州市用深描边标出，让「点哪看哪」有明确视觉反馈
-      ...(isSelected(c.geoName)
-        ? { borderColor: '#0d3a25', borderWidth: 2.4, shadowColor: 'rgba(13,58,37,.22)', shadowBlur: 9 }
-        : {})
+  if (!chartEl.value) return
+  const yunnan = isYunnan.value
+  const names = yunnan
+    ? cities.value.map((c) => c.geoName)
+    : geoFeatures.value.map((f) => f.properties.name)
+  if (!names.length) return
+  const data = names.map((name) => {
+    if (yunnan) {
+      const c = cities.value.find((x) => x.geoName === name)!
+      return {
+        name,
+        value: c.diagnosisCount,
+        itemStyle: {
+          areaColor: colorOf(c.diagnosisCount),
+          ...(isSelected(name)
+            ? { borderColor: '#0d3a25', borderWidth: 2.4, shadowColor: 'rgba(13,58,37,.22)', shadowBlur: 9 }
+            : {})
+        }
+      }
     }
-  }))
+    const active = isSelected(name)
+    return {
+      name,
+      value: active ? 1 : 0,
+      itemStyle: {
+        areaColor: active ? '#a7d2ba' : '#e9f1ec',
+        ...(active
+          ? { borderColor: '#0d3a25', borderWidth: 2.2, shadowColor: 'rgba(13,58,37,.2)', shadowBlur: 8 }
+          : {})
+      }
+    }
+  })
   const option: any = {
     tooltip: {
       trigger: 'item',
       formatter: (p: any) => {
-        const c = cities.value.find((x) => x.geoName === p.name)
-        if (!c) return p.name
-        return `<strong>${c.short}</strong><br/>近 ${meta.value.days} 天真实诊断 ${c.diagnosisCount} 次<br/>主栽：${c.crops.join('、') || '暂无白名单数据'}<br/><span style="color:#6b7873">点击查看天气与农情</span>`
+        if (yunnan) {
+          const c = cities.value.find((x) => x.geoName === p.name)
+          if (!c) return p.name
+          return `<strong>${c.short}</strong><br/>近 ${meta.value.days} 天真实诊断 ${c.diagnosisCount} 次<br/>主栽：${c.crops.join('、') || '暂无白名单数据'}<br/><span style="color:#6b7873">点击查看天气与农情</span>`
+        }
+        return `<strong>${p.name}</strong><br/><span style="color:#6b7873">点击查看该地区气象与农情</span>`
       }
     },
     series: [{
       type: 'map',
-      map: 'yunnan',
+      map: geoName.value,
       roam: false,
-      zoom: 1.3,
+      zoom: yunnan ? 1.3 : 1.15,
       selectedMode: false,
-      // 分层注记：主推产区加「主推产区」小徽标，其余州市保持普通注记
       label: {
         show: true,
         fontSize: props.compact ? 9 : 11,
         color: '#254a38',
         formatter: (p: any) => {
-          const c = cities.value.find((x) => x.geoName === p.name)
-          return c?.keyRegion ? `{key|${labelOf(p.name)}}\n{sub|主推产区}` : labelOf(p.name)
+          if (yunnan) {
+            const c = cities.value.find((x) => x.geoName === p.name)
+            return c?.keyRegion ? `{key|${labelOf(p.name)}}\n{sub|主推产区}` : labelOf(p.name)
+          }
+          return isSelected(p.name) ? `{cur|${shortGeoName(p.name)}}` : shortGeoName(p.name)
         },
         rich: {
           key: { fontSize: props.compact ? 10 : 12, fontWeight: 700, color: '#0d3a25', lineHeight: 15 },
+          cur: { fontSize: props.compact ? 10 : 12, fontWeight: 700, color: '#0d3a25' },
           sub: {
             fontSize: props.compact ? 8 : 9, color: '#2f7657', backgroundColor: '#eef6f1',
             padding: [2, 4], borderRadius: 3, lineHeight: 13
@@ -174,50 +258,140 @@ const renderChart = () => {
     }]
   }
   if (!chart) chart = echarts.init(chartEl.value)
-  // setOption 不清除事件，先 off 再 on 保证重试/重绘时只有一份监听
+  // setOption 不清除事件，先 off 再 on 保证重绘时只有一份监听
   chart.off('click')
   chart.on('click', (p: any) => {
-    const c = cities.value.find((x) => x.geoName === p.name)
-    if (c) pickCity(c)
+    if (isYunnan.value) {
+      const c = cities.value.find((x) => x.geoName === p.name)
+      if (c) pickCity(c)
+    } else {
+      pickArea(p.name)
+    }
   })
   chart.setOption(option, true)
 }
 
 const onResize = () => chart?.resize()
 
-const pickCity = async (c: FarmMapCity) => {
-  viewMode.value = 'city'
-  selected.value = c
+const fetchGeo = async (key: string, url: string) => {
+  if (geoCache.has(key)) return geoCache.get(key)
+  const r = await fetch(url)
+  if (!r.ok) throw new Error('行政区划边界数据不可用')
+  const geo = await r.json()
+  if (!geo?.features?.length) throw new Error('该行政区暂无下辖边界数据')
+  geoCache.set(key, geo)
+  return geo
+}
+
+const loadWeather = async (name: string, cropId?: string) => {
+  const seq = ++weatherSeq
   weather.value = null
   weatherLoading.value = true
-  // 立即刷新选中描边，不等天气返回
-  renderChart()
   try {
-    weather.value = await api.weather(c.short, c.cropIds[0])
+    const w = await api.weather(name, cropId)
+    if (seq === weatherSeq) weather.value = w
   } catch {
-    weather.value = null
+    if (seq === weatherSeq) weather.value = null
   } finally {
-    weatherLoading.value = false
+    if (seq === weatherSeq) weatherLoading.value = false
   }
 }
 
-/** 地区切换后同步视图：云南州市定位到地图；跨省地区切到「当前地区」农情卡 */
+const pickCity = async (c: FarmMapCity) => {
+  selected.value = c
+  activeArea.value = ''
+  renderChart()
+  return loadWeather(c.short, c.cropIds[0])
+}
+
+/** 非云南产区：点击行政单元后取该地区真实气象，不伪造诊断量 */
+const pickArea = async (name: string) => {
+  activeArea.value = name
+  selected.value = null
+  renderChart()
+  return loadWeather(name)
+}
+
+const setYunnan = () => {
+  mapMode.value = 'yunnan'
+  geoName.value = 'yunnan'
+  geoFeatures.value = []
+  countyParent.value = ''
+  geoError.value = ''
+}
+
+/** 切换到当前地区所在省的行政区划图并高亮当前地区 */
+const setProvince = async (seq = ++regionSeq) => {
+  const code = provinceAdcode.value
+  if (!code) {
+    geoError.value = `暂无「${provinceName.value}」的行政区划边界数据，已回退到云南农情地图；下方详情仍为当前地区 ${regionName.value} 的真实气象。`
+    setYunnan()
+    selected.value = null
+    activeArea.value = regionName.value
+    renderChart()
+    return pickArea(regionName.value)
+  }
+  const key = `prov-${code}`
+  try {
+    const geo = await fetchGeo(key, `/geo/provinces/${code}_full.json`)
+    if (seq !== regionSeq) return
+    echarts.registerMap(key, geo)
+    mapMode.value = 'province'
+    geoName.value = key
+    geoFeatures.value = geo.features
+    countyParent.value = ''
+    geoError.value = ''
+    selected.value = null
+    activeArea.value = areaForRegion(regionName.value)
+    renderChart()
+    return pickArea(activeArea.value)
+  } catch (e) {
+    if (seq !== regionSeq) return
+    geoError.value = `${(e as Error).message || '行政区划图加载失败'}，已回退到云南农情地图；下方详情仍为当前地区 ${regionName.value} 的真实气象。`
+    setYunnan()
+    selected.value = null
+    activeArea.value = regionName.value
+    renderChart()
+    return pickArea(regionName.value)
+  }
+}
+
+/** 下钻到当前地区下辖县区 */
+const drillDown = async () => {
+  const code = drillAdcode.value
+  if (!code) return
+  const seq = ++regionSeq
+  countyParent.value = activeArea.value
+  const key = `city-${code}`
+  try {
+    const geo = await api.cityGeo(code)
+    if (seq !== regionSeq) return
+    echarts.registerMap(key, geo as any)
+    mapMode.value = 'county'
+    geoName.value = key
+    geoFeatures.value = geo.features
+    geoError.value = ''
+    renderChart()
+    await pickArea(geo.features[0]?.properties?.name || countyParent.value)
+  } catch (e) {
+    geoError.value = `${(e as Error).message || '县区数据加载失败'}，已保留省级行政区划图。`
+    countyParent.value = ''
+  }
+}
+
+const backToProvince = () => setProvince()
+
+/** 地区切换后同步地图：云南州市定位到业务图；跨省地区切到对应省份行政区划图 */
 const syncRegion = async () => {
   if (!cities.value.length) return
+  const seq = ++regionSeq
   const c = cityForRegion(regionName.value)
-  if (c) return pickCity(c)
-  viewMode.value = 'region'
-  selected.value = null
-  weather.value = null
-  weatherLoading.value = true
-  renderChart()
-  try {
-    weather.value = await api.weather(regionName.value)
-  } catch {
-    weather.value = null
-  } finally {
-    weatherLoading.value = false
+  if (c) {
+    setYunnan()
+    renderChart()
+    return pickCity(c)
   }
+  return setProvince(seq)
 }
 
 const load = async () => {
@@ -234,10 +408,7 @@ const load = async () => {
       source: mapRes.source, note: mapRes.note
     }
     echarts.registerMap('yunnan', geo)
-    // 默认跟随当前地区；跨省地区由 syncRegion 切到「当前地区」视图
-    const initial = cityForRegion(regionName.value)
-    selected.value = initial || mapRes.cities.find((c) => c.short === '文山州') || mapRes.cities[0] || null
-    viewMode.value = initial ? 'city' : 'region'
+    geoCache.set('yunnan', geo)
   } catch (e) {
     loadError.value = (e as Error).message || '农情地图加载失败'
   } finally {
@@ -246,11 +417,10 @@ const load = async () => {
   // 图表容器在 v-else 分支，必须等 loading 落地、DOM 更新后再 init
   await nextTick()
   await new Promise((r) => requestAnimationFrame(() => r(null)))
-  renderChart()
   await syncRegion()
 }
 
-// 顶部「切换地区」后必须跟着变，不能停留在文山州
+// 顶部「切换地区」后地图与详情必须跟着变
 watch(regionName, () => { if (!loading.value) syncRegion() })
 
 onMounted(() => {
@@ -268,10 +438,18 @@ onBeforeUnmount(() => {
   <section class="farm-map" :class="{ 'is-compact': compact }">
     <header class="farm-map__head">
       <div>
-        <h2><AppIcon name="map-pin" :size="16" /> 云南农情地图</h2>
+        <h2><AppIcon name="map-pin" :size="16" /> {{ headTitle }}</h2>
         <p>{{ headSub }}</p>
       </div>
-      <span class="farm-map__time">{{ fmtTime(meta.updatedAt) }}</span>
+      <div class="farm-map__head-right">
+        <button v-if="mapMode === 'county'" class="farm-map__back" type="button" @click="backToProvince">
+          <AppIcon name="arrow-left" :size="12" /> 返回省级
+        </button>
+        <button v-else-if="drillAdcode" class="farm-map__drill" type="button" @click="drillDown">
+          查看 {{ activeArea }} 下辖县区 <AppIcon name="arrow-right" :size="12" />
+        </button>
+        <span class="farm-map__time">{{ fmtTime(meta.updatedAt) }}</span>
+      </div>
     </header>
 
     <div v-if="loading" class="farm-map__state">正在加载产区数据与地图…</div>
@@ -279,37 +457,40 @@ onBeforeUnmount(() => {
       {{ loadError }} <button @click="load">重试</button>
     </div>
     <template v-else>
-      <!-- 当前地区不属于云南 16 州市时给明确解释，避免「切了地区地图没反应」 -->
-      <div v-if="outsideYunnan" class="farm-map__region-note">
+      <div v-if="regionNote" class="farm-map__region-note" :class="{ 'is-warn': !!geoError }">
         <AppIcon name="info" :size="13" />
-        当前地区 <strong>{{ regionName }}</strong> 不在云南 16 州市范围，地图展示的是云南产区农情；下方详情已切换为该地区农情，点击州市仍可查看云南产区。
+        <span>{{ regionNote }}</span>
       </div>
       <div class="farm-map__body">
         <div ref="chartEl" class="farm-map__chart"></div>
-        <!-- 与地图点击等价的州市切换入口：移动端/触屏点小区域不准时也能用 -->
-        <div class="farm-map__cities" role="group" aria-label="选择州市查看农情">
+        <!-- 与地图点击等价的切换入口：移动端/触屏点小区域不准时也能用 -->
+        <div class="farm-map__cities" role="group" aria-label="选择行政区查看农情">
           <button
-            v-for="c in cities"
-            :key="c.geoName"
+            v-for="c in chipList"
+            :key="c.key"
             type="button"
-            :class="{ 'is-active': isSelected(c.geoName), 'is-key': c.keyRegion }"
-            :aria-pressed="isSelected(c.geoName)"
-            @click="pickCity(c)"
-          >{{ c.short }}</button>
+            :class="{ 'is-active': isSelected(c.key), 'is-key': c.keyRegion }"
+            :aria-pressed="isSelected(c.key)"
+            @click="isYunnan ? pickCity(cities.find((x) => x.geoName === c.key)!) : pickArea(c.key)"
+          >{{ c.label }}</button>
         </div>
-        <div class="farm-map__legend">
+        <div v-if="isYunnan" class="farm-map__legend">
           <span>诊断量</span>
           <i v-for="(c, i) in ['#e9f1ec','#cfe5d8','#a7d2ba','#74b795','#3f8d66']" :key="i" :style="{ background: c }"></i>
           <span>少 → 多</span>
         </div>
-        <p class="farm-map__note">颜色仅表示近 {{ meta.days }} 天真实诊断量，不代表风险等级；示例与演示数据不计入。</p>
+        <p class="farm-map__note">
+          {{ isYunnan
+            ? `颜色仅表示近 ${meta.days} 天真实诊断量，不代表风险等级；示例与演示数据不计入。`
+            : '该地区暂无诊断量统计，颜色仅标注当前查看区域，不代表风险等级；气象来自 Open-Meteo 真实接口。' }}
+        </p>
       </div>
 
-      <!-- 州市 / 当前地区详情：字段统一由 detailRows 产出，杜绝切地区后仍显示文山州 -->
-      <div v-if="selected || outsideYunnan" class="farm-detail">
+      <!-- 详情：字段统一由 detailRows 产出，不伪造诊断量/物候/农时 -->
+      <div v-if="selected || activeArea" class="farm-detail">
         <div class="farm-detail__head">
           <strong>{{ detailTitle }}</strong>
-          <template v-if="!outsideYunnan">
+          <template v-if="hasYunnanData">
             <span v-if="selected?.keyRegion" class="is-key">主推产区</span>
             <span :class="{ 'is-monitor': monitoring }">{{ monitoring ? '监测中' : '已有样本' }}</span>
           </template>
@@ -336,7 +517,15 @@ onBeforeUnmount(() => {
 .farm-map__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .farm-map__head h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; color: var(--c-text-1); }
 .farm-map__head p { margin: 5px 0 0; font-size: 12px; color: var(--c-text-3); }
-.farm-map__time { flex: none; font-size: 11.5px; color: var(--c-text-3); }
+.farm-map__head-right { display: flex; align-items: center; gap: 10px; flex: none; }
+.farm-map__drill, .farm-map__back {
+  display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px;
+  border: 1px solid var(--c-primary-100); border-radius: 999px;
+  background: var(--c-primary-50); color: var(--c-primary-700); font-size: 11.5px; cursor: pointer;
+}
+.farm-map__drill:hover, .farm-map__back:hover { background: var(--c-primary-100); }
+.farm-map__drill:focus-visible, .farm-map__back:focus-visible { outline: 2px solid var(--c-primary-600); outline-offset: 2px; }
+.farm-map__time { font-size: 11.5px; color: var(--c-text-3); }
 .farm-map__state { padding: 48px 10px; text-align: center; font-size: 13px; color: var(--c-text-3); }
 .farm-map__state--err { color: var(--c-danger); }
 .farm-map__state button { margin-left: 8px; padding: 6px 12px; border: 1px solid var(--c-line); border-radius: 8px; background: #fff; cursor: pointer; }
@@ -345,8 +534,8 @@ onBeforeUnmount(() => {
   border: 1px solid var(--c-line-soft); border-radius: 10px;
   background: var(--c-bg-muted); color: var(--c-text-2); font-size: 12px; line-height: 1.6;
 }
+.farm-map__region-note.is-warn { background: var(--c-warning-bg); border-color: var(--c-warning-bg); }
 .farm-map__region-note svg { flex: none; margin-top: 2px; color: var(--c-primary-600); }
-.farm-map__region-note strong { color: var(--c-primary-700); }
 .farm-map__body { margin-top: 10px; }
 .farm-map__chart { width: 100%; height: 330px; }
 .farm-map__cities { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: thin; }
@@ -375,6 +564,8 @@ onBeforeUnmount(() => {
 .farm-detail__hint { margin: 8px 0 0; font-size: 11.5px; line-height: 1.65; color: var(--c-text-3); }
 .is-compact .farm-map__chart { height: 280px; }
 @media (max-width: 480px) {
+  .farm-map__head { flex-wrap: wrap; }
+  .farm-map__head-right { width: 100%; justify-content: space-between; }
   .farm-map__chart { height: 280px; }
   .farm-detail__grid { gap: 8px; }
 }

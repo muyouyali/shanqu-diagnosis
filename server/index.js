@@ -260,6 +260,27 @@ app.get('/api/geo/ip', async (req, res) => {
   }
 })
 
+// 县区级行政区边界按需代理：前端下钻时不必依赖浏览器直连第三方
+const cityGeoCache = new Map()
+app.get('/api/geo/city/:adcode', async (req, res) => {
+  const code = String(req.params.adcode || '')
+  if (!/^\d{6}$/.test(code)) return res.status(400).json({ error: '无效的行政区划代码' })
+  const hit = cityGeoCache.get(code)
+  if (hit && Date.now() - hit.at < 24 * 60 * 60 * 1000) return res.json(hit.data)
+  try {
+    const r = await fetch(`https://geo.datav.aliyun.com/areas_v3/bound/${code}_full.json`, {
+      signal: AbortSignal.timeout(8000)
+    })
+    if (!r.ok) return res.status(502).json({ error: '该行政区暂无边界数据' })
+    const data = await r.json()
+    if (!data?.features?.length) return res.status(502).json({ error: '该行政区暂无下辖边界数据' })
+    cityGeoCache.set(code, { at: Date.now(), data })
+    res.json(data)
+  } catch {
+    res.status(502).json({ error: '行政区边界数据暂时不可用，请稍后重试' })
+  }
+})
+
 // 坐标 → 地名反查中转：服务端直连免费服务，绕过浏览器网络限制
 app.get('/api/geo/reverse', async (req, res) => {
   const lat = Number(req.query.lat)

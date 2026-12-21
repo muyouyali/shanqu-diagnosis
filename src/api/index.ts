@@ -340,6 +340,11 @@ export const api = {
   /** 云南农情地图：16 州市真实诊断量、主栽作物与更新时刻 */
   farmMap: () => http.get<FarmMapResponse>('/farm-map').then((r) => r.data),
 
+  /** 县区级行政区边界：下钻地图时按需加载 */
+  cityGeo: (adcode: number) =>
+    http.get<{ type: string; features: { properties: { adcode: number; name: string } }[] }>(`/geo/city/${adcode}`)
+      .then((r) => r.data),
+
   /** 首页今日农事待办 */
   careToday: () =>
     http.get<{ date: string; items: CareTodayItem[] }>('/care-plans/today/mine').then((r) => r.data),
