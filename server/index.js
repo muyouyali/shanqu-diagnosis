@@ -22,6 +22,8 @@ import { getWeatherForecast, executeTool, runWithTools, TOOL_DEFINITIONS } from 
 import { buildQAPrompt, buildReviewPrompt, buildAlertPrompt, CROP_NAME } from './ai/prompts.js'
 import { runDiagnosisWorkflow, EVAL_ABLATION } from './agents/workflow.js'
 import { buildCarePlan, VALID_CARE_STATUS } from './care-plan.js'
+import { buildPreventionAdvice, pickCropForRegion } from './prevention.js'
+import { buildOutcomeEntry, OUTCOME_NOTE, OUTCOME_STATUS_TEXT } from './outcome-feedback.js'
 import { maybeAutoReview } from './auto-review.js'
 import * as store from './store.js'
 
@@ -163,6 +165,15 @@ const effectiveRole = (user) => {
 }
 
 /**
+ * 记录来源的服务端裁决：评审专用账号的诊断归入 demo 口径，
+ * 评委可以完整体验 AI 主链路，但不会把演示操作计入真实样本与区域预警。
+ */
+const resolveRecordSource = (req, raw) => {
+  const u = store.getUserByToken(extractToken(req))
+  return u?.isReviewer === true ? 'demo' : store.normalizeSource(raw)
+}
+
+/**
  * 服务端角色矩阵（默认拒绝）。
  * 前端路由守卫只是体验层，权限一律在服务端裁决；命中管理接口的访问写审计日志。
  * 破坏性运维（删除/清空/重置/公告发布）仅 admin；演示专家账号对这些接口只读。
@@ -191,7 +202,10 @@ const ROLE_MATRIX = [
   { pattern: /^\/crops\/submissions\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
   { pattern: /^\/kb\/ai-entries\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
   { pattern: /^\/messages\/sent\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
-  { pattern: /^\/messages$/, methods: ['POST'], roles: ['expert', 'admin'] }
+  { pattern: /^\/messages$/, methods: ['POST'], roles: ['expert', 'admin'] },
+  // 转归回流审核：候选列表与审核写入仅专家/管理员
+  { pattern: /^\/outcome-feedback$/, methods: ['GET'], roles: ['expert', 'admin'] },
+  { pattern: /^\/outcome-feedback\/\d+\/review$/, methods: ['POST'], roles: ['expert', 'admin'] }
 ]
 
 app.use('/api', (req, res, next) => {
@@ -676,7 +690,7 @@ app.post('/api/diagnose/submit', (req, res) => {
       if (task?.cancelled) return // 已取消：不落库、不占用演示数据
       const record = store.createRecord({
         // 来源定稿：站内示例/演示数据单独标记，不污染真实统计与预警
-        source: store.normalizeSource(body.source),
+        source: resolveRecordSource(req, body.source),
         userId: body.userId || 'guest',
         cropId: body.cropId,
         cropName: result.cropName,
@@ -789,7 +803,7 @@ app.post('/api/diagnose', async (req, res) => {
 
     // 落库：原图仅存会话，记录里保留小缩略图供刷新/档案回看
     const record = store.createRecord({
-      source: store.normalizeSource(source),
+      source: resolveRecordSource(req, source),
       userId: userId || 'guest',
       cropId,
       cropName: result.cropName,
@@ -862,6 +876,38 @@ app.get('/api/weather', async (req, res) => {
     res.json(data)
   } catch (e) {
     res.status(500).json({ error: '天气查询失败' })
+  }
+})
+
+/**
+ * 个性化预防建议（报告 6.2 尾段）
+ * 因子：海拔 / 季节物候 / 连续降雨 / 湿度温度 + 真实气象 + 本地知识库预防措施。
+ * 全部为确定性规则，每条建议带触发因子与来源，不做区域疫情评级、不生成药剂剂量。
+ */
+app.get('/api/prevention', async (req, res) => {
+  const region = String(req.query.region || '文山市')
+  const cropId = req.query.cropId ? String(req.query.cropId) : ''
+  const province = provinceOf(region) || ''
+  const cityIds = CITY_CROPS[region] || []
+  const provIds = CITY_CROPS_PROVINCE[province] || []
+  const crop = pickCropForRegion(cropId, cityIds, provIds)
+  const key = `${region}|${crop?.id || ''}`
+  try {
+    let weather = weatherCache.get(key)
+    if (!weather || Date.now() - weather.at >= 10 * 60 * 1000) {
+      weather = { at: Date.now(), data: await getWeatherForecast(region, crop?.id || null) }
+      weatherCache.set(key, weather)
+    }
+    const data = buildPreventionAdvice({
+      crop,
+      region,
+      altitude: req.query.altitude ? String(req.query.altitude) : '',
+      weather: weather.data
+    })
+    res.json(data)
+  } catch (e) {
+    console.warn('[prevention] 生成失败:', e.message)
+    res.status(500).json({ error: '预防建议生成失败，请稍后重试' })
   }
 })
 
@@ -1227,11 +1273,11 @@ const publicExpert = (e) => ({
   role: 'expert'
 })
 
-/** 测试/临时账号不进入公开目录 */
+/** 测试/临时/评审体验账号不进入公开目录，避免评委被当成可咨询专家 */
 const isTestExpert = (e) => {
   const name = String(e.nickname || e.account || '')
-  return e.isTest === true || e.isDemo === true ||
-    /测试|临时|边界|test|demo|临时专家/i.test(name)
+  return e.isTest === true || e.isDemo === true || e.isReviewer === true ||
+    /测试|临时|边界|评审|test|demo|临时专家/i.test(name)
 }
 
 /** 专家团队列表：按作物与地区计算匹配度排序 */
@@ -1578,6 +1624,140 @@ app.get('/api/follow-ups', (req, res) => {
   res.json({ items })
 })
 
+// ==================== 转归回流知识库（农户授权 → 专家审核 → 并入检索语料） ====================
+/** 响应白名单 DTO：不下发图片 base64、账号等敏感字段 */
+const publicOutcome = (x) => ({
+  id: x.id,
+  followUpId: x.followUpId,
+  recordId: x.recordId,
+  userId: x.userId,
+  cropName: x.cropName || '',
+  diseaseName: x.diseaseName || '',
+  region: x.region || '',
+  change: x.change,
+  changeText: x.changeText || '',
+  note: x.note || '',
+  careStatus: x.careStatus || '',
+  status: x.status,
+  statusText: OUTCOME_STATUS_TEXT[x.status] || x.status,
+  consentAt: x.consentAt || x.createdAt || '',
+  reviewedAt: x.reviewedAt || '',
+  reviewer: x.reviewer || '',
+  reviewNote: x.reviewNote || '',
+  entryId: x.entryId || '',
+  createdAt: x.createdAt
+})
+
+/** 汇总 7 天处置计划执行状态，作为转归反馈的可核对事实 */
+const careStatusText = (plan) => {
+  if (!plan || !Array.isArray(plan.items)) return ''
+  const c = { done: 0, delayed: 0, question: 0, pending: 0 }
+  for (const d of plan.items) if (c[d.status] !== undefined) c[d.status]++
+  return `7 天内已完成 ${c.done} 天、推迟 ${c.delayed} 天、有疑问 ${c.question} 天、未处理 ${c.pending} 天`
+}
+
+/** 农户显式授权：把一条复诊转归提交为候选，默认不入库 */
+app.post('/api/outcome-feedback/consent', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const { followUpId } = req.body || {}
+  // 对象级归属校验：只能授权自己的复诊记录
+  const f = store.listFollowUps({ userId: user.id }).find((x) => String(x.id) === String(followUpId))
+  if (!f) return res.status(404).json({ error: '复诊记录不存在或不属于当前账号' })
+  const rec = store.getRecord(f.recordId)
+  const plan = store.getCarePlan(f.recordId, user.id)
+  const { item, duplicated } = store.saveOutcomeFeedback({
+    followUpId: f.id,
+    recordId: f.recordId,
+    userId: user.id,
+    cropName: f.cropName || '',
+    diseaseName: f.diseaseName || '',
+    region: rec?.region || '',
+    change: f.change,
+    changeText: f.changeText || '',
+    note: f.note || '',
+    careStatus: careStatusText(plan),
+    status: 'pending',
+    consentAt: new Date().toISOString()
+  })
+  if (!duplicated) {
+    // 通知专家审核（标题带 id 避免被系统公告去重规则合并）
+    for (const id of store.listExpertIds().filter((x) => x !== store.REVIEWER_ID)) {
+      store.createMessage({
+        userId: id,
+        from: 'system',
+        fromName: '知识库回流',
+        title: `转归反馈待审核 #${item.id}`,
+        content: `${item.cropName} · ${item.diseaseName}：农户${item.changeText}，已授权用于知识库回流。请在「人工复核 - 转归回流」中审核；未审核前不进入知识库。`
+      })
+    }
+  }
+  res.json({ ok: true, item: publicOutcome(item), note: OUTCOME_NOTE })
+})
+
+/** 农户：我的授权回流记录 */
+app.get('/api/outcome-feedback/mine', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  res.json({
+    items: store.listOutcomeFeedback({ userId: user.id }).map(publicOutcome),
+    note: OUTCOME_NOTE
+  })
+})
+
+/** 专家/管理员：回流候选列表（ROLE_MATRIX 已做角色裁决） */
+app.get('/api/outcome-feedback', (req, res) => {
+  const status = ['pending', 'approved', 'rejected'].includes(String(req.query.status || ''))
+    ? String(req.query.status)
+    : 'pending'
+  res.json({
+    items: store.listOutcomeFeedback({ status }).map(publicOutcome),
+    note: '审核标记只表示经过人工复核，不代表模型评测金标准；未审核候选不进入检索语料，也不计入真实诊断统计。'
+  })
+})
+
+/** 专家/管理员：审核通过才并入检索语料并回填条目；驳回则不入库 */
+app.post('/api/outcome-feedback/:id/review', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const { decision, note } = req.body || {}
+  if (!['approve', 'reject'].includes(String(decision))) {
+    return res.status(400).json({ error: '请选择通过或驳回' })
+  }
+  const it = store.getOutcomeFeedback(req.params.id)
+  if (!it) return res.status(404).json({ error: '回流候选不存在' })
+  if (it.status !== 'pending') return res.status(409).json({ error: '该候选已审核，不能重复处理' })
+
+  const reviewedAt = new Date().toISOString()
+  const reviewer = user.nickname || user.account
+  const reviewNote = String(note || '').trim().slice(0, 300)
+  let registered = 0
+  let patch = { reviewedAt, reviewer, reviewNote }
+
+  if (decision === 'approve') {
+    const approved = { ...it, ...patch, status: 'approved' }
+    const entry = buildOutcomeEntry(approved)
+    registered = registerCommunityDiseases([entry])
+    patch = { ...patch, status: 'approved', entry, entryId: entry.id }
+    console.info('[audit] 转归回流审核通过并入库', { id: it.id, by: reviewer, entryId: entry.id, registered })
+  } else {
+    patch = { ...patch, status: 'rejected' }
+    console.info('[audit] 转归回流审核驳回', { id: it.id, by: reviewer })
+  }
+
+  const updated = store.updateOutcomeFeedback(it.id, patch)
+  store.createMessage({
+    userId: it.userId,
+    from: 'system',
+    fromName: '知识库回流',
+    title: `转归反馈${decision === 'approve' ? '已通过审核' : '未通过审核'} #${it.id}`,
+    content: decision === 'approve'
+      ? `您授权的「${it.cropName}·${it.diseaseName}」处置转归已经 ${reviewer} 审核并并入检索语料，标注为经审核的处置转归反馈；不代表诊断准确率或评测金标准。${reviewNote ? '审核意见：' + reviewNote : ''}`
+      : `您授权的处置转归未通过审核，未并入知识库。${reviewNote ? '原因：' + reviewNote : '可补充复诊照片与备注后重新授权。'}`
+  })
+  res.json({ ok: true, item: publicOutcome(updated), registered })
+})
+
 /** 专家：删除复核工单（仅本人已处理的工单可删，队列清理用） */
 app.delete('/api/review-requests/:id', (req, res) => {
   const user = requireUser(req, res)
@@ -1633,7 +1813,8 @@ let communityRegistered = 0
 try {
   communityRegistered = registerCommunityDiseases([
     ...store.listApprovedDiseaseSamples().map((s) => s.entry),
-    ...store.listAiKbEntries().flatMap((e) => e.diseases || [])
+    ...store.listAiKbEntries().flatMap((e) => e.diseases || []),
+    ...store.listApprovedOutcomeFeedback().map((x) => x.entry)
   ])
   if (communityRegistered) console.log(`[kb] 已并入 ${communityRegistered} 条社区共建/AI 补全病害条目`)
 } catch (e) {
@@ -1962,6 +2143,30 @@ app.post('/api/auth/demo', (req, res) => {
   }
   const token = store.createSession(user.id)
   res.json({ ok: true, token, user: store.publicUser(user) })
+})
+
+/**
+ * 评审专用账号一键登录（赛事材料清单 10）
+ * - 无需手机号、无需注册、无需密码；口令可选，配置 REVIEW_ACCESS_CODE 后启用
+ * - 账号与演示农户/专家分开，不污染演示档案；诊断记入 demo 口径，不影响真实统计
+ * - role=expert 仅用于让评委打开农技站后台看闭环，破坏性运维仍由 admin 独占
+ * - 不进入 /api/experts 公开目录，避免被当成可咨询的专家
+ */
+app.post('/api/auth/reviewer', (req, res) => {
+  const expected = String(process.env.REVIEW_ACCESS_CODE || '').trim()
+  if (expected && String(req.body?.code || '').trim() !== expected) {
+    return res.status(401).json({ error: '评审口令不正确', codeRequired: true })
+  }
+  const reviewer = store.getReviewer()
+  if (!reviewer) return res.status(503).json({ error: '评审账号未初始化，请重启服务或执行演示数据重置' })
+  const token = store.createSession(reviewer.id)
+  console.info('[auth] 评审专用账号登录', { at: new Date().toISOString() })
+  res.json({
+    ok: true,
+    token,
+    user: { ...store.publicUser(reviewer), canManage: false },
+    note: '评审专用账号：可查看农户端主流程与专家后台；诊断记录归入演示口径，不计入真实样本统计。'
+  })
 })
 
 // ==================== 多方式登录：验证码 / 快捷登录注册 / 模拟 OAuth ====================

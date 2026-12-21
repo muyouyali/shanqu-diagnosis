@@ -7,16 +7,22 @@ import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import LesionAnnotator from '@/components/LesionAnnotator.vue'
 import { useAppStore } from '@/stores/app'
-import type { ReviewRequest, Consult, LesionBox, VerifiedCase } from '@/types'
+import type { ReviewRequest, Consult, LesionBox, VerifiedCase, OutcomeFeedbackItem } from '@/types'
 import { fmtDateTime } from '@/data/time'
 import { KB_STATIC } from '@/data/crops-static'
 
 const store = useAppStore()
-const tab = ref<'review' | 'consult' | 'cases'>('review')
+const tab = ref<'review' | 'consult' | 'cases' | 'outcome'>('review')
 const reviews = ref<ReviewRequest[]>([])
 const consults = ref<Consult[]>([])
 const cases = ref<VerifiedCase[]>([])
 const caseNote = ref('')
+/* 转归回流：农户授权候选，审核通过才并入知识库检索语料 */
+const outcomes = ref<OutcomeFeedbackItem[]>([])
+const outcomeNote = ref('')
+const outcomeStatus = ref<'pending' | 'approved' | 'rejected'>('pending')
+const outcomeNotes = ref<Record<number, string>>({})
+const outcomeBusy = ref<number | null>(null)
 const loading = ref(true)
 
 /* 处理弹层 */
@@ -218,6 +224,34 @@ const loadCases = async () => {
   } catch { /* 案例列表加载失败不阻塞复核主流程 */ }
 }
 
+const loadOutcomes = async () => {
+  try {
+    const r = await api.outcomeFeedback(outcomeStatus.value)
+    outcomes.value = r.items
+    outcomeNote.value = r.note
+  } catch { /* 回流候选加载失败不阻塞复核主流程 */ }
+}
+
+/** 审核通过才入库；驳回需留下原因，方便农户补充材料后重新授权 */
+const reviewOutcome = async (id: number, decision: 'approve' | 'reject') => {
+  if (outcomeBusy.value !== null) return
+  const note = (outcomeNotes.value[id] || '').trim()
+  if (decision === 'reject' && !note) {
+    store.showToast('驳回请填写原因，方便农户补充复诊材料', 'error')
+    return
+  }
+  outcomeBusy.value = id
+  try {
+    await api.reviewOutcomeFeedback(id, { decision, note })
+    store.showToast(decision === 'approve' ? '已审核通过并并入知识库检索语料' : '已驳回，未并入知识库', 'success')
+    await loadOutcomes()
+  } catch (e: any) {
+    store.showToast(e?.message || '审核失败，请重试', 'error')
+  } finally {
+    outcomeBusy.value = null
+  }
+}
+
 onMounted(async () => {
   try {
     const [a, b, c] = await Promise.all([
@@ -232,6 +266,8 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  // 回流候选只影响第 4 个 tab 的徽标，单独加载不阻塞复核主流程
+  loadOutcomes()
 })
 </script>
 
@@ -247,6 +283,9 @@ onMounted(async () => {
         </button>
         <button :class="{ 'is-on': tab === 'cases' }" @click="tab = 'cases'; loadCases()">
           复核案例 <i v-if="cases.length" class="is-neutral">{{ cases.length }}</i>
+        </button>
+        <button :class="{ 'is-on': tab === 'outcome' }" @click="tab = 'outcome'; loadOutcomes()">
+          转归回流 <i v-if="outcomes.length" class="is-neutral">{{ outcomes.length }}</i>
         </button>
       </div>
     </header>
@@ -372,6 +411,57 @@ onMounted(async () => {
             <p v-if="c.opinion" class="vc-card__opinion">{{ c.opinion }}</p>
           </div>
         </div>
+      </div>
+    </template>
+
+    <!-- 转归回流审核：农户授权 → 专家审核 → 只有通过后并入检索语料 -->
+    <template v-else-if="tab === 'outcome'">
+      <div class="vc-note"><AppIcon name="info" :size="14" /> {{ outcomeNote }}</div>
+      <div class="of-filters" role="group" aria-label="回流候选状态筛选">
+        <button
+          v-for="s in ([['pending', '待审核'], ['approved', '已入库'], ['rejected', '未通过']] as const)"
+          :key="s[0]"
+          :class="{ 'is-on': outcomeStatus === s[0] }"
+          @click="outcomeStatus = s[0]; loadOutcomes()"
+        >{{ s[1] }}</button>
+      </div>
+      <div v-if="!outcomes.length" class="rv__empty">
+        <EmptyState variant="review" title="该状态下暂无转归回流候选" desc="农户在复诊对比页授权后，候选会出现在这里；审核通过才并入知识库检索语料" />
+      </div>
+      <div v-for="o in outcomes" :key="o.id" class="of-card">
+        <div class="of-card__head">
+          <span class="of-card__tag" :class="`is-${o.status}`">{{ o.statusText }}</span>
+          <strong>{{ o.cropName || '作物' }} · {{ o.diseaseName || '病害' }}</strong>
+          <small>{{ fmt(o.consentAt || o.createdAt) }}</small>
+        </div>
+        <div class="of-card__body">
+          <p><b>复诊转归</b>{{ o.changeText || '—' }}</p>
+          <p><b>处置执行</b>{{ o.careStatus || '未记录 7 天计划执行情况' }}</p>
+          <p><b>地区 / 备注</b>{{ o.region || '未填地区' }}<template v-if="o.note"> · {{ o.note }}</template></p>
+          <p v-if="o.reviewer"><b>审核</b>{{ o.reviewer }} · {{ o.reviewNote || '无补充意见' }}</p>
+        </div>
+        <template v-if="o.status === 'pending'">
+          <input
+            v-model="outcomeNotes[o.id]"
+            class="of-card__input"
+            type="text"
+            maxlength="120"
+            placeholder="审核意见（驳回时必填原因）"
+            aria-label="审核意见"
+          />
+          <div class="of-card__ops">
+            <button
+              class="of-card__btn of-card__btn--ok"
+              :disabled="outcomeBusy !== null"
+              @click="reviewOutcome(o.id, 'approve')"
+            >{{ outcomeBusy === o.id ? '处理中…' : '通过并入库' }}</button>
+            <button
+              class="of-card__btn of-card__btn--no"
+              :disabled="outcomeBusy !== null"
+              @click="reviewOutcome(o.id, 'reject')"
+            >驳回</button>
+          </div>
+        </template>
       </div>
     </template>
 
@@ -1116,6 +1206,29 @@ onMounted(async () => {
 .vc-card__corrected { font-style: normal; font-size: 11.5px; color: #b45309; background: #fef3c7; border-radius: 999px; padding: 2px 8px; }
 .vc-card__opinion { line-height: 1.7; color: var(--c-text-3) !important; }
 
+/* ===== 转归回流审核 ===== */
+.of-filters { display: flex; gap: 8px; margin: 0 0 12px; }
+.of-filters button { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--c-line); background: var(--c-bg-card); color: var(--c-text-3); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.of-filters button.is-on { border-color: var(--c-primary-500); background: var(--c-primary-50); color: var(--c-primary-700); }
+.of-card { margin-bottom: 12px; padding: 14px 15px; border-radius: 14px; background: var(--c-bg-card); border: 1px solid var(--c-line-soft); }
+.of-card__head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 10px; }
+.of-card__head strong { flex: 1; min-width: 0; font-size: 14px; color: var(--c-text-1); }
+.of-card__head small { font-size: 12px; color: var(--c-text-4); }
+.of-card__tag { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--c-bg-muted); color: var(--c-text-3); }
+.of-card__tag.is-pending { background: #fdf6e3; color: #8a6420; }
+.of-card__tag.is-approved { background: var(--c-primary-100); color: var(--c-primary-700); }
+.of-card__tag.is-rejected { background: #f6eeec; color: #8d4a3f; }
+.of-card__body { display: flex; flex-direction: column; gap: 6px; }
+.of-card__body p { display: flex; gap: 7px; flex-wrap: wrap; margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--c-text-2); }
+.of-card__body b { flex: 0 0 auto; font-size: 12px; font-weight: 700; color: var(--c-text-4); background: var(--c-bg-muted); border-radius: 5px; padding: 1px 7px; }
+.of-card__input { width: 100%; min-height: 40px; margin-top: 11px; padding: 0 11px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-bg-card); font-size: 13px; font-family: inherit; color: var(--c-text-1); }
+.of-card__input:focus-visible { border-color: var(--c-primary-500); outline: none; }
+.of-card__ops { display: flex; gap: 9px; margin-top: 10px; }
+.of-card__btn { min-height: 44px; flex: 1; border-radius: 11px; border: 1px solid var(--c-line); font-size: 13px; font-weight: 700; cursor: pointer; }
+.of-card__btn:disabled { opacity: 0.55; }
+.of-card__btn--ok { background: var(--c-primary-600); border-color: var(--c-primary-600); color: #fff; }
+.of-card__btn--no { background: var(--c-bg-muted); color: var(--c-text-2); }
+
 /* ===== 手机端：信息区与操作区分行，按钮不拆字、触控不低于 44px ===== */
 @media (max-width: 900px) {
   .rv-card__top {
@@ -1168,5 +1281,9 @@ onMounted(async () => {
   .vc-card__body { flex-direction: column; gap: 10px; }
   .vc-card__img { flex: none; max-width: 100%; }
   .rv-dialog__case--annotate { padding: 10px; }
+  /* 4 个页签在 390px 下改为横向滑动，绝不拆字换行 */
+  .rv__tabs { gap: 4px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .rv__tabs::-webkit-scrollbar { display: none; }
+  .rv__tabs button { flex: 0 0 auto; height: 44px; padding: 0 9px; gap: 4px; font-size: 12px; white-space: nowrap; }
 }
 </style>

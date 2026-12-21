@@ -27,7 +27,10 @@ const close = () => {
   <transition name="demo-bar">
     <div v-if="visible" class="demo-bar" role="note">
       <span class="demo-bar__icon"><AppIcon name="alert" :size="14" /></span>
-      <p class="demo-bar__text">
+      <p class="demo-bar__text" v-if="store.user?.isReviewer">
+        当前为<b>评审专用账号</b>，免手机号进入；评审期间的诊断记录归入演示口径，<b>不计入真实样本统计</b>，专家后台可从用户菜单进入
+      </p>
+      <p class="demo-bar__text" v-else>
         当前为<b>演示账号</b>，部分 AI 推理数据为模拟演示，用于作品展示
       </p>
       <button class="demo-bar__close" type="button" aria-label="关闭提示" title="关闭提示" @click="close">

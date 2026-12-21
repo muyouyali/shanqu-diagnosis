@@ -30,7 +30,7 @@ export interface User {
   id: number
   account: string
   nickname: string
-  role: 'user' | 'expert'
+  role: 'user' | 'expert' | 'admin'
   phone: string
   email: string
   wechatId: string
@@ -40,6 +40,8 @@ export interface User {
   specialty?: string[]
   /** 服务端裁决的管理员标记（用于隐藏破坏性运维入口） */
   canManage?: boolean
+  /** 评审专用账号标记：仅用于展示徽标与登录落点分流，不提升任何权限 */
+  isReviewer?: boolean
   createdAt: string
 }
 
@@ -695,5 +697,64 @@ export interface FollowUpItem {
   change: 'improved' | 'stable' | 'worse'
   changeText: string
   note: string
+  createdAt: string
+}
+
+// ==================== 个性化预防建议（确定性规则 + 真实气象 + 知识库） ====================
+export interface PreventionFactor {
+  key: string
+  label: string
+  value: string
+  level: 'high' | 'medium' | 'low'
+  note: string
+  source: string
+}
+
+export interface PreventionAdviceItem {
+  id: string
+  title: string
+  detail: string
+  reason: string
+  priority: 'high' | 'normal'
+  factorKeys: string[]
+  source: string
+}
+
+export interface PreventionResponse {
+  region: string
+  cropId: string
+  cropName: string
+  generatedAt: string
+  ruleVersion: string
+  weatherSource: string
+  weatherUpdated: string
+  weatherRiskIndex: number | null
+  factors: PreventionFactor[]
+  advice: PreventionAdviceItem[]
+  disclaimer: string
+  note: string
+}
+
+// ==================== 转归回流知识库 ====================
+export interface OutcomeFeedbackItem {
+  id: number
+  followUpId: number
+  recordId: number
+  userId: number
+  cropName: string
+  diseaseName: string
+  region: string
+  change: 'improved' | 'stable' | 'worse'
+  changeText: string
+  note: string
+  careStatus: string
+  status: 'pending' | 'approved' | 'rejected'
+  /** 服务端给出的中文状态文案 */
+  statusText?: string
+  consentAt: string
+  reviewedAt?: string
+  reviewer?: string
+  reviewNote?: string
+  entryId?: string
   createdAt: string
 }

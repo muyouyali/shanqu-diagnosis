@@ -269,3 +269,62 @@ describe('安全闸门自动升级：判定规则', () => {
     )
   })
 })
+
+// ==================== 个性化预防建议（纯函数，不写数据） ====================
+describe('个性化预防建议：确定性规则与可解释依据', () => {
+  test('海拔区间与单值都能解析', async () => {
+    const { parseAltitude } = await import('../prevention.js')
+    assert.equal(parseAltitude('1200–2000m').mid, 1600)
+    assert.equal(parseAltitude('1800m').mid, 1800)
+    assert.equal(parseAltitude(''), null)
+  })
+
+  test('连续降雨与高湿触发高优先级建议，且每条建议都有触发理由与来源', async () => {
+    const { buildPreventionAdvice } = await import('../prevention.js')
+    const days = Array.from({ length: 7 }, (_, i) => ({
+      day: `D${i}`, cond: '小雨', rainProb: i < 4 ? 80 : 20,
+      tempLow: 14, tempHigh: 24, humidity: 85, risk: 70
+    }))
+    const r = buildPreventionAdvice({
+      crop: { id: 'sanqi', name: '文山三七', altitude: '1200–2000m', season: '3–11月' },
+      region: '文山市',
+      weather: { source: 'Open-Meteo 真实气象 API', days, riskPeak: 80, updated: new Date().toISOString() }
+    })
+    assert.equal(r.ruleVersion, '2026.12-prev-r1')
+    assert.equal(r.factors.length, 4)
+    assert.equal(r.factors.find((f) => f.key === 'rain').level, 'high')
+    assert.ok(r.advice.length > 0 && r.advice.length <= 6)
+    assert.equal(r.advice[0].priority, 'high')
+    assert.ok(r.advice.every((a) => a.reason && a.source && a.factorKeys.length), '每条建议必须可解释')
+    assert.match(r.advice[0].reason, /连续/)
+    assert.match(r.disclaimer, /不是 AI 生成的诊断结论/)
+    assert.equal(r.weatherSource, 'Open-Meteo 真实气象 API')
+  })
+
+  test('气象缺失时不崩溃、不编造数值，给出兜底建议', async () => {
+    const { buildPreventionAdvice } = await import('../prevention.js')
+    const r = buildPreventionAdvice({ crop: null, region: '百色市', weather: null })
+    assert.equal(r.factors.find((f) => f.key === 'rain').value, '暂无气象数据')
+    assert.ok(r.advice.length > 0)
+    assert.match(r.note, /规则版本/)
+  })
+})
+
+// ==================== 转归回流知识库（纯函数，不写数据） ====================
+describe('转归回流条目：只记录真实反馈、不冒充病害知识', () => {
+  test('条目带审核标记与来源，不出现编造药剂或剂量', async () => {
+    const { buildOutcomeEntry, OUTCOME_NOTE } = await import('../outcome-feedback.js')
+    const e = buildOutcomeEntry({
+      id: 42, cropName: '文山三七', diseaseName: '三七根腐病', region: '文山市',
+      changeText: '已好转', note: '按 7 天计划执行', careStatus: '已完成 5 天',
+      reviewer: '张专家', reviewedAt: '2026-12-21T10:00:00.000Z', reviewNote: '记录可信'
+    })
+    assert.equal(e.id, 'fb-42')
+    assert.equal(e.outcomeFeedback, true)
+    assert.equal(e.type, '农户转归反馈（经专家审核）')
+    assert.match(e.references[0], /张专家/)
+    assert.match(e.safetyNote, /不是病害诊断知识/)
+    assert.ok(!/倍液|登记证号|毫升\/亩/.test(JSON.stringify(e)), '不得编造药剂剂量或登记证号')
+    assert.match(OUTCOME_NOTE, /待审核/)
+  })
+})

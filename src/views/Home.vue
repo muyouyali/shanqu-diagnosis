@@ -6,6 +6,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
 import WeatherWidget from '@/components/WeatherWidget.vue'
 import YunnanFarmMap from '@/components/YunnanFarmMap.vue'
+import PreventionCard from '@/components/PreventionCard.vue'
 import RegionPicker from '@/components/RegionPicker.vue'
 import AlertDetailModal from '@/components/AlertDetailModal.vue'
 import CropDetailSheet from '@/components/CropDetailSheet.vue'
@@ -398,6 +399,11 @@ const hueOf = (name: string) => {
     <!-- ===== 云南农情地图 ===== -->
     <section class="section">
       <YunnanFarmMap />
+    </section>
+
+    <!-- ===== 个性化预防建议：海拔/物候/连续降雨 + 真实气象 + 知识库 ===== -->
+    <section class="section">
+      <PreventionCard />
     </section>
 
     <!-- ===== 地区作物百科 ===== -->

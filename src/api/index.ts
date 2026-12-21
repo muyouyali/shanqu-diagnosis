@@ -15,7 +15,7 @@ import type {
   ReviewResponse,
   HealthResponse,
   MetricsResponse
-, Expert, Consult, ReviewRequest, QAHistoryItem, DiseaseSample, CarePlan, CareDay, CareTodayItem, FarmMapResponse, WeatherData, LesionBox, VerifiedCase, FollowUpItem } from '@/types'
+, Expert, Consult, ReviewRequest, QAHistoryItem, DiseaseSample, CarePlan, CareDay, CareTodayItem, FarmMapResponse, WeatherData, LesionBox, VerifiedCase, FollowUpItem, PreventionResponse, OutcomeFeedbackItem } from '@/types'
 
 const http = axios.create({
   baseURL: '/api',
@@ -138,6 +138,10 @@ export const api = {
   /** 演示账号一键登录（体验账号校验在后端，前端不硬编码账号密码） */
   demoLogin: (role: 'user' | 'expert') =>
     http.post<{ ok: boolean; token: string; user: User }>('/auth/demo', { role }).then((r) => r.data),
+
+  /** 评审专用账号一键登录：免手机号/免注册，口令由服务端可选配置 */
+  reviewerLogin: (code?: string) =>
+    http.post<{ ok: boolean; token: string; user: User; note: string }>('/auth/reviewer', code ? { code } : {}).then((r) => r.data),
 
   /** 知识库统计（登录页动态渲染；失败时展示兜底文案） */
   kbStats: () =>
@@ -490,7 +494,27 @@ export const api = {
   }) => http.post<{ ok: boolean; item: FollowUpItem }>('/follow-ups', payload).then((r) => r.data),
 
   followUps: (recordId?: number | string) =>
-    http.get<{ items: FollowUpItem[] }>('/follow-ups', { params: recordId ? { recordId } : {} }).then((r) => r.data)
+    http.get<{ items: FollowUpItem[] }>('/follow-ups', { params: recordId ? { recordId } : {} }).then((r) => r.data),
+
+  /** 个性化预防建议：确定性规则 + 真实气象 + 本地知识库，非 AI 生成 */
+  prevention: (params: { region?: string; cropId?: string; altitude?: string }) =>
+    http.get<PreventionResponse>('/prevention', { params }).then((r) => r.data),
+
+  /** 农户授权：把复诊转归提交为知识库候选条目（默认待专家审核，不入库） */
+  consentOutcome: (followUpId: number | string) =>
+    http.post<{ ok: boolean; item: OutcomeFeedbackItem; note: string }>('/outcome-feedback/consent', { followUpId }).then((r) => r.data),
+
+  /** 我的授权回流记录 */
+  myOutcomeFeedback: () =>
+    http.get<{ items: OutcomeFeedbackItem[]; note: string }>('/outcome-feedback/mine').then((r) => r.data),
+
+  /** 专家/管理员：待审核与已处理的回流候选 */
+  outcomeFeedback: (status?: 'pending' | 'approved' | 'rejected') =>
+    http.get<{ items: OutcomeFeedbackItem[]; note: string }>('/outcome-feedback', { params: status ? { status } : {} }).then((r) => r.data),
+
+  /** 专家/管理员：审核回流（通过后才并入检索语料） */
+  reviewOutcomeFeedback: (id: number | string, payload: { decision: 'approve' | 'reject'; note?: string }) =>
+    http.post<{ ok: boolean; item: OutcomeFeedbackItem; registered: number }>(`/outcome-feedback/${id}/review`, payload).then((r) => r.data)
 }
 
 export default api

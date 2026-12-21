@@ -10,7 +10,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import api from '@/api'
 import { useAppStore } from '@/stores/app'
-import type { RecordItem, FollowUpItem } from '@/types'
+import type { RecordItem, FollowUpItem, OutcomeFeedbackItem } from '@/types'
 import { fmtDateTime } from '@/data/time'
 
 const route = useRoute()
@@ -19,6 +19,11 @@ const store = useAppStore()
 const recordId = computed(() => String(route.params.id || ''))
 const record = ref<RecordItem | null>(null)
 const history = ref<FollowUpItem[]>([])
+/** 转归回流：我授权过的知识库候选（未审核前不入库） */
+const feedbacks = ref<OutcomeFeedbackItem[]>([])
+const consentBusy = ref<number | null>(null)
+const feedbackOf = (followUpId: number | string) =>
+  feedbacks.value.find((x) => String(x.followUpId) === String(followUpId))
 const loading = ref(true)
 const error = ref('')
 
@@ -101,6 +106,7 @@ const load = async () => {
     ])
     record.value = r
     history.value = h.items
+    api.myOutcomeFeedback().then((f) => { feedbacks.value = f.items }).catch(() => {})
   } catch (e) {
     const err = e as Error & { httpStatus?: number }
     error.value = err.httpStatus === 403
@@ -130,6 +136,21 @@ const save = async () => {
     store.showToast((e as Error).message || '保存失败，请重试', 'error')
   } finally {
     saving.value = false
+  }
+}
+
+/** 农户显式授权：把这条复诊转归提交为知识库候选，专家审核通过后才入库 */
+const consent = async (followUpId: number | string) => {
+  if (consentBusy.value !== null) return
+  consentBusy.value = Number(followUpId)
+  try {
+    await api.consentOutcome(followUpId)
+    feedbacks.value = (await api.myOutcomeFeedback()).items
+    store.showToast('已授权，等待专家审核后才会并入知识库', 'success')
+  } catch (e) {
+    store.showToast((e as Error).message || '授权失败，请重试', 'error')
+  } finally {
+    consentBusy.value = null
   }
 }
 
@@ -250,14 +271,31 @@ onMounted(load)
         <button v-else class="fu__link" @click="router.push(`/care/${recordId}`)">返回 7 天处置计划 →</button>
       </section>
 
-      <!-- 历史复诊 -->
+      <!-- 历史复诊 + 转归回流授权 -->
       <section v-if="history.length" class="fu__card">
         <h2><AppIcon name="clock" :size="15" /> 这条诊断的复诊记录</h2>
+        <p class="fu__hint">授权后可把真实处置转归提交给专家审核，通过才并入知识库；未审核不改变诊断统计。</p>
         <div v-for="h in history" :key="h.id" class="fu__hist">
           <img :src="h.image" alt="历史复诊照片" />
-          <div>
+          <div class="fu__hist-body">
             <strong>{{ h.changeText }}</strong>
             <p>{{ fmtDateTime(h.createdAt) }}<template v-if="h.note"> · {{ h.note }}</template></p>
+            <template v-if="feedbackOf(h.id)">
+              <span class="fu__consent-state" :class="`is-${feedbackOf(h.id)?.status}`">
+                {{ feedbackOf(h.id)?.statusText }}
+              </span>
+              <small v-if="feedbackOf(h.id)?.reviewNote" class="fu__consent-note">
+                审核意见：{{ feedbackOf(h.id)?.reviewNote }}
+              </small>
+            </template>
+            <button
+              v-else
+              class="fu__consent"
+              :disabled="consentBusy === h.id"
+              @click="consent(h.id)"
+            >
+              {{ consentBusy === h.id ? '提交中…' : '授权回流知识库' }}
+            </button>
           </div>
         </div>
       </section>
@@ -314,6 +352,14 @@ onMounted(load)
 .fu__hist img { width: 64px; height: 64px; object-fit: cover; border-radius: 9px; border: 1px solid var(--c-line-soft); }
 .fu__hist strong { font-size: 13px; color: var(--c-text-1); }
 .fu__hist p { margin: 4px 0 0; font-size: 12px; line-height: 1.6; color: var(--c-text-3); }
+.fu__hist-body { min-width: 0; flex: 1; }
+.fu__consent { min-height: 36px; margin-top: 7px; padding: 0 12px; border: 1px solid var(--c-primary-300); border-radius: 9px; background: var(--c-primary-50); color: var(--c-primary-700); font-size: 12px; font-weight: 700; cursor: pointer; }
+.fu__consent:disabled { opacity: 0.55; }
+.fu__consent-state { display: inline-block; margin-top: 7px; padding: 3px 9px; border-radius: 7px; font-size: 11.5px; font-weight: 700; background: var(--c-bg-muted); color: var(--c-text-3); }
+.fu__consent-state.is-pending { background: #fdf6e3; color: #8a6420; }
+.fu__consent-state.is-approved { background: var(--c-primary-100); color: var(--c-primary-700); }
+.fu__consent-state.is-rejected { background: #f6eeec; color: #8d4a3f; }
+.fu__consent-note { display: block; margin-top: 5px; font-size: 11.5px; line-height: 1.6; color: var(--c-text-3); }
 @media (max-width: 480px) {
   .fu__changes { grid-template-columns: 1fr; }
   .fu__change { min-height: 54px; }

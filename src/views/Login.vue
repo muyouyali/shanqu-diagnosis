@@ -86,7 +86,8 @@ const canRegister = computed(() => {
 const goIn = () => {
   let redirect = (route.query.redirect as string) || '/'
   // 专家一键直达工作台：默认落点（首页）时按角色分流到农技站后台，避免评委找不到后台入口
-  if (redirect === '/' && store.user?.role === 'expert') redirect = '/admin'
+  // 评审专用账号按演示路线从首页开始（后台入口仍在用户菜单/导航里可达）
+  if (redirect === '/' && store.user?.role === 'expert' && !store.user?.isReviewer) redirect = '/admin'
   router.replace(redirect)
 }
 
@@ -227,6 +228,34 @@ const demo = async (role: 'user' | 'expert') => {
     errMsg.value = e?.message || '演示登录失败'
     busy.value = false
     demoRole.value = ''
+  }
+}
+
+/**
+ * 评审专用账号：免手机号、免注册，服务端可选口令（REVIEW_ACCESS_CODE）。
+ * 口令只在服务端要求时才出现输入框，避免把口令写进前端。
+ */
+const reviewBusy = ref(false)
+const reviewCodeOpen = ref(false)
+const reviewCode = ref('')
+const enterReview = async () => {
+  if (busy.value || reviewBusy.value) return
+  reviewBusy.value = true
+  errMsg.value = ''
+  try {
+    const res = await api.reviewerLogin(reviewCode.value.trim() || undefined)
+    store.setAuth(res.token, res.user)
+    localStorage.setItem('ylnz_demo', '1')
+    store.showToast('已进入评审专用账号', 'success')
+    goIn()
+  } catch (e: any) {
+    if (e?.httpStatus === 401) {
+      reviewCodeOpen.value = true
+      errMsg.value = '请输入评审口令（由部署环境提供）'
+    } else {
+      errMsg.value = e?.message || '评审入口暂不可用'
+    }
+    reviewBusy.value = false
   }
 }
 
@@ -718,6 +747,27 @@ const LEGAL = {
           <div class="lg-demo__notes">
             <span>农户端：拍照诊断、病害查询</span>
             <span>专家端：知识库审核、病害标注</span>
+          </div>
+          <!-- 评审专用入口：免手机号、免注册，与演示账号分开 -->
+          <button
+            type="button"
+            class="lg-demo__btn lg-demo__btn--review"
+            :disabled="busy || reviewBusy"
+            @click="enterReview"
+          >
+            <AppIcon name="shield" :size="15" />
+            <span>{{ reviewBusy ? '正在进入…' : '评审专用入口（免手机号）' }}</span>
+          </button>
+          <div v-if="reviewCodeOpen" class="lg-review-code">
+            <input
+              v-model="reviewCode"
+              type="text"
+              class="lg-review-code__input"
+              placeholder="请输入评审口令"
+              aria-label="评审口令"
+              @keyup.enter="enterReview"
+            />
+            <button type="button" class="lg-review-code__btn" :disabled="reviewBusy" @click="enterReview">进入</button>
           </div>
         </div>
 
@@ -1376,6 +1426,59 @@ const LEGAL = {
 
 .lg-demo__btn:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+/* 评审专用入口：全宽、低饱和描边，与两个体验按钮形成层级区分 */
+.lg-demo__btn--review {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  margin-top: 9px;
+  padding: 9px;
+  color: #4b5f54;
+  background: #f7faf8;
+  border: 1px dashed #b9cfc1;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.lg-demo__btn--review:hover:not(:disabled) {
+  background: #eef6f0;
+  border-color: #8fbaa0;
+  color: #1f6b4a;
+}
+
+.lg-review-code {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.lg-review-code__input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #cbdcd0;
+  border-radius: 10px;
+  font-size: 13px;
+  outline: none;
+}
+
+.lg-review-code__input:focus-visible {
+  border-color: #1f6b4a;
+}
+
+.lg-review-code__btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 10px;
+  color: #fff;
+  background: #1f6b4a;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .lg-demo__btn:disabled {

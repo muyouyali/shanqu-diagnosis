@@ -13,7 +13,8 @@
     "test": "node --test server/__tests__/unit.test.js",
     "start": "NODE_ENV=production node server/index.js",
     "kb:build": "node server/kb/build-index.js",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "vue-tsc --noEmit",
+    "demo:reset": "node scripts/reset-demo.mjs"
   },
   "dependencies": {
     "axios": "^1.7.7",

@@ -78,9 +78,12 @@ const load = () => {
   if (!Array.isArray(cache.carePlans)) cache.carePlans = []
   if (!Array.isArray(cache.verifiedCases)) cache.verifiedCases = []
   if (!Array.isArray(cache.followUps)) cache.followUps = []
+  if (!Array.isArray(cache.outcomeFeedback)) cache.outcomeFeedback = []
   if (!cache.sessions) cache.sessions = {}
   if (typeof cache.nextId !== 'number') cache.nextId = 1
   ensureExperts(cache)
+  ensureReviewer(cache)
+  ensureAdmin(cache)
   // 旧数据口径回填：历史上没有 source 的记录，按 isDemo 归入 demo / live，
   // 保证"示例与演示不计入真实统计"在既有数据文件上立即生效
   let backfilled = false
@@ -136,6 +139,86 @@ const ensureExperts = (db) => {
     }
   }
   if (dirty) persist(true)
+}
+
+/**
+ * 评审专用账号（赛事材料清单 10）：无需手机号/注册，评审从登录页一键进入。
+ * 与演示农户/专家账号分开，避免评委的操作污染演示账号的档案与消息。
+ * role=expert 只为让评委能打开农技站后台看闭环；破坏性运维仍由 admin 独占。
+ */
+export const REVIEWER_ID = 9099
+export const REVIEWER_ACCOUNT = 'reviewer@ylnz.eval'
+
+/** 懒创建：老数据文件升级后自动补齐，不改动既有用户 */
+const ensureReviewer = (db) => {
+  const exist = db.users.find((u) => u.id === REVIEWER_ID)
+  if (exist) {
+    if (exist.isReviewer !== true) {
+      exist.isReviewer = true
+      persist(true)
+    }
+    return exist
+  }
+  const salt = crypto.randomBytes(8).toString('hex')
+  const reviewer = {
+    id: REVIEWER_ID,
+    account: REVIEWER_ACCOUNT,
+    salt,
+    // 评审入口不走密码登录；此口令仅用于占位，避免账号结构与其他用户不一致
+    passwordHash: hashPassword(crypto.randomBytes(16).toString('hex'), salt),
+    nickname: '评审专用',
+    role: 'expert',
+    phone: '',
+    email: '',
+    wechatId: '',
+    avatar: '',
+    title: '赛事评审体验账号',
+    specialty: [],
+    region: '文山市',
+    isReviewer: true,
+    createdAt: new Date().toISOString()
+  }
+  db.users.push(reviewer)
+  persist(true)
+  return reviewer
+}
+
+export const getReviewer = () => {
+  const db = load()
+  return db.users.find((u) => u.id === REVIEWER_ID && u.isReviewer === true) || null
+}
+
+/**
+ * 独立运维管理员账号（重置脚本使用）：与演示专家账号分开，
+ * 保证「演示专家只读」口径不被破坏，且评委不接触管理口令。
+ */
+export const ADMIN_ID = 9098
+export const ADMIN_ACCOUNT = 'admin@ylnz.eval'
+
+const ensureAdmin = (db) => {
+  const exist = db.users.find((u) => u.id === ADMIN_ID)
+  if (exist) return exist
+  const salt = crypto.randomBytes(8).toString('hex')
+  const admin = {
+    id: ADMIN_ID,
+    account: ADMIN_ACCOUNT,
+    salt,
+    // 口令由部署环境 ADMIN_PASSWORD 提供，默认演示口令；不写入前端
+    passwordHash: hashPassword(process.env.ADMIN_PASSWORD || 'demo123', salt),
+    nickname: '演示运维管理员',
+    role: 'admin',
+    phone: '',
+    email: '',
+    wechatId: '',
+    avatar: '',
+    title: '',
+    specialty: [],
+    region: '',
+    createdAt: new Date().toISOString()
+  }
+  db.users.push(admin)
+  persist(true)
+  return admin
 }
 
 // ==================== 用户与认证 ====================
@@ -276,6 +359,8 @@ export const publicUser = (u) =>
     region: u.region,
     title: u.title || '',
     specialty: u.specialty || [],
+    /** 评审专用账号标记：只用于前端展示徽标与落点分流，不作为任何权限提升依据 */
+    isReviewer: u.isReviewer === true,
     createdAt: u.createdAt
   }
 
@@ -954,6 +1039,55 @@ export const listFollowUps = ({ recordId, userId } = {}) => {
   if (userId) list = list.filter((f) => String(f.userId) === String(userId))
   if (recordId) list = list.filter((f) => String(f.recordId) === String(recordId))
   return list
+}
+
+// ==================== 转归回流知识库（农户授权 → 专家审核 → 并入检索语料） ====================
+/**
+ * 边界：授权只生成「候选条目」，status=pending 时不进入知识库检索语料，
+ * 不改变 records 的 source 口径，也不计入任何真实诊断/预警统计。
+ */
+export const saveOutcomeFeedback = (item) => {
+  const db = load()
+  if (!Array.isArray(db.outcomeFeedback)) db.outcomeFeedback = []
+  // 同一条复诊记录只允许授权一次，避免重复入库刷屏
+  const exist = db.outcomeFeedback.find((x) => String(x.followUpId) === String(item.followUpId))
+  if (exist) return { item: exist, duplicated: true }
+  const full = {
+    id: nextId(),
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+    ...item
+  }
+  db.outcomeFeedback.unshift(full)
+  if (db.outcomeFeedback.length > 300) db.outcomeFeedback.length = 300
+  persist()
+  return { item: full, duplicated: false }
+}
+
+export const getOutcomeFeedback = (id) => {
+  const db = load()
+  return (db.outcomeFeedback || []).find((x) => String(x.id) === String(id)) || null
+}
+
+export const listOutcomeFeedback = ({ userId, status } = {}) => {
+  const db = load()
+  let list = db.outcomeFeedback || []
+  if (userId) list = list.filter((x) => String(x.userId) === String(userId))
+  if (status) list = list.filter((x) => x.status === status)
+  return list
+}
+
+/** 已审核通过的条目：服务重启后重新并入检索语料 */
+export const listApprovedOutcomeFeedback = () =>
+  (load().outcomeFeedback || []).filter((x) => x.status === 'approved' && x.entry)
+
+export const updateOutcomeFeedback = (id, patch) => {
+  const db = load()
+  const it = (db.outcomeFeedback || []).find((x) => String(x.id) === String(id))
+  if (!it) return null
+  Object.assign(it, patch, { updatedAt: new Date().toISOString() })
+  persist()
+  return it
 }
 
 // ==================== 问答历史 ====================
