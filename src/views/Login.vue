@@ -1103,20 +1103,26 @@ const LEGAL = {
   width: min(432px, 100%);
   max-height: calc(100dvh - 96px);
   overflow-y: auto;
-  background: #fffefb;
-  border: 1px solid #fff;
+  /* 高原晨雾青绿 → 暖阳米绿：与山景同色系，明显区别于纯白，且有柔和光泽层次 */
+  background:
+    radial-gradient(95% 60% at 6% 0%, rgba(88, 190, 138, 0.42), transparent 64%),
+    radial-gradient(85% 62% at 100% 100%, rgba(232, 180, 104, 0.26), transparent 68%),
+    linear-gradient(158deg, #dff2e6 0%, #d3ead9 48%, #eae8ce 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
   border-radius: 20px;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow:
     0 34px 90px rgba(3, 18, 9, 0.6),
     0 6px 20px rgba(3, 18, 9, 0.26),
-    0 0 0 6px rgba(255, 255, 255, 0.09);
+    0 0 0 6px rgba(178, 229, 196, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    inset 0 -1px 0 rgba(31, 107, 74, 0.06);
   padding: 25px 30px 18px;
   color: #163b28;
   text-align: center;
   scrollbar-width: thin;
-  scrollbar-color: #cbdacd transparent;
+  scrollbar-color: #b9d3c2 transparent;
 }
 
 /* 顶部品牌绿书脊：浅卡与深背景之间的一眼识别线 */
@@ -1128,7 +1134,7 @@ const LEGAL = {
   right: 26px;
   height: 3px;
   border-radius: 0 0 4px 4px;
-  background: linear-gradient(90deg, #1f6b4a, #58c878 50%, #1f6b4a);
+  background: linear-gradient(90deg, #1f6b4a, #58c878 34%, #d9a23a 50%, #58c878 66%, #1f6b4a);
 }
 .lg-card {
   position: relative;
@@ -1174,17 +1180,17 @@ const LEGAL = {
 .lg-role {
   padding: 10px;
   border-radius: 12px;
-  border: 1px solid #dfe8e0;
-  background: #f7faf7;
-  color: #4e5d54;
+  border: 1px solid rgba(31, 107, 74, 0.14);
+  background: rgba(255, 255, 255, 0.56);
+  color: #3d5247;
   font-size: 13px;
   font-weight: 700;
   transition: all 0.15s;
 }
 
 .lg-role:hover {
-  background: #edf5ee;
-  border-color: #b9d3bf;
+  background: rgba(255, 255, 255, 0.88);
+  border-color: #9ac8a9;
 }
 
 .lg-role:active {
@@ -1208,15 +1214,15 @@ const LEGAL = {
   font-size: 12.5px;
   padding: 5px 11px;
   border-radius: 999px;
-  border: 1px solid #dfe8e0;
-  background: #f7faf7;
-  color: #4e5d54;
+  border: 1px solid rgba(31, 107, 74, 0.14);
+  background: rgba(255, 255, 255, 0.56);
+  color: #3d5247;
   transition: all 0.15s;
 }
 
 .lg-chip:hover {
-  background: #edf5ee;
-  border-color: #b9d3bf;
+  background: rgba(255, 255, 255, 0.88);
+  border-color: #9ac8a9;
 }
 
 .lg-chip:active {
@@ -1249,8 +1255,8 @@ const LEGAL = {
   width: 100%;
   padding: 12px 15px;
   border-radius: 13px;
-  border: 1px solid #d8e3d9;
-  background: #f8faf7;
+  border: 1px solid rgba(31, 107, 74, 0.16);
+  background: rgba(255, 255, 255, 0.66);
   color: #163b28;
   font-size: 15px;
   transition: border-color 0.15s, background 0.15s;
@@ -1263,7 +1269,7 @@ const LEGAL = {
 .lg-field__input:focus {
   outline: none;
   border-color: #1f6b4a;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.94);
   box-shadow: 0 0 0 3px rgba(31, 107, 74, 0.13);
 }
 
@@ -1283,8 +1289,8 @@ const LEGAL = {
   font-size: 12.5px;
   line-height: 1.7;
   color: #4e5d54;
-  background: #f3f8f3;
-  border: 1px solid #e0ebe1;
+  background: rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(31, 107, 74, 0.12);
   border-radius: 10px;
   padding: 9px 12px;
   margin-bottom: 14px;
@@ -1333,7 +1339,7 @@ const LEGAL = {
 .lg-demo {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid #e8eee8;
+  border-top: 1px solid rgba(31, 107, 74, 0.12);
 }
 
 .lg-demo small {
@@ -1350,7 +1356,7 @@ const LEGAL = {
   content: '';
   flex: 1;
   height: 1px;
-  background: #e8eee8;
+  background: rgba(31, 107, 74, 0.12);
 }
 
 .lg-demo__btns {
@@ -1414,12 +1420,12 @@ const LEGAL = {
 /* 次要按钮：专家体验（浅色玻璃） */
 .lg-demo__btn--soft {
   color: #1f6b4a;
-  background: #fff;
-  border: 1px solid #b9d3bf;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid #a9cfb5;
 }
 
 .lg-demo__btn--soft:hover:not(:disabled) {
-  background: #eef6ef;
+  background: rgba(255, 255, 255, 0.98);
   transform: translateY(-1px);
   box-shadow: 0 6px 16px -8px rgba(31, 107, 74, 0.35);
 }
@@ -1438,15 +1444,15 @@ const LEGAL = {
   margin-top: 9px;
   padding: 9px;
   color: #4b5f54;
-  background: #f7faf8;
-  border: 1px dashed #b9cfc1;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px dashed #a9cfb5;
   border-radius: 12px;
   font-size: 12.5px;
   font-weight: 600;
 }
 
 .lg-demo__btn--review:hover:not(:disabled) {
-  background: #eef6f0;
+  background: rgba(255, 255, 255, 0.88);
   border-color: #8fbaa0;
   color: #1f6b4a;
 }
@@ -1596,7 +1602,7 @@ const LEGAL = {
   place-items: center;
   color: #1f6b4a;
   border: 1.5px solid #c5ddc9;
-  background: #f3f9f4;
+  background: rgba(255, 255, 255, 0.72);
   transition: all 0.15s;
 }
 
@@ -1637,8 +1643,8 @@ const LEGAL = {
   margin-top: 12px;
   padding: 9px 12px;
   border-radius: 12px;
-  background: #f1f8f2;
-  border: 1px solid #d9ebdc;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(31, 107, 74, 0.14);
   font-size: 12px;
   line-height: 1.6;
   color: #2f5b42;
@@ -1678,8 +1684,8 @@ const LEGAL = {
   margin-top: 10px;
   padding: 9px 13px;
   border-radius: 12px;
-  background: #f7f9f5;
-  border: 1px solid #e8eee4;
+  background: rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(31, 107, 74, 0.12);
   font-size: 12.5px;
   line-height: 1.7;
   color: #4e5d54;
@@ -1903,9 +1909,11 @@ const LEGAL = {
   max-height: 86vh;
   overflow-y: auto;
   border-radius: var(--r-lg);
-  background: #fffefb;
-  border: 1px solid #fff;
-  box-shadow: 0 28px 70px rgba(3, 18, 9, 0.55), 0 0 0 5px rgba(255, 255, 255, 0.08);
+  background:
+    radial-gradient(90% 55% at 8% 0%, rgba(88, 190, 138, 0.34), transparent 64%),
+    linear-gradient(158deg, #dff2e6 0%, #d3ead9 55%, #eae8ce 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 28px 70px rgba(3, 18, 9, 0.55), 0 0 0 5px rgba(178, 229, 196, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.82);
   color: #163b28;
 }
 
