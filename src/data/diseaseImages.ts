@@ -1,7 +1,9 @@
 /**
  * 病害症状实拍图映射：病害 id → 图片文件
- * 图片存放于 /diseases/img/{id}.jpg（720×540，4:3）
- * 未收录的病害自动回退到作物实拍图
+ * 图片存放于 /diseases/img/{id}.jpg，全 73 张统一 720×540（4:3）与色调/锐化规范。
+ * 本轮已清除可见的第三方叠加字与站名水印，但这只解决显示质量，不代表取得授权；
+ * 来源类型、许可状态与待补授权项见 docs/ASSET_CREDITS.md 与 docs/ASSET_MANIFEST.csv。
+ * 未收录的病害（如 sq-nutrient 三七缺素症）自动回退到作物实拍图，不伪造症状图。
  */
 const SET = new Set([
   'tea-blister-blight', 'tea-anthracnose', 'tea-green-leafhopper', 'tea-tea-moth',

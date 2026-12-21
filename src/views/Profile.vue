@@ -163,7 +163,6 @@ const logoutOnly = async () => {
   router.push('/login')
 }
 
-const avatarInitial = computed(() => (store.user?.nickname || '农')[0])
 
 // ===== 数据概览 =====
 const records = ref<RecordItem[]>([])
@@ -298,7 +297,7 @@ onMounted(async () => {
         <div class="pf-hero__row">
           <label class="pf-avatar">
             <img v-if="avatarFile" :src="avatarFile" alt="头像" />
-            <span v-else class="pf-avatar__fallback">{{ avatarInitial }}</span>
+            <span v-else class="pf-avatar__fallback"><AppIcon name="user" :size="32" /></span>
             <span class="pf-avatar__edit"><AppIcon name="camera" :size="13" /></span>
             <input type="file" accept="image/*" hidden @change="pickAvatar" />
           </label>
@@ -665,11 +664,10 @@ onMounted(async () => {
   display: block;
 }
 
+/* 无自定义头像时统一线性图标，不用单字色块伪装真人照片 */
 .pf-avatar__fallback {
   display: grid;
   place-items: center;
-  font-size: 30px;
-  font-weight: 800;
   color: #fff;
   background: linear-gradient(135deg, var(--c-primary-500), var(--c-primary-700));
 }

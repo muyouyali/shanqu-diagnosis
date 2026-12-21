@@ -1,6 +1,8 @@
 /**
- * 作物真实照片映射（替代卡通 emoji 图标）
- * 照片来源：维基百科文章主图（公有领域 / CC 授权），本地存放于 public/crops/img/
+ * 作物真实照片映射（替代系统 emoji 字形）
+ * 本地存放于 public/crops/img/，统一裁成 320×320 方形；
+ * 来源类型、许可状态与待补授权项见 docs/ASSET_CREDITS.md，此处不对单张图的授权作断言。
+ * emoji 字段仅作为历史数据里的映射键，界面一律渲染实拍图或统一线性图标。
  */
 const EMOJI_IMG: Record<string, string> = {
   '🫐': 'blueberry',

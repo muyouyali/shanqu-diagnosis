@@ -7,6 +7,7 @@
 import { ref, computed, watch } from 'vue'
 import api from '@/api'
 import AppIcon from '@/components/AppIcon.vue'
+import CropEmoji from '@/components/CropEmoji.vue'
 import { useAppStore } from '@/stores/app'
 import { PROVINCES } from '@/data/regions'
 import { addLocalSub } from '@/data/localSubs'
@@ -16,7 +17,22 @@ const emit = defineEmits<{ (e: 'close'): void; (e: 'submitted'): void }>()
 
 const store = useAppStore()
 
-const EMOJIS = ['🌱', '🌿', '🍎', '🍊', '🍑', '🍇', '🥝', '🌾', '🍃', '🍄', '🌰', '🥔', '🍋', '🥭', '🌼', '🍯']
+/**
+ * 图标候选：全部走统一方形实拍图集（cropImages.ts 的映射键）。
+ * 报告 P1-3 第 2 项：选择项不再出现系统 emoji 字形，避免跨平台渲染差异。
+ */
+const ICON_CHOICES = [
+  { key: '🌱', label: '幼苗' },
+  { key: '🍃', label: '茶树叶' },
+  { key: '🌾', label: '稻麦' },
+  { key: '🌽', label: '玉米' },
+  { key: '🥔', label: '薯类' },
+  { key: '🍎', label: '仁果' },
+  { key: '🍊', label: '柑橘' },
+  { key: '🥭', label: '热带果' },
+  { key: '🍄', label: '食用菌' },
+  { key: '🌿', label: '药材' }
+]
 
 /** 州市选项：云南主攻（含区县提示），其他省保留市级 */
 const provinceOptions = PROVINCES.map((p) => p.name)
@@ -186,16 +202,18 @@ const submit = async () => {
               </div>
 
               <div class="cs__field">
-                <span class="cs__label">图标（可选上传作物照片）</span>
+                <span class="cs__label">图标（统一实拍风格，也可上传照片）</span>
                 <div class="cs__emojis">
                   <button
-                    v-for="e in EMOJIS"
-                    :key="e"
-                    class="cs__emoji"
-                    :class="{ 'is-on': !customIcon && form.emoji === e }"
-                    @click="customIcon = ''; form.emoji = e"
+                    v-for="c in ICON_CHOICES"
+                    :key="c.key"
+                    class="cs__emoji cs__emoji--img"
+                    :class="{ 'is-on': !customIcon && form.emoji === c.key }"
+                    :aria-label="c.label"
+                    :title="c.label"
+                    @click="customIcon = ''; form.emoji = c.key"
                   >
-                    {{ e }}
+                    <CropEmoji :emoji="c.key" :size="26" />
                   </button>
                   <!-- 上传自定义图标 -->
                   <button class="cs__emoji cs__emoji--up" :class="{ 'is-on': !!customIcon }" @click="iconInput?.click()">
@@ -378,10 +396,15 @@ const submit = async () => {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  font-size: 17px;
   background: var(--c-bg-muted);
   border: 1.5px solid transparent;
   transition: all var(--dur-fast);
+}
+
+.cs__emoji--img {
+  display: grid;
+  place-items: center;
+  padding: 0;
 }
 
 .cs__emoji.is-on {

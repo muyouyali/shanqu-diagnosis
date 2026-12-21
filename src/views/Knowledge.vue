@@ -6,6 +6,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
 import PageHero from '@/components/PageHero.vue'
 import QuickLookup from '@/components/QuickLookup.vue'
+import AssetNotice from '@/components/AssetNotice.vue'
 import { diseaseImageOf } from '@/data/diseaseImages'
 import api from '@/api'
 import type { Disease } from '@/types'
@@ -288,6 +289,7 @@ watch(() => store.selectedCropId, load)
       资料整理自全国农技推广服务中心、云南省植保植检站公开技术资料<br />
       仅供学习参考，实际防治请咨询当地农技部门
     </p>
+    <div class="kb__asset"><AssetNotice /></div>
   </div>
 </template>
 
@@ -785,6 +787,12 @@ watch(() => store.selectedCropId, load)
   font-size: 12.5px;
   line-height: 1.8;
   color: var(--c-text-4);
+}
+
+.kb__asset {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 8px;
 }
 
 /* 社区共建样本区块 */

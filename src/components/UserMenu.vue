@@ -104,7 +104,7 @@ const onLogout = async () => {
     <button class="um__user" :class="{ 'is-open': menuOpen }" @click="onUser">
       <template v-if="store.user">
         <img v-if="store.user.avatar" :src="store.user.avatar" alt="头像" class="um__avatar" />
-        <span v-else class="um__avatar um__avatar--text">{{ store.user.nickname[0] }}</span>
+        <span v-else class="um__avatar um__avatar--text"><AppIcon name="user" :size="15" /></span>
         <span class="um__name">{{ store.user.nickname }}</span>
         <i class="um__caret" :class="{ 'is-open': menuOpen }">▾</i>
       </template>
@@ -121,7 +121,7 @@ const onLogout = async () => {
           <!-- 头部：大头像 + 昵称 + 角色徽章 -->
           <div class="u-menu__head">
             <img v-if="store.user.avatar" :src="store.user.avatar" alt="头像" class="u-menu__avatar" />
-            <span v-else class="u-menu__avatar u-menu__avatar--text">{{ store.user.nickname[0] }}</span>
+            <span v-else class="u-menu__avatar u-menu__avatar--text"><AppIcon name="user" :size="24" /></span>
             <div class="u-menu__id">
               <b class="u-menu__nick">{{ store.user.nickname }}</b>
               <span class="u-menu__role">{{ roleIcon }} {{ roleText }}</span>
@@ -282,11 +282,10 @@ const onLogout = async () => {
   display: block;
 }
 
+/* 无自定义头像时统一线性图标，不用单字色块伪装真人照片 */
 .um__avatar--text {
   display: grid;
   place-items: center;
-  font-size: 12px;
-  font-weight: 800;
   color: #fff;
   background: linear-gradient(135deg, var(--c-primary-500), var(--c-primary-700));
 }
@@ -369,8 +368,6 @@ const onLogout = async () => {
 .u-menu__avatar--text {
   display: grid;
   place-items: center;
-  font-size: 22px;
-  font-weight: 800;
   color: #fff;
   background: linear-gradient(135deg, var(--c-primary-500), var(--c-primary-700));
 }

@@ -2,6 +2,7 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
+import AssetNotice from '@/components/AssetNotice.vue'
 import api from '@/api'
 import { cropImageOf } from '@/data/cropImages'
 import { diseaseImageOf } from '@/data/diseaseImages'
@@ -315,6 +316,7 @@ const broadcast = () => {
         以上内容整理自公开植保技术资料，仅供学习参考<br />
         实际用药请遵循农药标签登记范围与当地农技部门指导
       </p>
+      <div class="detail-asset"><AssetNotice /></div>
     </template>
   </div>
 </template>
@@ -941,6 +943,12 @@ const broadcast = () => {
   font-size: 12.5px;
   line-height: 1.7;
   color: var(--c-text-4);
+}
+
+.detail-asset {
+  display: flex;
+  justify-content: center;
+  padding: 4px 24px 18px;
 }
 </style>
 
