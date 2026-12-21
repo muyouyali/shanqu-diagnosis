@@ -82,11 +82,22 @@ const renderChart = () => {
       roam: false,
       zoom: 1.3,
       selectedMode: false,
+      // 分层注记：主推产区加「主推产区」小徽标，其余州市保持普通注记
       label: {
         show: true,
         fontSize: props.compact ? 9 : 11,
         color: '#254a38',
-        formatter: (p: any) => labelOf(p.name)
+        formatter: (p: any) => {
+          const c = cities.value.find((x) => x.geoName === p.name)
+          return c?.keyRegion ? `{key|${labelOf(p.name)}}\n{sub|主推产区}` : labelOf(p.name)
+        },
+        rich: {
+          key: { fontSize: props.compact ? 10 : 12, fontWeight: 700, color: '#0d3a25', lineHeight: 15 },
+          sub: {
+            fontSize: props.compact ? 8 : 9, color: '#2f7657', backgroundColor: '#eef6f1',
+            padding: [2, 4], borderRadius: 3, lineHeight: 13
+          }
+        }
       },
       itemStyle: { borderColor: '#ffffff', borderWidth: 1.2, areaColor: '#e9f1ec' },
       emphasis: { label: { color: '#0d3a25', fontWeight: 700 }, itemStyle: { areaColor: '#55b485' } },
@@ -180,18 +191,20 @@ onBeforeUnmount(() => {
       <div v-if="selected" class="farm-detail">
         <div class="farm-detail__head">
           <strong>{{ selected.short }}</strong>
+          <span v-if="selected.keyRegion" class="is-key">主推产区</span>
           <span :class="{ 'is-monitor': monitoring }">{{ monitoring ? '监测中' : '已有样本' }}</span>
         </div>
         <div class="farm-detail__grid">
           <div><dt>真实诊断</dt><dd>{{ selected.diagnosisCount }} 次 / 近 {{ meta.days }} 天</dd></div>
           <div><dt>主栽作物</dt><dd>{{ selected.crops.join('、') || '暂无白名单数据' }}</dd></div>
-          <div><dt>农时参考</dt><dd>{{ selected.season || '知识库未收录' }}</dd></div>
+          <div><dt>当前物候参考</dt><dd>{{ selected.phenology || '知识库未收录' }}</dd></div>
+          <div><dt>栽培农时</dt><dd>{{ selected.season || '知识库未收录' }}</dd></div>
           <div><dt>气象来源</dt><dd>{{ weather?.source || '读取中…' }}</dd></div>
         </div>
         <p class="farm-detail__risk"><AppIcon name="info" :size="13" /> {{ riskText }}</p>
         <p class="farm-detail__hint">
           {{ monitoring ? '该产区样本量不足，暂不发布分级预警，颜色保持中性。' : '该产区已有一定样本，预警评级仍由确定性规则引擎按最小样本阈值统一计算。' }}
-          农时为知识库收录的作物栽培季节，非实时物候观测。
+          物候按当前月份与知识库栽培季节给出参考，不是实时田间观测；农时为知识库收录的栽培季节。
         </p>
       </div>
     </template>
@@ -223,6 +236,7 @@ onBeforeUnmount(() => {
 .farm-detail__head strong { font-size: 14.5px; color: var(--c-text-1); }
 .farm-detail__head span { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--c-primary-100); color: var(--c-primary-700); }
 .farm-detail__head span.is-monitor { background: var(--c-line-soft); color: var(--c-text-3); }
+.farm-detail__head span.is-key { background: var(--c-accent-100); color: var(--c-accent-600); }
 .farm-detail__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; }
 .farm-detail__grid dt { font-size: 11.5px; color: var(--c-text-3); }
 .farm-detail__grid dd { margin: 3px 0 0; font-size: 12.5px; color: var(--c-text-1); line-height: 1.5; }

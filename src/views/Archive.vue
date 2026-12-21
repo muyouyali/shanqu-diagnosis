@@ -7,6 +7,7 @@ import CropEmoji from '@/components/CropEmoji.vue'
 import PageHero from '@/components/PageHero.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import LesionAnnotator from '@/components/LesionAnnotator.vue'
 import api from '@/api'
 import type { RecordItem, ReviewResponse, ReviewRequest, QAHistoryItem, DiseaseSample } from '@/types'
 import { fmtDateTime } from '@/data/time'
@@ -817,6 +818,20 @@ const submitSample = async () => {
               <p class="tk__meta">
                 复核专家：{{ t.expertName || '农技专家' }} · 完成时间 {{ fmtDate(t.completedAt || '') }}
               </p>
+              <!-- 专家结构化纠错：审核标记 + 原图病斑框选回显 -->
+              <div v-if="t.annotations?.length || t.labelCorrected" class="tk__evidence">
+                <span class="tk__evidence-tag"><AppIcon name="check-circle" :size="12" /> 专家审核标记</span>
+                <p>
+                  专家已在原图圈选 {{ t.annotations?.length || 0 }} 处病斑<template v-if="t.labelCorrected">，并将标签由「{{ t.aiDisease }}」纠正为「{{ t.finalDisease }}」</template>。
+                </p>
+                <LesionAnnotator
+                  v-if="t.image && t.annotations?.length"
+                  :src="t.image"
+                  :model-value="t.annotations"
+                  readonly
+                />
+                <small>审核标记仅表示经过人工复核，不是模型评测结论；原 AI 初诊记录不会被自动改写。</small>
+              </div>
             </div>
           </template>
         </div>
@@ -1304,6 +1319,22 @@ const submitSample = async () => {
   align-items: center;
   gap: 8px;
 }
+
+.tk__evidence {
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: 9px;
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-line-soft);
+}
+.tk__evidence-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 700;
+  background: var(--c-primary-100); color: var(--c-primary-700);
+}
+.tk__evidence p { margin: 8px 0; font-size: 12.5px; line-height: 1.7; color: var(--c-text-2); }
+.tk__evidence small { display: block; margin-top: 8px; font-size: 11.5px; line-height: 1.6; color: var(--c-text-4); }
 
 .tabs__item--danger {
   flex: 0 0 auto;

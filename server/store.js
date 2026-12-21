@@ -76,6 +76,8 @@ const load = () => {
   if (!Array.isArray(cache.aiKbEntries)) cache.aiKbEntries = []
   if (!Array.isArray(cache.reviewReports)) cache.reviewReports = []
   if (!Array.isArray(cache.carePlans)) cache.carePlans = []
+  if (!Array.isArray(cache.verifiedCases)) cache.verifiedCases = []
+  if (!Array.isArray(cache.followUps)) cache.followUps = []
   if (!cache.sessions) cache.sessions = {}
   if (typeof cache.nextId !== 'number') cache.nextId = 1
   ensureExperts(cache)
@@ -901,6 +903,57 @@ export const updateCareDay = (recordId, userId, day, patch) => {
   plan.updatedAt = new Date().toISOString()
   persist()
   return plan
+}
+
+// ==================== 专家复核案例（带审核标记） ====================
+/**
+ * 专家纠正标签 + 圈选病斑后沉淀的案例。
+ * reviewStatus 只表示「经过人工复核」，不表示该案例是模型评测金标准，
+ * 也不写入真实诊断统计（真实口径只认 records 里的 live 记录）。
+ */
+export const saveVerifiedCase = (item) => {
+  const db = load()
+  if (!Array.isArray(db.verifiedCases)) db.verifiedCases = []
+  const full = {
+    id: nextId(),
+    source: 'expert_verified',
+    reviewStatus: 'expert_verified',
+    createdAt: new Date().toISOString(),
+    ...item
+  }
+  // 同一工单重新复核时覆盖旧案例，避免重复入库
+  const idx = db.verifiedCases.findIndex((c) => String(c.reviewRequestId) === String(full.reviewRequestId))
+  if (idx >= 0) db.verifiedCases[idx] = full
+  else db.verifiedCases.unshift(full)
+  if (db.verifiedCases.length > 200) db.verifiedCases.length = 200
+  persist()
+  return full
+}
+
+export const listVerifiedCases = ({ userId } = {}) => {
+  const db = load()
+  const list = Array.isArray(db.verifiedCases) ? db.verifiedCases : []
+  return userId ? list.filter((c) => String(c.userId) === String(userId)) : list
+}
+
+// ==================== 复诊照片对比 ====================
+/** change 只允许 improved / stable / worse；状态由农户自评，不冒充模型识别结论 */
+export const saveFollowUp = (item) => {
+  const db = load()
+  if (!Array.isArray(db.followUps)) db.followUps = []
+  const full = { id: nextId(), createdAt: new Date().toISOString(), ...item }
+  db.followUps.unshift(full)
+  if (db.followUps.length > 300) db.followUps.length = 300
+  persist()
+  return full
+}
+
+export const listFollowUps = ({ recordId, userId } = {}) => {
+  const db = load()
+  let list = Array.isArray(db.followUps) ? db.followUps : []
+  if (userId) list = list.filter((f) => String(f.userId) === String(userId))
+  if (recordId) list = list.filter((f) => String(f.recordId) === String(recordId))
+  return list
 }
 
 // ==================== 问答历史 ====================

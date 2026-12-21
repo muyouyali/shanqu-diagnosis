@@ -67,6 +67,15 @@ export interface Consult {
   createdAt: string
 }
 
+/** 专家圈选的病斑框：坐标按图片宽高归一化到 0~1 */
+export interface LesionBox {
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 /** 人工复核请求 */
 export interface ReviewRequest {
   id: number
@@ -78,8 +87,15 @@ export interface ReviewRequest {
   question: string
   /** 工单扩展字段（步骤 B：复核工单表） */
   image?: string
+  /** 复诊对比路径带上的新照片 */
+  compareImage?: string
   aiDisease?: string
   aiConfidence?: number | null
+  /** 专家结构化纠错：圈选病斑、纠正标签 */
+  annotations?: LesionBox[]
+  labelCorrected?: boolean
+  verifiedCaseId?: number
+  reviewedAt?: string
   status: 'pending' | 'done'
   /** 复核结论：confirmed 确诊 / rejected 驳回（样本质量差） */
   outcome?: 'confirmed' | 'rejected' | null
@@ -563,6 +579,10 @@ export interface FarmMapCity {
   cropIds: string[]
   crops: string[]
   season: string
+  /** 当前物候参考：北京时间月份 + 知识库栽培季节，非实时田间观测 */
+  phenology?: string
+  /** 主推产区分层注记 */
+  keyRegion?: boolean
   diagnosisCount: number
 }
 
@@ -573,4 +593,37 @@ export interface FarmMapResponse {
   updatedAt: string
   source: string
   note: string
+}
+
+// ==================== 专家复核案例 / 复诊照片对比 ====================
+export interface VerifiedCase {
+  id: number
+  reviewRequestId: number
+  recordId: number
+  cropName: string
+  region: string
+  aiDisease: string
+  finalDisease: string
+  labelCorrected: boolean
+  annotations: LesionBox[]
+  image: string
+  compareImage: string
+  expertName: string
+  opinion: string
+  reviewStatus: 'expert_verified'
+  source: 'expert_verified'
+  createdAt: string
+}
+
+export interface FollowUpItem {
+  id: number
+  recordId: number
+  image: string
+  originalImage: string
+  cropName: string
+  diseaseName: string
+  change: 'improved' | 'stable' | 'worse'
+  changeText: string
+  note: string
+  createdAt: string
 }

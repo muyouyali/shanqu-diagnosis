@@ -207,9 +207,9 @@ onBeforeUnmount(() => {
           <div class="panel__head">
             <h3 class="panel__title">
               <AppIcon name="map-pin" :size="16" />
-              区域发病热力
+              州市诊断量分布
             </h3>
-            <span class="panel__sub">颜色越深表示诊断量越高，仅代表数量，不表示风险等级</span>
+            <span class="panel__sub">与下方云南农情地图同源同口径，颜色只代表数量，不表示风险等级</span>
           </div>
           <div ref="mapRef" style="height: 300px; width: 100%"></div>
           <div class="legend">

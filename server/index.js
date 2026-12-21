@@ -140,7 +140,8 @@ app.use(express.json({ limit: '20mb' }))
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=()')
+  // microphone 必须放行同源：Web Speech API 的语音提问/说症状依赖麦克风权限
+  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=(self)')
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; " +
@@ -1297,8 +1298,13 @@ app.patch('/api/consults/:id', (req, res) => {
 app.post('/api/review-requests', (req, res) => {
   const user = requireUser(req, res)
   if (!user) return
-  const { recordId, cropId, region, question, image, aiDisease, aiConfidence } = req.body || {}
+  const { recordId, cropId, region, question, image, aiDisease, aiConfidence, compareImage } = req.body || {}
   if (!recordId) return res.status(400).json({ error: '缺少诊断记录' })
+  // 复诊对比路径：必须确实存在该用户的复诊照片，避免客户端伪造对比证据
+  const followUps = store.listFollowUps({ recordId, userId: user.id })
+  const validCompare = typeof compareImage === 'string' && compareImage.length <= 900000
+    ? (followUps.find((f) => f.image === compareImage)?.image || '')
+    : ''
   const r = store.saveReviewRequest({
     userId: user.id,
     userName: user.nickname || user.account,
@@ -1308,6 +1314,7 @@ app.post('/api/review-requests', (req, res) => {
     question: String(question || '').trim().slice(0, 300),
     // 工单核心字段：上传图片（压缩 dataURL）、AI 初诊病害、AI 置信度
     image: typeof image === 'string' && image.length <= 900000 ? image : '',
+    compareImage: validCompare,
     aiDisease: String(aiDisease || '').slice(0, 60),
     aiConfidence: Number.isFinite(Number(aiConfidence)) ? Number(aiConfidence) : null
   })
@@ -1344,38 +1351,187 @@ app.get('/api/review-requests', (req, res) => {
   res.json({ items })
 })
 
-/** 专家：处理复核工单（确认诊断 / 驳回）→ 更新工单 + 写消息通知农户 */
+/**
+ * 病斑圈选标注：坐标按图片宽高归一化到 0~1，服务端白名单裁剪，
+ * 只保留有限数值与短 id，避免越界坐标、脚本注入与超大 payload。
+ */
+const sanitizeAnnotations = (input) => {
+  if (!Array.isArray(input)) return []
+  return input.slice(0, 8).map((b) => {
+    const vals = [b?.x, b?.y, b?.w, b?.h].map((v) => (Number.isFinite(Number(v)) ? Number(v) : null))
+    if (vals.some((v) => v === null)) return null
+    const x = Math.min(1, Math.max(0, vals[0]))
+    const y = Math.min(1, Math.max(0, vals[1]))
+    const w = Math.min(1 - x, Math.max(0, vals[2]))
+    const h = Math.min(1 - y, Math.max(0, vals[3]))
+    if (w < 0.005 || h < 0.005) return null
+    return {
+      id: String(b?.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40),
+      x: +x.toFixed(4), y: +y.toFixed(4), w: +w.toFixed(4), h: +h.toFixed(4)
+    }
+  }).filter(Boolean)
+}
+
+/** 专家：处理复核工单（确认诊断 / 驳回 + 纠正标签 + 圈选病斑）→ 沉淀带审核标记案例 */
 app.patch('/api/review-requests/:id', (req, res) => {
   const user = requireUser(req, res)
   if (!user) return
   if (user.role !== 'expert') return res.status(403).json({ error: '仅专家可操作' })
-  const { opinion, decision, finalDisease } = req.body || {}
+  const { opinion, decision, finalDisease, annotations } = req.body || {}
   if (!opinion || !String(opinion).trim()) return res.status(400).json({ error: '请填写复核意见' })
   const isReject = decision === 'reject'
   const finalText = isReject
     ? '样本质量差，建议重新拍照'
     : String(finalDisease || '').trim()
   if (!isReject && !finalText) return res.status(400).json({ error: '请选择最终确诊病害' })
+  const boxes = isReject ? [] : sanitizeAnnotations(annotations)
+  const before = store.listReviewRequests().find((x) => x.id === Number(req.params.id))
+  const aiText = String(before?.aiDisease || '').trim()
+  const labelCorrected = !isReject && !!aiText && aiText !== finalText
+  const now = new Date().toISOString()
   const r = store.updateReviewRequest(req.params.id, {
     status: 'done',
     outcome: isReject ? 'rejected' : 'confirmed',
     opinion: String(opinion).trim().slice(0, 600),
     finalDisease: finalText.slice(0, 60),
+    annotations: boxes,
+    labelCorrected,
+    reviewedAt: now,
     expertId: user.id,
     expertName: user.nickname || '专家',
-    completedAt: new Date().toISOString()
+    completedAt: now
   })
   if (!r) return res.status(404).json({ error: '复核请求不存在' })
 
+  // 结构化纠错沉淀：只在「确认诊断」时生成带审核标记的案例；驳回不入库
+  if (!isReject) {
+    const verified = store.saveVerifiedCase({
+      reviewRequestId: r.id,
+      recordId: r.recordId,
+      userId: r.userId,
+      userName: r.userName,
+      cropId: r.cropId || null,
+      cropName: r.cropId ? (CROP_NAME[r.cropId] || '') : '',
+      region: r.region || '',
+      image: r.image || '',
+      compareImage: r.compareImage || '',
+      aiDisease: aiText,
+      finalDisease: finalText,
+      annotations: boxes,
+      labelCorrected,
+      opinion: String(opinion).trim().slice(0, 600),
+      expertId: user.id,
+      expertName: user.nickname || '专家'
+    })
+    r.verifiedCaseId = verified.id
+    store.updateReviewRequest(r.id, { verifiedCaseId: verified.id })
+  }
+
+  const annotationText = boxes.length
+    ? `\n专家已在您的原图上圈选 ${boxes.length} 处病斑（编号与复核意见对应）`
+    : ''
+  const correctText = labelCorrected ? `\n标签已由专家纠正：${aiText || '—'} → ${finalText}` : ''
   store.createMessage({
     userId: r.userId,
     from: 'expert',
     fromId: user.id,
     fromName: user.nickname || '专家',
     title: '您提交的病害复核工单已处理完成',
-    content: `复核专家已处理您的工单（AI 初诊：${r.aiDisease || '—'}）。\n复核意见：${String(opinion).trim()}\n最终诊断结论：${finalText}`
+    content: `复核专家已处理您的工单（AI 初诊：${r.aiDisease || '—'}）。\n复核意见：${String(opinion).trim()}\n最终诊断结论：${finalText}${correctText}${annotationText}`
   })
   res.json({ ok: true, item: r })
+})
+
+/** 带审核标记的复核案例：专家看全部，农户只看自己的，响应走白名单 DTO */
+app.get('/api/verified-cases', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const role = effectiveRole(user)
+  const scope = role === 'user' || role === 'guest' ? { userId: user.id } : {}
+  const items = store.listVerifiedCases(scope).map((c) => ({
+    id: c.id,
+    reviewRequestId: c.reviewRequestId,
+    recordId: c.recordId,
+    cropName: c.cropName || '',
+    region: c.region || '',
+    aiDisease: c.aiDisease || '',
+    finalDisease: c.finalDisease || '',
+    labelCorrected: !!c.labelCorrected,
+    annotations: c.annotations || [],
+    image: c.image || '',
+    compareImage: c.compareImage || '',
+    expertName: c.expertName || '',
+    opinion: c.opinion || '',
+    reviewStatus: c.reviewStatus,
+    source: c.source,
+    createdAt: c.createdAt
+  }))
+  res.json({
+    items,
+    note: '审核标记仅表示经过人工复核，不代表模型评测金标准；案例不计入真实诊断统计。'
+  })
+})
+
+// ==================== 复诊照片对比（7 天处置闭环的最后一环） ====================
+const FOLLOWUP_CHANGE = { improved: '已好转', stable: '未见变化', worse: '加重了' }
+
+/** 农户上传同一田块新照片，自评病斑变化；加重时可一键申请人工复核 */
+app.post('/api/follow-ups', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const { recordId, image, change, note } = req.body || {}
+  const rec = store.getRecord(recordId)
+  if (!rec) return res.status(404).json({ error: '诊断记录不存在' })
+  if (String(rec.userId) !== String(user.id)) {
+    return res.status(403).json({ error: '只能为自己的诊断记录添加复诊对比' })
+  }
+  if (!Object.prototype.hasOwnProperty.call(FOLLOWUP_CHANGE, String(change))) {
+    return res.status(400).json({ error: '请选择病斑变化情况' })
+  }
+  if (typeof image !== 'string' || image.length > 900000 || !/^data:image\/(png|jpe?g|webp);base64,/.test(image)) {
+    return res.status(400).json({ error: '请上传有效的复诊照片' })
+  }
+  const item = store.saveFollowUp({
+    recordId: Number(recordId),
+    userId: user.id,
+    image,
+    originalImage: rec.imageThumb || '',
+    cropName: rec.cropName || '',
+    diseaseName: rec.diagnosis?.results?.[0]?.name || '',
+    change,
+    changeText: FOLLOWUP_CHANGE[change],
+    note: String(note || '').trim().slice(0, 200)
+  })
+  // 状态连续：复诊完成自动把 D7 标记完成，避免处置计划与实际农事脱节
+  if (store.getCarePlan(recordId, user.id)) {
+    store.updateCareDay(recordId, user.id, 7, {
+      status: 'done',
+      note: `复诊对比：${FOLLOWUP_CHANGE[change]}`
+    })
+  }
+  res.json({ ok: true, item })
+})
+
+/** 农户：我的复诊对比记录（可按原诊断记录过滤） */
+app.get('/api/follow-ups', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const { recordId } = req.query
+  const items = store
+    .listFollowUps({ recordId: recordId ? String(recordId) : undefined, userId: user.id })
+    .map((f) => ({
+      id: f.id,
+      recordId: f.recordId,
+      image: f.image,
+      originalImage: f.originalImage || '',
+      cropName: f.cropName || '',
+      diseaseName: f.diseaseName || '',
+      change: f.change,
+      changeText: f.changeText || '',
+      note: f.note || '',
+      createdAt: f.createdAt
+    }))
+  res.json({ items })
 })
 
 /** 专家：删除复核工单（仅本人已处理的工单可删，队列清理用） */
@@ -2342,7 +2498,16 @@ app.get('/api/farm-map', (req, res) => {
       const hit = city.aliases.some((a) => name.includes(a)) || name.includes(city.short)
       return hit ? sum + Number(r.count || 0) : sum
     }, 0)
-  const cities = YUNNAN_CITIES.map((c) => {
+  // 主推产区做分层注记；当前物候按「北京时间月份 + 知识库栽培季节」确定性给出，
+// 只作栽培参考，不冒充实时田间观测，也不参与风险评级。
+const KEY_REGION_NAMES = ['文山壮族苗族自治州', '红河哈尼族彝族自治州', '普洱市', '昭通市']
+const PHENO_TEXT = [
+  '越冬清园与整地', '早春备耕', '春播育苗', '春管旺长',
+  '夏管与雨前防控', '雨季病害高发', '秋前田管', '采收与晾晒',
+  '秋收入仓', '秋冬管理', '越冬防护', '冬藏与来年备耕'
+]
+const bjMonth = new Date(Date.now() + 8 * 3600 * 1000).getUTCMonth() + 1
+const cities = YUNNAN_CITIES.map((c) => {
     const ids = CITY_CROPS[c.short] || CITY_CROPS[c.aliases.find((a) => CITY_CROPS[a])] || []
     const crops = ids.map((id) => CROP_NAME[id]).filter(Boolean)
     const top = CROPS.find((x) => x.id === ids[0])
@@ -2353,6 +2518,8 @@ app.get('/api/farm-map', (req, res) => {
       cropIds: ids.slice(0, 5),
       crops: crops.slice(0, 4),
       season: top?.season || '',
+      phenology: `${bjMonth} 月 · ${PHENO_TEXT[bjMonth - 1]}`,
+      keyRegion: KEY_REGION_NAMES.includes(c.geoName),
       diagnosisCount: countOf(c)
     }
   })

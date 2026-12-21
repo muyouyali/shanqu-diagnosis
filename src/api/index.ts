@@ -15,7 +15,7 @@ import type {
   ReviewResponse,
   HealthResponse,
   MetricsResponse
-, Expert, Consult, ReviewRequest, QAHistoryItem, DiseaseSample, CarePlan, CareDay, CareTodayItem, FarmMapResponse, WeatherData } from '@/types'
+, Expert, Consult, ReviewRequest, QAHistoryItem, DiseaseSample, CarePlan, CareDay, CareTodayItem, FarmMapResponse, WeatherData, LesionBox, VerifiedCase, FollowUpItem } from '@/types'
 
 const http = axios.create({
   baseURL: '/api',
@@ -378,6 +378,8 @@ export const api = {
     image?: string
     aiDisease?: string
     aiConfidence?: number | null
+    /** 复诊对比一键复核时携带的新照片（服务端校验必须存在对应复诊记录） */
+    compareImage?: string
   }) =>
     http.post<{ ok: boolean; requestId: number }>('/review-requests', payload).then((r) => r.data),
 
@@ -387,7 +389,7 @@ export const api = {
 
   resolveReviewRequest: (
     id: number,
-    payload: { opinion: string; decision: 'confirm' | 'reject'; finalDisease?: string }
+    payload: { opinion: string; decision: 'confirm' | 'reject'; finalDisease?: string; annotations?: LesionBox[] }
   ) =>
     http
       .patch<{ ok: boolean; item: ReviewRequest }>(`/review-requests/${id}`, payload)
@@ -468,7 +470,22 @@ export const api = {
         } catch { /* 分片容错 */ }
       }
     }
-  }
+  },
+
+  /** 带审核标记的专家复核案例：专家看全部，农户只看自己的 */
+  verifiedCases: () =>
+    http.get<{ items: VerifiedCase[]; note: string }>('/verified-cases').then((r) => r.data),
+
+  /** 复诊照片对比：上传同一田块新照片 + 自评病斑变化 */
+  saveFollowUp: (payload: {
+    recordId: number | string
+    image: string
+    change: 'improved' | 'stable' | 'worse'
+    note?: string
+  }) => http.post<{ ok: boolean; item: FollowUpItem }>('/follow-ups', payload).then((r) => r.data),
+
+  followUps: (recordId?: number | string) =>
+    http.get<{ items: FollowUpItem[] }>('/follow-ups', { params: recordId ? { recordId } : {} }).then((r) => r.data)
 }
 
 export default api

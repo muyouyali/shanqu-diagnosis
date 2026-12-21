@@ -5,15 +5,18 @@ import api from '@/api'
 import AppIcon from '@/components/AppIcon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import LesionAnnotator from '@/components/LesionAnnotator.vue'
 import { useAppStore } from '@/stores/app'
-import type { ReviewRequest, Consult } from '@/types'
+import type { ReviewRequest, Consult, LesionBox, VerifiedCase } from '@/types'
 import { fmtDateTime } from '@/data/time'
 import { KB_STATIC } from '@/data/crops-static'
 
 const store = useAppStore()
-const tab = ref<'review' | 'consult'>('review')
+const tab = ref<'review' | 'consult' | 'cases'>('review')
 const reviews = ref<ReviewRequest[]>([])
 const consults = ref<Consult[]>([])
+const cases = ref<VerifiedCase[]>([])
+const caseNote = ref('')
 const loading = ref(true)
 
 /* 处理弹层 */
@@ -105,6 +108,16 @@ const sortedReviews = computed(() => {
 const decision = ref<'confirm' | 'reject'>('confirm')
 const finalDisease = ref('')
 const diseaseOptions = ref<{ id: string; name: string }[]>([])
+/** 专家结构化纠错：在农户原图上圈选病斑，随复核意见一起沉淀为带审核标记的案例 */
+const annotations = ref<LesionBox[]>([])
+
+/** 标签是否被纠正：AI 初诊与专家最终结论不一致 */
+const labelCorrected = computed(() => {
+  const r = target.value as ReviewRequest | null
+  if (!r || kind.value !== 'review' || decision.value === 'reject') return false
+  const ai = String(r.aiDisease || '').trim()
+  return !!ai && ai !== finalDisease.value.trim()
+})
 
 const openHandle = async (kindIn: 'review' | 'consult', item: ReviewRequest | Consult) => {
   kind.value = kindIn
@@ -114,9 +127,12 @@ const openHandle = async (kindIn: 'review' | 'consult', item: ReviewRequest | Co
   decision.value = 'confirm'
   finalDisease.value = ''
   diseaseOptions.value = []
+  annotations.value = []
   if (kindIn === 'review') {
     const r = item as ReviewRequest
-    finalDisease.value = r.aiDisease || ''
+    // 重新复核时回显专家已给出的最终结论，避免把纠正过的标签覆盖回 AI 初诊
+    finalDisease.value = (r.outcome === 'confirmed' && r.finalDisease) ? r.finalDisease : (r.aiDisease || '')
+    annotations.value = [...(r.annotations || [])]
     if (r.cropId) {
       try {
         diseaseOptions.value = await api.diseases(r.cropId)
@@ -166,11 +182,14 @@ const submitHandle = async () => {
       const res = await api.resolveReviewRequest(target.value.id, {
         opinion: opinion.value.trim(),
         decision: decision.value,
-        finalDisease: decision.value === 'confirm' ? finalDisease.value.trim() : undefined
+        finalDisease: decision.value === 'confirm' ? finalDisease.value.trim() : undefined,
+        annotations: annotations.value
       })
       // 更新为已处理状态（列表保留，徽章变「已复核」）
       const idx = reviews.value.findIndex((r) => r.id === target.value!.id)
       if (idx >= 0) reviews.value[idx] = res.item
+      // 案例库同步刷新，确认诊断后立刻能看到带审核标记的案例
+      if (decision.value === 'confirm') await loadCases()
     } else {
       const c = target.value as Consult
       // 咨询处理 = 直接回复农户消息
@@ -191,11 +210,23 @@ const submitHandle = async () => {
   }
 }
 
+const loadCases = async () => {
+  try {
+    const r = await api.verifiedCases()
+    cases.value = r.items
+    caseNote.value = r.note
+  } catch { /* 案例列表加载失败不阻塞复核主流程 */ }
+}
+
 onMounted(async () => {
   try {
-    const [a, b] = await Promise.all([api.reviewRequests(), api.consults()])
+    const [a, b, c] = await Promise.all([
+      api.reviewRequests(), api.consults(), api.verifiedCases()
+    ])
     reviews.value = a.items
     consults.value = b.items
+    cases.value = c.items
+    caseNote.value = c.note
   } catch (e: any) {
     store.showToast(e?.message || '加载失败', 'error')
   } finally {
@@ -213,6 +244,9 @@ onMounted(async () => {
         </button>
         <button :class="{ 'is-on': tab === 'consult' }" @click="tab = 'consult'">
           农户咨询 <i v-if="pendingConsults.length">{{ pendingConsults.length }}</i>
+        </button>
+        <button :class="{ 'is-on': tab === 'cases' }" @click="tab = 'cases'; loadCases()">
+          复核案例 <i v-if="cases.length" class="is-neutral">{{ cases.length }}</i>
         </button>
       </div>
     </header>
@@ -258,6 +292,11 @@ onMounted(async () => {
           复核意见：{{ r.opinion }}
           <template v-if="r.finalDisease"><br />最终诊断结论：{{ r.finalDisease }}</template>
         </p>
+        <div v-if="r.status === 'done' && (r.annotations?.length || r.labelCorrected)" class="rv-card__verify">
+          <span class="rv-card__verify-tag"><AppIcon name="check-circle" :size="12" /> 专家审核标记</span>
+          <span v-if="r.annotations?.length">已圈选 {{ r.annotations.length }} 处病斑</span>
+          <span v-if="r.labelCorrected">标签纠正：{{ r.aiDisease }} → {{ r.finalDisease }}</span>
+        </div>
         <div class="rv-card__ops">
           <button class="rv-card__btn rv-card__btn--ghost" @click="openDetail('review', r)">
             <AppIcon name="search" :size="13" /> 查看详情
@@ -277,7 +316,7 @@ onMounted(async () => {
       </div>
     </template>
 
-    <template v-else>
+    <template v-else-if="tab === 'consult'">
       <div v-if="!consults.length" class="rv__empty">
         <AppIcon name="chat" :size="26" />
         <p>暂无农户咨询<br />农户在「向专家提问」页发起咨询后会出现在这里</p>
@@ -309,6 +348,33 @@ onMounted(async () => {
       </div>
     </template>
 
+    <!-- 专家复核案例库：带审核标记，不与真实诊断统计混用 -->
+    <template v-else-if="tab === 'cases'">
+      <div class="vc-note"><AppIcon name="info" :size="14" /> {{ caseNote }}</div>
+      <div v-if="!cases.length" class="rv__empty">
+        <EmptyState variant="review" title="还没有审核案例" desc="专家在复核工单里确认诊断、圈选病斑或纠正标签后，会自动沉淀到这里" />
+      </div>
+      <div v-for="c in cases" :key="c.id" class="vc-card">
+        <div class="vc-card__head">
+          <span class="vc-card__tag"><AppIcon name="check-circle" :size="12" /> 已人工复核</span>
+          <strong>{{ c.cropName || '作物' }} · {{ c.finalDisease || '—' }}</strong>
+          <small>{{ fmt(c.createdAt) }}</small>
+        </div>
+        <div class="vc-card__body">
+          <div class="vc-card__img">
+            <LesionAnnotator :src="c.image" :model-value="c.annotations" readonly />
+          </div>
+          <div class="vc-card__info">
+            <p><b>AI 初诊</b>{{ c.aiDisease || '—' }}</p>
+            <p><b>专家结论</b>{{ c.finalDisease || '—' }}<em v-if="c.labelCorrected" class="vc-card__corrected">标签已纠正</em></p>
+            <p><b>病斑标注</b>{{ c.annotations.length }} 处</p>
+            <p><b>复核专家</b>{{ c.expertName || '农技专家' }} · {{ c.region || '未填地区' }}</p>
+            <p v-if="c.opinion" class="vc-card__opinion">{{ c.opinion }}</p>
+          </div>
+        </div>
+      </div>
+    </template>
+
     <!-- 处理弹层 -->
     <Teleport to="body">
       <Transition name="rv-fade">
@@ -321,13 +387,21 @@ onMounted(async () => {
 
             <template v-if="!done">
               <!-- 复核工单：回显原图 + AI 结论 + 置信度 -->
-              <div v-if="kind === 'review'" class="rv-dialog__case">
-                <img
-                  v-if="(target as ReviewRequest).image"
-                  :src="(target as ReviewRequest).image"
-                  alt="农户上报原图"
-                  class="rv-dialog__img"
-                />
+              <div v-if="kind === 'review'" class="rv-dialog__case rv-dialog__case--annotate">
+                <div class="rv-dialog__annotator">
+                  <LesionAnnotator v-model="annotations" :src="(target as ReviewRequest).image || ''" />
+                  <div v-if="(target as ReviewRequest).compareImage" class="rv-dialog__compare">
+                    <span>复诊新图（农户提交对比）</span>
+                    <img :src="(target as ReviewRequest).compareImage" alt="复诊新照片" />
+                  </div>
+                  <p class="rv-dialog__anno-note">
+                    <template v-if="labelCorrected">
+                      标签纠正：{{ (target as ReviewRequest).aiDisease }} → {{ finalDisease }}
+                    </template>
+                    <template v-else>未改动 AI 初诊标签</template>
+                    · 圈选与结论会沉淀为带审核标记的案例
+                  </p>
+                </div>
                 <div class="rv-dialog__ai">
                   <p><b>农户</b>{{ target.userName }}</p>
                   <p><b>AI 初步诊断</b>{{ (target as ReviewRequest).aiDisease || '—' }}</p>
@@ -370,7 +444,7 @@ onMounted(async () => {
                     <option value="" disabled>请选择病害…</option>
                     <option v-if="!diseaseOptions.length" :value="finalDisease">{{ finalDisease || '（该作物暂无病害列表）' }}</option>
                     <option v-for="d in diseaseOptions" :key="d.id" :value="d.name">{{ d.name }}</option>
-                    <option v-if="diseaseOptions.length && finalDisease && !diseaseOptions.some((d) => d.name === finalDisease)" :value="finalDisease">{{ finalDisease }}（AI 初诊）</option>
+                    <option v-if="diseaseOptions.length && finalDisease && !diseaseOptions.some((d) => d.name === finalDisease)" :value="finalDisease">{{ finalDisease }}（已存结论）</option>
                   </select>
                 </label>
 
@@ -423,13 +497,16 @@ onMounted(async () => {
               <button class="rv-dialog__close" @click="detail = null"><AppIcon name="x" :size="14" /></button>
             </header>
             <template v-if="detailKind === 'review'">
-              <div class="rv-dialog__case">
-                <img
-                  v-if="(detail as ReviewRequest).image"
-                  :src="(detail as ReviewRequest).image"
-                  alt="农户上报原图"
-                  class="rv-dialog__img"
+              <div class="rv-dialog__case rv-dialog__case--annotate">
+                <LesionAnnotator
+                  :src="(detail as ReviewRequest).image || ''"
+                  :model-value="(detail as ReviewRequest).annotations || []"
+                  readonly
                 />
+                <div v-if="(detail as ReviewRequest).compareImage" class="rv-dialog__compare">
+                  <span>复诊新图（农户提交对比）</span>
+                  <img :src="(detail as ReviewRequest).compareImage" alt="复诊新照片" />
+                </div>
                 <div class="rv-dialog__ai">
                   <p><b>农户</b>{{ detail.userName }}{{ (detail as ReviewRequest).region ? ' · ' + (detail as ReviewRequest).region : '' }}</p>
                   <p><b>作物</b>{{ cropNameOf((detail as ReviewRequest).cropId) || '—' }}</p>
@@ -1003,6 +1080,42 @@ onMounted(async () => {
   opacity: 0;
 }
 
+/* ===== 结构化纠错：圈选标注、审核标记、案例库 ===== */
+.rv__tabs i.is-neutral { background: var(--c-primary-100); color: var(--c-primary-700); }
+.rv__tabs button.is-on i.is-neutral { background: #fff; color: var(--c-primary-700); }
+.rv-card__verify {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+  margin-top: 8px; font-size: 12px; color: var(--c-text-3);
+}
+.rv-card__verify-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 9px; border-radius: 999px; font-weight: 700;
+  background: var(--c-primary-100); color: var(--c-primary-700);
+}
+.rv-dialog__case--annotate { flex-direction: column; gap: 10px; }
+.rv-dialog__annotator { width: 100%; }
+.rv-dialog__anno-note { margin: 8px 0 0; font-size: 12px; line-height: 1.6; color: var(--c-text-3); }
+.rv-dialog__compare { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--c-text-3); }
+.rv-dialog__compare img { width: 86px; height: 86px; object-fit: cover; border-radius: 9px; border: 1px solid var(--c-line-soft); }
+.vc-note {
+  display: flex; gap: 7px; align-items: flex-start;
+  margin-bottom: 12px; padding: 11px 13px; border-radius: 11px;
+  background: var(--c-primary-50); border: 1px solid var(--c-primary-200);
+  font-size: 12.5px; line-height: 1.65; color: var(--c-primary-800);
+}
+.vc-card { margin-bottom: 12px; padding: 14px 15px; border-radius: 14px; background: var(--c-bg-card); border: 1px solid var(--c-line-soft); }
+.vc-card__head { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 11px; }
+.vc-card__head strong { flex: 1; min-width: 0; font-size: 14px; color: var(--c-text-1); }
+.vc-card__head small { font-size: 12px; color: var(--c-text-4); }
+.vc-card__tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--c-primary-100); color: var(--c-primary-700); }
+.vc-card__body { display: flex; gap: 14px; }
+.vc-card__img { flex: 0 0 220px; max-width: 45%; }
+.vc-card__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.vc-card__info p { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12.5px; color: var(--c-text-2); }
+.vc-card__info b { font-size: 12px; font-weight: 700; color: var(--c-text-4); background: var(--c-bg-muted); border-radius: 5px; padding: 1px 7px; flex-shrink: 0; }
+.vc-card__corrected { font-style: normal; font-size: 11.5px; color: #b45309; background: #fef3c7; border-radius: 999px; padding: 2px 8px; }
+.vc-card__opinion { line-height: 1.7; color: var(--c-text-3) !important; }
+
 /* ===== 手机端：信息区与操作区分行，按钮不拆字、触控不低于 44px ===== */
 @media (max-width: 900px) {
   .rv-card__top {
@@ -1052,5 +1165,8 @@ onMounted(async () => {
   .rv-card__ops .rv-card__btn-text {
     display: none;
   }
+  .vc-card__body { flex-direction: column; gap: 10px; }
+  .vc-card__img { flex: none; max-width: 100%; }
+  .rv-dialog__case--annotate { padding: 10px; }
 }
 </style>

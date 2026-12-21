@@ -137,6 +137,9 @@ onMounted(load)
           <button v-if="d.status === 'question'" class="care-day__ask" @click="router.push('/ask-expert')">
             去问专家 <AppIcon name="arrow-right" :size="13" />
           </button>
+          <button v-if="d.day === 7" class="care-day__ask care-day__ask--compare" @click="router.push(`/followup/${plan.recordId}`)">
+            上传复诊照片对比 · 加重可一键复核 <AppIcon name="arrow-right" :size="13" />
+          </button>
         </article>
       </div>
 
@@ -145,7 +148,7 @@ onMounted(load)
         <p><AppIcon name="info" :size="14" /> 计划由确定性规则结合真实天气与本次诊断方案生成，不是 AI 预测的产量或病情结论；具体用药以农药标签和当地植保站指导为准。</p>
         <div class="care__footer-btns">
           <button @click="router.push(`/result/${plan.recordId}`)">查看原诊断报告</button>
-          <button class="is-primary" @click="router.push('/diagnose')">复诊拍照对比</button>
+          <button class="is-primary" @click="router.push(`/followup/${plan.recordId}`)">复诊拍照对比</button>
         </div>
       </section>
     </template>
@@ -255,6 +258,7 @@ onMounted(load)
   min-height: 40px; padding: 0 14px; border: none; border-radius: 10px;
   background: var(--c-primary-600); color: #fff; font-size: 12.5px; cursor: pointer;
 }
+.care-day__ask--compare { background: var(--c-primary-50); color: var(--c-primary-700); border: 1px solid var(--c-primary-300); }
 .care__footer { margin-top: 16px; padding: 16px; }
 .care__footer p { display: flex; gap: 7px; align-items: flex-start; margin: 0; font-size: 12px; line-height: 1.7; color: var(--c-text-3); }
 .care__footer-btns { display: flex; gap: 10px; margin-top: 14px; }

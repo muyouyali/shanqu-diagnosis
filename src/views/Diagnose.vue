@@ -8,6 +8,13 @@ import RegionPicker from '@/components/RegionPicker.vue'
 import PageHero from '@/components/PageHero.vue'
 import api from '@/api'
 import { provinceOfRegion } from '@/data/regions'
+import { useSpeechInput } from '@/composables/useSpeechInput'
+
+/** 诊断第 3 步「说症状」：与问答页共用语音能力，不支持/拒权限/断网时保留文字输入 */
+const { listening: voiceListening, hint: voiceHint, toggle: toggleVoice } = useSpeechInput((text) => {
+  const next = (symptomsText.value ? symptomsText.value + ' ' : '') + text
+  symptomsText.value = next.slice(0, 200)
+}, '正在聆听，请说出看到的症状，例如叶片发黄、有霉层…')
 
 /** 当前地区可诊断的作物：优先显示所选区域对应的本地作物，跨区作物归入「其他地区」 */
 const regionCrops = computed(() => store.localCrops.filter((c) => c.diagnosable !== false))
@@ -859,8 +866,20 @@ const submit = async () => {
           placeholder="例如：叶子背面有灰白色霉层，下部老叶先发黄，这几天连着下雨后突然严重了……"
         ></textarea>
         <div class="textarea__foot">
+          <button
+            type="button"
+            class="symptom-mic"
+            :class="{ 'is-listening': voiceListening }"
+            :aria-label="voiceListening ? '停止说症状' : '说出症状，自动转成文字'"
+            :title="voiceListening ? '停止聆听' : '不熟悉打字？点这里说出症状'"
+            @click="toggleVoice"
+          >
+            <AppIcon name="mic" :size="15" />
+            {{ voiceListening ? '停止聆听' : '说症状' }}
+          </button>
           <span class="textarea__count">{{ symptomsText.length }}/200</span>
         </div>
+        <p v-if="voiceHint" class="symptom-voice-hint" role="status">{{ voiceHint }}</p>
       </section>
 
       <!-- 环境信息 -->
@@ -1519,8 +1538,41 @@ const submit = async () => {
 
 .textarea__foot {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   margin-top: 5px;
+}
+
+.symptom-mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--c-primary-300);
+  background: var(--c-primary-50);
+  color: var(--c-primary-700);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.symptom-mic.is-listening {
+  background: var(--c-primary-600);
+  border-color: var(--c-primary-600);
+  color: #fff;
+  animation: mic-pulse 1.4s ease-in-out infinite;
+}
+@keyframes mic-pulse { 50% { opacity: 0.72; } }
+.symptom-voice-hint {
+  margin: 7px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--c-text-3);
+  background: var(--c-bg-muted);
+  border-radius: 9px;
+  padding: 8px 11px;
 }
 
 .textarea__count {

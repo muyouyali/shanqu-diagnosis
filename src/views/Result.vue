@@ -407,6 +407,9 @@ const submitReview = async () => {
           <div>
             <strong>何时复诊</strong>
             <p>{{ treatment.followUp }}</p>
+            <button class="follow-up__link" @click="router.push(`/followup/${route.params.id}`)">
+              上传复诊照片对比 · 加重可一键复核 →
+            </button>
           </div>
         </div>
 
@@ -1608,6 +1611,19 @@ const submitReview = async () => {
   font-size: 12px;
   line-height: 1.65;
   color: #1e3a8a;
+}
+
+.follow-up__link {
+  margin-top: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(30, 64, 175, 0.28);
+  background: rgba(255, 255, 255, 0.7);
+  color: #1e40af;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* 专家 */

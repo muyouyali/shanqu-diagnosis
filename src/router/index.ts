@@ -20,6 +20,12 @@ const routes = [
         meta: { title: '诊断结果' }
       },
       {
+        path: 'followup/:id',
+        name: 'follow-up',
+        component: () => import('@/views/FollowUp.vue'),
+        meta: { title: '复诊拍照对比' }
+      },
+      {
         path: 'care/:id',
         name: 'care-plan',
         component: () => import('@/views/CarePlan.vue'),
