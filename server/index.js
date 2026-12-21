@@ -3077,8 +3077,9 @@ app.get('/api/care-plans/today/mine', (req, res) => {
   const user = requireUser(req, res)
   if (!user) return
   const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+  // 只认仍有关联诊断记录的计划：演示重置后残留的孤儿计划不能成为首页死链
   const plans = (store.loadAllCarePlans ? store.loadAllCarePlans() : []).filter(
-    (p) => String(p.userId) === String(user.id)
+    (p) => String(p.userId) === String(user.id) && store.getRecord(p.recordId)
   )
   const items = []
   for (const p of plans) {

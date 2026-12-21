@@ -373,3 +373,19 @@ describe('7 天处置计划：窗口与施药任务、天气文案一致', () =>
     assert.ok(p.items.some((x) => /暂无气象数据/.test(x.detail)))
   })
 })
+
+// ==================== 演示重置后不得残留孤儿处置计划 ====================
+describe('孤儿处置计划清理（首页今日待办死链防护）', () => {
+  test('只移除关联诊断记录已不存在的计划，保留有效计划', async () => {
+    const { pruneOrphanCarePlans } = await import('../store.js')
+    const db = {
+      records: [{ id: 14 }, { id: 15 }],
+      carePlans: [{ recordId: 14 }, { recordId: 1218 }, { recordId: '15' }]
+    }
+    const removed = pruneOrphanCarePlans(db)
+    assert.equal(removed, 1, '应清掉 1 条孤儿计划')
+    assert.deepEqual(db.carePlans.map((p) => String(p.recordId)), ['14', '15'])
+    assert.equal(pruneOrphanCarePlans(db), 0, '重复清理应幂等')
+    assert.equal(pruneOrphanCarePlans({ records: [], carePlans: undefined }), 0, '无计划集合不应报错')
+  })
+})

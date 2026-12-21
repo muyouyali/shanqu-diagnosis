@@ -793,11 +793,26 @@ export const updateRecord = (id, patch) => {
   return db.records[idx]
 }
 
+/**
+ * 清理「孤儿处置计划」：诊断记录已不存在，计划却还留在 carePlans 里。
+ * 首页「今日农事待办」会按计划生成 /care/:recordId 链接，点进去必然 404。
+ * 返回被清掉的条数，便于 /api/demo/cleanup 汇报。
+ */
+export const pruneOrphanCarePlans = (db) => {
+  if (!Array.isArray(db.carePlans) || !db.carePlans.length) return 0
+  const ids = new Set((db.records || []).map((r) => String(r.id)))
+  const before = db.carePlans.length
+  db.carePlans = db.carePlans.filter((p) => ids.has(String(p.recordId)))
+  return before - db.carePlans.length
+}
+
 export const deleteRecord = (id) => {
   const db = load()
   const idx = db.records.findIndex((r) => r.id === Number(id))
   if (idx === -1) return false
   db.records.splice(idx, 1)
+  // 同步移除该记录的 7 天处置计划，避免残留死链
+  db.carePlans = (db.carePlans || []).filter((p) => String(p.recordId) !== String(id))
   persist()
   return true
 }
@@ -807,6 +822,7 @@ export const clearRecords = () => {
   const db = load()
   const n = db.records.length
   db.records = []
+  db.carePlans = []
   persist()
   return n
 }
@@ -1319,7 +1335,8 @@ export const cleanupDemoData = () => {
     outdatedAlerts: 0,
     duplicateMessages: 0,
     legacyReports: 0,
-    repairedTickets: 0
+    repairedTickets: 0,
+    orphanCarePlans: 0
   }
 
   // 1) 共建/病害样本里的测试垃圾：无意义备注、连号数字账号、无内容条目
@@ -1364,6 +1381,10 @@ export const cleanupDemoData = () => {
   db.reviewReports = db.reviewReports.filter((r) => Boolean(r?.report?.evidence))
   removed.legacyReports = beforeReports - db.reviewReports.length
 
+  // 4b) 孤儿处置计划：演示重置把诊断记录换回 seed 后，旧计划仍指向已不存在的记录，
+  //     会在首页「今日农事待办」形成 /care/:id 死链（打开即报「诊断记录不存在」）
+  removed.orphanCarePlans = pruneOrphanCarePlans(db)
+
   // 5) 陈旧复核工单：从关联的真实诊断记录补回 AI 诊断快照与作物中文名，
   //    避免详情里出现「AI 初步诊断：—」和原始键 maize（不编造内容，只回填已有记录）
   for (const t of db.reviewRequests || []) {
@@ -1398,6 +1419,8 @@ export const resetDemoData = () => {
       if (Array.isArray(seed.reviewRequests)) db.reviewRequests = seed.reviewRequests
       if (Array.isArray(seed.consults)) db.consults = seed.consults
       if (Array.isArray(seed.cropSubmissions)) db.cropSubmissions = seed.cropSubmissions
+      // 记录集已被模板替换，同步剔除指向旧记录的处置计划
+      pruneOrphanCarePlans(db)
       persist(true)
       return true
     } catch (e) {
@@ -1410,6 +1433,7 @@ export const resetDemoData = () => {
   cache.messages = seedMessages()
   cache.diseaseSamples = []
   cache.aiKbEntries = []
+  cache.carePlans = []
   persist(true)
   return true
 }

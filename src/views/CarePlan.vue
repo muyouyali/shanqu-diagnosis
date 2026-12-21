@@ -17,6 +17,7 @@ const store = useAppStore()
 const plan = ref<CarePlan | null>(null)
 const loading = ref(true)
 const error = ref('')
+const errorStatus = ref(0)
 const busyDay = ref(0)
 
 const recordId = computed(() => String(route.params.id || ''))
@@ -29,10 +30,12 @@ const STATUS_TEXT: Record<CareDay['status'], string> = {
 const load = async () => {
   loading.value = true
   error.value = ''
+  errorStatus.value = 0
   try {
     plan.value = await api.carePlan(recordId.value)
   } catch (e) {
     const err = e as Error & { httpStatus?: number }
+    errorStatus.value = err.httpStatus || 0
     error.value = err.httpStatus === 401
       ? '请先登录后查看属于自己的处置计划'
       : err.httpStatus === 403
@@ -79,7 +82,11 @@ onMounted(load)
     <div v-else-if="error" class="care__state care__state--error">
       <AppIcon name="alert" :size="18" />
       <p>{{ error }}</p>
-      <button class="care__retry" @click="load">重试</button>
+      <p v-if="errorStatus === 404" class="care__state-hint">
+        这条诊断记录已被清理，或来自旧的演示链接。请回到首页，从「今日农事待办」重新进入处置计划。
+      </p>
+      <button v-if="errorStatus === 404" class="care__retry" @click="router.push('/')">返回首页</button>
+      <button v-else class="care__retry" @click="load">重试</button>
     </div>
 
     <template v-else-if="plan">
@@ -191,6 +198,7 @@ onMounted(load)
   font-size: 14px;
 }
 .care__state--error { color: var(--c-danger); }
+.care__state-hint { margin: 8px auto 0; max-width: 420px; line-height: 1.6; font-size: 12.5px; color: var(--c-text-3); }
 .care__retry {
   margin-top: 12px;
   min-height: 40px;
