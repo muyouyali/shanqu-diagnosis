@@ -7,13 +7,14 @@ import AppIcon from '@/components/AppIcon.vue'
 import { useAppStore } from '@/stores/app'
 import { PROVINCES } from '@/data/regions'
 import RegionPicker from '@/components/RegionPicker.vue'
-import { mergeExperts, scoreExpert, addLocalConsult } from '@/data/localExperts'
+import { scoreExpert } from '@/data/localExperts'
 import type { Expert } from '@/types'
 
 const router = useRouter()
 const store = useAppStore()
 const experts = ref<Expert[]>([])
 const loading = ref(true)
+const loadError = ref('')
 const cropName = ref('')
 
 /** 云南州市选项（取自地区数据） */
@@ -28,25 +29,20 @@ const askCrops = computed(() => {
 
 const reload = async () => {
   loading.value = true
+  loadError.value = ''
   try {
     cropName.value = store.crops.find((c) => c.id === store.selectedCropId)?.name || ''
-    let remote: Expert[] = []
-    try {
-      const res = await api.experts({
-        cropId: store.selectedCropId || undefined,
-        region: selRegion.value || undefined
-      })
-      remote = res.items
-    } catch {
-      // 静态托管兜底：内置专家种子 + 本机注册专家
-      remote = []
-    }
-    // 合并：本机新注册专家置顶，保证「注册的专家及时出现」
-    experts.value = mergeExperts(remote as any)
-      .map((e) => scoreExpert(e as any, cropName.value, selRegion.value))
-      .sort((a, b) => b.match - a.match) as Expert[]
+    // 专家唯一数据源是服务端；接口失败如实报错并提供重试，不再用前端写死数据冒充
+    const res = await api.experts({
+      cropId: store.selectedCropId || undefined,
+      region: selRegion.value || undefined
+    })
+    experts.value = (res.items || [])
+      .map((e) => scoreExpert(e, cropName.value, selRegion.value))
+      .sort((a, b) => b.match - a.match)
   } catch (e: any) {
-    store.showToast(e?.message || '专家列表加载失败', 'error')
+    experts.value = []
+    loadError.value = e?.message || '专家列表加载失败，请检查网络后重试'
   } finally {
     loading.value = false
   }
@@ -79,11 +75,13 @@ const target = ref<Expert | null>(null)
 const question = ref('')
 const sending = ref(false)
 const sent = ref(false)
+const sendError = ref('')
 
 const openAsk = (e: Expert) => {
   target.value = e
   question.value = ''
   sent.value = false
+  sendError.value = ''
 }
 const closeAsk = () => {
   target.value = null
@@ -92,6 +90,7 @@ const closeAsk = () => {
 const submitAsk = async () => {
   if (!target.value || !question.value.trim() || sending.value) return
   sending.value = true
+  sendError.value = ''
   try {
     await api.sendConsult({
       expertId: target.value.id,
@@ -101,18 +100,10 @@ const submitAsk = async () => {
     })
     sent.value = true
     store.showToast('咨询已发送，专家将在消息中心收到并回复', 'success')
-  } catch {
-    // 静态托管兜底：咨询单落到本地，演示闭环不断
-    addLocalConsult({
-      userId: Number(store.user?.id) || 0,
-      userName: store.user?.nickname || '农户',
-      expertId: target.value.id,
-      cropId: store.selectedCropId || null,
-      region: selRegion.value || '',
-      question: question.value.trim()
-    })
-    sent.value = true
-    store.showToast('咨询已提交，专家端「待回复咨询」可见', 'success')
+  } catch (e: any) {
+    // 服务端未成功就一定不显示成功；保留问题内容，给出可重试的明确错误
+    sendError.value = e?.message || '发送失败，请检查网络后重试'
+    store.showToast(sendError.value, 'error')
   } finally {
     sending.value = false
   }
@@ -171,6 +162,12 @@ watch(selRegion, () => reload())
     </div>
 
     <div v-if="loading" class="ax__empty">正在加载专家团队…</div>
+    <!-- 服务端不可用：如实报错并可重试，不再展示前端写死的"专家" -->
+    <div v-else-if="loadError" class="ax-error">
+      <AppIcon name="alert" :size="18" />
+      <p>{{ loadError }}</p>
+      <button class="ax-error__btn" @click="reload">重新加载</button>
+    </div>
     <div v-else-if="!experts.length" class="ax__empty">暂无专家入驻</div>
 
     <template v-else>
@@ -192,6 +189,7 @@ watch(selRegion, () => reload())
             <div class="ex-card__top">
               <strong>{{ e.nickname }}</strong>
               <span class="ex-card__title">{{ e.title }}</span>
+              <span v-if="e.isDemoExpert" class="ex-card__demo">演示专家</span>
               <span class="ex-card__match">推荐</span>
             </div>
             <div class="ex-card__tags">
@@ -218,6 +216,7 @@ watch(selRegion, () => reload())
             <div class="ex-card__top">
               <strong>{{ e.nickname }}</strong>
               <span class="ex-card__title">{{ e.title || '农技专家' }}</span>
+              <span v-if="e.isDemoExpert" class="ex-card__demo">演示专家</span>
               <span class="ex-card__match ex-card__match--local">本地</span>
             </div>
             <div class="ex-card__tags">
@@ -242,6 +241,7 @@ watch(selRegion, () => reload())
             <div class="ex-card__top">
               <strong>{{ e.nickname }}</strong>
               <span class="ex-card__title">{{ e.title }}</span>
+              <span v-if="e.isDemoExpert" class="ex-card__demo">演示专家</span>
             </div>
             <div class="ex-card__tags">
               <span v-for="s in e.specialty" :key="s" class="ex-card__tag">{{ s }}</span>
@@ -267,7 +267,12 @@ watch(selRegion, () => reload())
               <div class="ax-sheet__expert">
                 <strong>{{ target.nickname }} · {{ target.title }}</strong>
                 <span>擅长：{{ (target.specialty || []).join('、') }} ｜ 驻点 {{ target.region }}</span>
+                <em v-if="target.isDemoExpert">该专家为演示角色，资料为虚构，仅用于体验咨询闭环</em>
               </div>
+              <p v-if="sendError" class="ax-sheet__error">
+                <AppIcon name="alert" :size="13" />
+                {{ sendError }}（问题内容已保留，可直接重试）
+              </p>
               <textarea
                 v-model="question"
                 class="ax-sheet__input"
@@ -424,6 +429,43 @@ watch(selRegion, () => reload())
   font-size: 12.5px;
 }
 
+/* 服务端不可用：明确错误 + 可重试，不再伪造专家列表 */
+.ax-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 28px 4px;
+  padding: 26px 18px;
+  border-radius: var(--r-md);
+  background: var(--c-warning-bg);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  color: var(--c-accent-600);
+  font-size: 13px;
+  text-align: center;
+  line-height: 1.6;
+}
+.ax-error__btn {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: var(--r-full);
+  background: var(--c-primary-action);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ex-card__demo {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  background: var(--c-bg-muted);
+  border: 1px solid var(--c-line);
+  color: var(--c-text-4);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
 .ax__group {
   margin-bottom: 16px;
 }
@@ -478,14 +520,24 @@ watch(selRegion, () => reload())
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 推荐徽标固定置顶右角，不再参与挤压姓名与职称 */
+  position: relative;
+  padding-right: 52px;
+  min-width: 0;
 }
 
 .ex-card__top strong {
-  font-size: 13.5px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 14px;
   color: var(--c-text-1);
 }
 
 .ex-card__title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 12.5px;
   color: var(--c-text-4);
 }
@@ -495,11 +547,17 @@ watch(selRegion, () => reload())
 }
 
 .ex-card__match {
-  font-size: 12.5px;
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 12px;
   font-weight: 800;
   color: #fff;
   background: var(--c-primary-600);
-  padding: 1.5px 7px;
+  padding: 2px 8px;
   border-radius: var(--r-full);
 }
 
@@ -599,6 +657,32 @@ watch(selRegion, () => reload())
   font-size: 12.5px;
   color: var(--c-text-3);
 }
+.ax-sheet__expert em {
+  margin-top: 4px;
+  font-style: normal;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--c-accent-600);
+}
+
+/* 发送失败：明确错误 + 保留内容可重试，绝不伪装成成功 */
+.ax-sheet__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(217, 119, 6, 0.28);
+  background: var(--c-warning-bg);
+  color: var(--c-accent-600);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.ax-sheet__error svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
 
 .ax-sheet__input {
   width: 100%;
@@ -664,6 +748,27 @@ watch(selRegion, () => reload())
 .ax-sheet-enter-from,
 .ax-sheet-leave-to {
   opacity: 0;
+}
+
+/* 手机端：头像与文本区留出最小宽度，姓名不拆字，咨询按钮达 44px 触控 */
+@media (max-width: 560px) {
+  .ex-card {
+    gap: 9px;
+    padding: 12px 11px;
+  }
+  .ex-card__avatar {
+    width: 40px;
+    height: 40px;
+  }
+  .ex-card__btn {
+    height: 44px;
+    min-width: 52px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+  .ex-card__demo {
+    font-size: 10px;
+  }
 }
 
 @media (min-width: 960px) {

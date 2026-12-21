@@ -82,12 +82,13 @@ watch(() => store.region, () => { page.value = 0; load() })
 const fmt = (iso: string) => fmtDateTime(iso)
 
 /** 记录提交来源：区分注册农户 / 游客体验，避免与农户端「我的档案」混淆 */
-const isGuest = (r: any) => !r.userId || String(r.userId).startsWith('u_')
+const isGuest = (r: any) => !r.userId || !/^\d+$/.test(String(r.userId))
 
 const sourceOf = (r: any) => {
   const uid = String(r.userId || '')
-  if (!uid) return '游客'
-  if (uid.startsWith('u_')) return `访客 ${uid.slice(-4)}`
+  if (!uid) return '游客体验'
+  // 非数字账号一律用体面统一文案，不露出 u_xxx / guest_address 之类的测试尾码
+  if (!/^\d+$/.test(uid)) return '访客体验'
   return `农户 #${uid}`
 }
 
@@ -216,15 +217,16 @@ const changePage = async (delta: number) => {
             <th style="width: 110px">提交来源</th>
             <th style="width: 150px">时间</th>
             <th style="width: 100px">状态</th>
-            <th style="width: 80px">操作</th>
+            <!-- 只读账号没有删除权限：不渲染空「操作」列 -->
+            <th v-if="store.user?.canManage" style="width: 80px">操作</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="loading">
-            <td colspan="9" class="empty-cell">加载中…</td>
+            <td :colspan="store.user?.canManage ? 9 : 8" class="empty-cell">加载中…</td>
           </tr>
           <tr v-else-if="!filtered.length">
-            <td colspan="9" class="empty-cell">暂无数据</td>
+            <td :colspan="store.user?.canManage ? 9 : 8" class="empty-cell">暂无数据</td>
           </tr>
           <tr v-for="r in filtered" :key="r.id" @click="selected = r">
             <td class="mono">{{ r.id }}</td>
@@ -274,14 +276,49 @@ const changePage = async (delta: number) => {
                 <AppIcon name="check" :size="11" /> 已完成
               </span>
             </td>
-            <td>
-              <button v-if="store.user?.canManage" class="row-btn row-btn--danger" @click.stop="askRemove(r)">
+            <td v-if="store.user?.canManage">
+              <button class="row-btn row-btn--danger" @click.stop="askRemove(r)">
                 <AppIcon name="x" :size="14" />
               </button>
             </td>
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- 手机端诊断卡片列表：390px 下不再硬压 9 列表格 -->
+    <div class="rec-cards">
+      <div v-if="loading" class="rec-cards__empty">加载中…</div>
+      <div v-else-if="!filtered.length" class="rec-cards__empty">暂无数据</div>
+      <article v-for="r in filtered" :key="r.id" class="rec-card" @click="selected = r">
+        <div class="rec-card__head">
+          <strong class="rec-card__name">{{ r.diagnosis?.results?.[0]?.name || '未识别' }}</strong>
+          <span class="conf-pill" :class="`is-${confTone(r.diagnosis?.results?.[0]?.confidence || 0)}`">
+            {{ Math.round((r.diagnosis?.results?.[0]?.confidence || 0) * 100) }}%
+          </span>
+        </div>
+        <div class="rec-card__meta">
+          <span>{{ r.cropName || '—' }}</span>
+          <span class="rec-card__dot">·</span>
+          <span>{{ fmt(r.createdAt) }}</span>
+          <span class="rec-card__dot">·</span>
+          <span>{{ r.region || '未标注' }}</span>
+        </div>
+        <div class="rec-card__foot">
+          <span class="src-tag" :class="isGuest(r) ? 'is-guest' : 'is-farmer'">{{ sourceOf(r) }}</span>
+          <span v-if="r.gate?.needHumanReview" class="status status--warn"><AppIcon name="alert" :size="11" /> 待复核</span>
+          <span v-else class="status status--ok"><AppIcon name="check" :size="11" /> 已完成</span>
+          <button class="rec-card__view" @click.stop="selected = r">查看 ›</button>
+          <button
+            v-if="store.user?.canManage"
+            class="rec-card__del"
+            aria-label="删除该记录"
+            @click.stop="askRemove(r)"
+          >
+            <AppIcon name="x" :size="14" />
+          </button>
+        </div>
+      </article>
     </div>
 
     <!-- 分页 -->
@@ -376,7 +413,7 @@ const changePage = async (delta: number) => {
               <div class="d-trace">
                 <div v-for="(t, i) in selected.trace" :key="i" class="d-trace__item">
                   <span class="d-trace__agent">{{ t.agent }}</span>
-                  <span class="d-trace__ms">{{ t.durationMs }}ms</span>
+                  <span class="d-trace__ms">{{ ((t.durationMs || 0) / 1000).toFixed(1) }} 秒</span>
                 </div>
               </div>
             </section>
@@ -977,5 +1014,89 @@ const changePage = async (delta: number) => {
   color: var(--c-text-3);
   background: var(--c-bg-muted);
   border: 1px solid var(--c-line-soft);
+}
+
+/* ===== 手机端：9 列表格改诊断卡片列表，避免病名逐字竖排、列被裁切 ===== */
+.rec-cards {
+  display: none;
+}
+@media (max-width: 900px) {
+  .table-wrap {
+    display: none;
+  }
+  .rec-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .rec-cards__empty {
+    padding: 32px 12px;
+    text-align: center;
+    color: var(--c-text-4);
+    font-size: 13px;
+  }
+  .rec-card {
+    padding: 13px 14px;
+    border-radius: var(--r-md);
+    background: var(--c-bg-card);
+    border: 1px solid var(--c-line-soft);
+    box-shadow: var(--sh-xs);
+  }
+  .rec-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .rec-card__name {
+    font-size: 15px;
+    line-height: 1.45;
+    color: var(--c-text-1);
+    word-break: break-word;
+  }
+  .rec-card__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--c-text-3);
+  }
+  .rec-card__dot {
+    color: var(--c-text-4);
+  }
+  .rec-card__foot {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 11px;
+    padding-top: 10px;
+    border-top: 1px solid var(--c-line-soft);
+  }
+  .rec-card__view {
+    margin-left: auto;
+    min-height: 44px;
+    padding: 0 12px;
+    border: none;
+    border-radius: var(--r-full);
+    background: var(--c-primary-50);
+    color: var(--c-primary-700);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .rec-card__del {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--c-danger);
+  }
 }
 </style>

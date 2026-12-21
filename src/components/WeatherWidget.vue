@@ -751,6 +751,19 @@ onMounted(load)
 }
 
 @media (max-width: 959px) {
+  /* 标题与风险徽标各自一行，避免窄屏互相挤压遮挡 */
+  .weather__head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+  }
+  .weather__title {
+    max-width: 100%;
+  }
+  .weather__risk {
+    align-self: flex-start;
+    flex-shrink: 0;
+  }
   /* 移动端：一次露出 2~3 天，横滑查看 7 天，右侧渐隐提示可滑；字号不下探到 12px 以下 */
   .weather__strip {
     display: grid;
@@ -772,25 +785,24 @@ onMounted(load)
     scroll-snap-align: start;
     padding: 9px 4px;
   }
+  /* 渐隐只覆盖预留的右侧留白，不压住任何一天的数据 */
   .weather__scroll::after {
     content: '';
     position: absolute;
     top: 0;
     right: 0;
-    bottom: 10px;
-    width: 46px;
+    bottom: 26px;
+    width: 32px;
     pointer-events: none;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.92));
-    border-radius: 0 var(--r-sm) var(--r-sm) 0;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.9));
   }
+  /* 提示改为静态流内元素，放在横滑卡片下方，不再绝对定位覆盖数据 */
   .weather__scroll-hint {
-    position: absolute;
-    right: 2px;
-    bottom: 12px;
-    z-index: 1;
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 2px;
+    justify-content: flex-end;
+    gap: 3px;
+    margin: 0 2px 8px 0;
     font-size: 12.5px;
     font-weight: 600;
     color: var(--c-primary-700);

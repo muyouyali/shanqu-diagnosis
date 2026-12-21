@@ -75,12 +75,13 @@ const renderMap = () => {
         barWidth: 14,
         itemStyle: {
           borderRadius: [0, 8, 8, 0],
+          // 同色系明度梯度：只表达"诊断量多少"，不借用红/橙等风险等级色，避免语义冲突
           color: (params: any) => {
             const ratio = params.value / max
-            if (ratio > 0.75) return '#dc2626'
-            if (ratio > 0.5) return '#f59e0b'
-            if (ratio > 0.25) return '#55b485'
-            return '#bbe5cd'
+            if (ratio > 0.75) return '#1c7a4d'
+            if (ratio > 0.5) return '#3f9e6d'
+            if (ratio > 0.25) return '#7cc4a0'
+            return '#c2e6d3'
           }
         },
         label: {
@@ -207,14 +208,14 @@ onBeforeUnmount(() => {
               <AppIcon name="map-pin" :size="16" />
               区域发病热力
             </h3>
-            <span class="panel__sub">颜色越深表示诊断量越高</span>
+            <span class="panel__sub">颜色越深表示诊断量越高，仅代表数量，不表示风险等级</span>
           </div>
           <div ref="mapRef" style="height: 300px; width: 100%"></div>
           <div class="legend">
-            <span><i style="background:#bbe5cd"></i>低</span>
-            <span><i style="background:#55b485"></i>中</span>
-            <span><i style="background:#f59e0b"></i>较高</span>
-            <span><i style="background:#dc2626"></i>高</span>
+            <span><i style="background:#c2e6d3"></i>较少</span>
+            <span><i style="background:#7cc4a0"></i>一般</span>
+            <span><i style="background:#3f9e6d"></i>较多</span>
+            <span><i style="background:#1c7a4d"></i>最多</span>
           </div>
         </div>
 
@@ -252,7 +253,8 @@ onBeforeUnmount(() => {
           <strong>预警等级说明</strong>
           <p>
             红色：疫情爆发需紧急处置 · 橙色：快速上升需重点防控 · 黄色：需持续关注 · 绿色：发生平稳。
-            预警结论由 AI 基于诊断量、病害集中度、转人工率等指标综合判断，并结合规则引擎兜底校验。
+            预警结论由确定性规则引擎依据真实诊断量、病害集中度、转人工率与最小样本阈值计算，AI 不参与评级；
+            未达阈值时只显示「持续监测中」，示例病叶与演示数据不计入统计。
           </p>
         </div>
       </div>

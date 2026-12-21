@@ -12,6 +12,9 @@ import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { seedRecords } from './seed.js'
 import { provinceOf } from './kb/regions.js'
+import { CROPS } from './kb/diseases.js'
+
+const cropDisplayName = (id) => CROPS.find((c) => c.id === id)?.name || ''
 
 /**
  * 地区过滤（多级回退）：州市 → 同省 → 全局。
@@ -75,6 +78,16 @@ const load = () => {
   if (!cache.sessions) cache.sessions = {}
   if (typeof cache.nextId !== 'number') cache.nextId = 1
   ensureExperts(cache)
+  // 旧数据口径回填：历史上没有 source 的记录，按 isDemo 归入 demo / live，
+  // 保证"示例与演示不计入真实统计"在既有数据文件上立即生效
+  let backfilled = false
+  for (const r of cache.records) {
+    if (!r.source) {
+      r.source = r.isDemo ? 'demo' : 'live'
+      backfilled = true
+    }
+  }
+  if (backfilled) persist(true)
   return cache
 }
 
@@ -628,12 +641,32 @@ const seedCropSubmissions = () => [
 ]
 
 // ==================== 诊断记录 ====================
+/**
+ * 记录来源口径（评审 P0-2）：所有统计、预警、看板、复盘统一按来源过滤。
+ *   example         站内「示例病叶」一键体验 —— 不计入真实口径
+ *   demo            演示种子数据集 —— 不计入真实口径
+ *   live            用户真实上传/描述产生的诊断 —— 计入
+ *   expert_verified 专家复核确认过 —— 计入
+ * isDemo 只作为旧数据兼容派生字段，不信任客户端直传。
+ */
+export const RECORD_SOURCES = ['example', 'demo', 'live', 'expert_verified']
+export const normalizeSource = (raw) => (RECORD_SOURCES.includes(raw) ? raw : 'live')
+/** 是否属于「真实口径」；兼容没有 source 的旧记录（按 isDemo 判断） */
+export const isRealRecord = (r) => {
+  if (r?.source) return r.source === 'live' || r.source === 'expert_verified'
+  return !r?.isDemo
+}
+
 export const createRecord = (record) => {
   const db = load()
+  const source = normalizeSource(record.source)
   const full = {
     id: nextId(),
     createdAt: new Date().toISOString(),
-    ...record
+    ...record,
+    // 来源由服务端定稿并派生 isDemo，避免客户端伪造口径
+    source,
+    isDemo: source === 'example' || source === 'demo'
   }
   db.records.unshift(full)
   if (db.records.length > 2000) db.records.length = 2000
@@ -641,9 +674,10 @@ export const createRecord = (record) => {
   return full
 }
 
-export const listRecords = ({ cropId, limit = 50, offset = 0, userId, days, region } = {}) => {
+export const listRecords = ({ cropId, limit = 50, offset = 0, userId, days, region, scope = 'all' } = {}) => {
   const db = load()
   let list = db.records
+  if (scope === 'live') list = list.filter(isRealRecord)
   if (cropId) list = list.filter((r) => r.cropId === cropId)
   if (userId) list = list.filter((r) => r.userId === userId)
   if (days) {
@@ -690,15 +724,16 @@ export const clearRecords = () => {
 }
 
 // ==================== 统计聚合 ====================
-export const getStats = ({ days = 30, cropId, region, excludeDemo = false } = {}) => {
+export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope } = {}) => {
   const db = load()
   const since = Date.now() - days * 24 * 3600 * 1000
   const all = db.records
+  const effectiveScope = scope || (excludeDemo ? 'live' : 'all')
   let records = all.filter((r) => new Date(r.createdAt).getTime() >= since)
   if (cropId) records = records.filter((r) => r.cropId === cropId)
-  // 预警评级只认真实诊断；示例病叶/演示种子数据不产生疫情信号
-  const demoCount = records.filter((r) => r.isDemo).length
-  if (excludeDemo) records = records.filter((r) => !r.isDemo)
+  // 真实口径只认 live / expert_verified；示例病叶与演示种子不产生疫情信号
+  const demoCount = records.filter((r) => !isRealRecord(r)).length
+  if (effectiveScope === 'live') records = records.filter(isRealRecord)
   // 区域过滤：州市 → 同省（时段内）→ 同省（全量）→ 全局
   records = inRegion(records, region, all)
 
@@ -757,6 +792,7 @@ export const getStats = ({ days = 30, cropId, region, excludeDemo = false } = {}
     total: records.length,
     days,
     demoCount,
+    scope: effectiveScope,
     topDiseases,
     trend,
     cropDist,
@@ -988,6 +1024,88 @@ export const deleteAiKbEntry = (id) => {
   db.aiKbEntries = db.aiKbEntries.filter((x) => x.id !== Number(id))
   persist()
   return before > db.aiKbEntries.length
+}
+
+/**
+ * 清理演示脏数据（评审 P0-2 / 第 8 节"重置脚本"）：
+ * 只删明显测试垃圾、过期矛盾产物与重复推送，绝不触碰真实诊断记录。
+ * 返回可解释的清理明细，便于答辩说明"数据是可复现、可重置的"。
+ */
+export const cleanupDemoData = () => {
+  const db = load()
+  const removed = {
+    junkSamples: 0,
+    junkMessages: 0,
+    testUsers: 0,
+    outdatedAlerts: 0,
+    duplicateMessages: 0,
+    legacyReports: 0,
+    repairedTickets: 0
+  }
+
+  // 1) 共建/病害样本里的测试垃圾：无意义备注、连号数字账号、无内容条目
+  const junkRe = /(不对|测试|test|1111|aaaa|asdf|随便|暂无)/i
+  const cleanSamples = (arr = []) => arr.filter((s) => {
+    const hit = junkRe.test(String(s.note || '')) ||
+      junkRe.test(String(s.userName || '')) ||
+      junkRe.test(String(s.description || '')) ||
+      (!s.diseaseName && !s.description && !s.name)
+    if (hit) removed.junkSamples++
+    return !hit
+  })
+  db.diseaseSamples = cleanSamples(db.diseaseSamples)
+  db.cropSubmissions = cleanSamples(db.cropSubmissions)
+
+  // 2) 与当前评级阈值矛盾的旧规则公告（"1 次占 100%"），以及测试字符串刷屏的消息
+  const beforeAlerts = db.messages.length
+  const msgJunkRe = /1111|aaaa|asdf|不对|随便/
+  db.messages = db.messages.filter((m) => {
+    const text = `${m.title || ''}${m.content || ''}`
+    if (msgJunkRe.test(text)) return false
+    return !(/灾害预警/.test(text) && (/占比偏高|占比\s*100|累计诊断\s*1\s*次/.test(text)))
+  })
+  removed.outdatedAlerts = beforeAlerts - db.messages.length
+
+  // 2b) 明显的测试注册账号（连号手机号/单字昵称），不留在演示用户池里
+  const beforeUsers = (db.users || []).length
+  db.users = (db.users || []).filter((u) => !/^1{6,}$/.test(String(u.account || '')))
+  removed.testUsers = beforeUsers - db.users.length
+
+  // 3) 同一时刻批量推送产生的完全重复消息（如给所有专家重复推同一提问），只保留 1 条
+  const seen = new Set()
+  db.messages = db.messages.filter((m) => {
+    const key = `${m.title}|${m.content}|${m.createdAt}|${m.userId ?? ''}`
+    if (seen.has(key)) { removed.duplicateMessages++; return false }
+    seen.add(key)
+    return true
+  })
+
+  // 4) 无依据、与当前档案矛盾的早期演示复盘报告
+  const beforeReports = db.reviewReports.length
+  db.reviewReports = db.reviewReports.filter((r) => Boolean(r?.report?.evidence))
+  removed.legacyReports = beforeReports - db.reviewReports.length
+
+  // 5) 陈旧复核工单：从关联的真实诊断记录补回 AI 诊断快照与作物中文名，
+  //    避免详情里出现「AI 初步诊断：—」和原始键 maize（不编造内容，只回填已有记录）
+  for (const t of db.reviewRequests || []) {
+    if (!t.cropName && t.cropId) t.cropName = cropDisplayName(t.cropId)
+    if (!t.aiDisease && t.recordId) {
+      const src = (db.records || []).find((r) => String(r.id) === String(t.recordId))
+      const top = src?.diagnosis?.results?.[0]
+      if (top) {
+        t.aiDisease = top.name
+        t.aiConfidence = typeof top.confidence === 'number' ? top.confidence : null
+        if (src.cropName) t.cropName = src.cropName
+        removed.repairedTickets++
+      }
+    }
+  }
+
+  // 回填口径（含 seed 模板写入的记录）
+  for (const r of db.records) if (!r.source) r.source = r.isDemo ? 'demo' : 'live'
+
+  persist(true)
+  return removed
 }
 
 /** 重置演示数据：优先恢复 server/demo-seed.json（多样化演示模板），无模板则回退内置种子 */

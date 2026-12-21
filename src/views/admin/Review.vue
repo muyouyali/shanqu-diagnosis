@@ -8,6 +8,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useAppStore } from '@/stores/app'
 import type { ReviewRequest, Consult } from '@/types'
 import { fmtDateTime } from '@/data/time'
+import { KB_STATIC } from '@/data/crops-static'
 
 const store = useAppStore()
 const tab = ref<'review' | 'consult'>('review')
@@ -76,8 +77,9 @@ const pendingConsults = computed(() => consults.value.filter((c) => c.status ===
  */
 const currentSpecialty = computed(() => (store.user as any)?.specialty || [])
 
+/** 作物名一律汉化：服务端作物库 → 本地全量静态作物表，不把原始键（maize 等）露给专家 */
 const cropNameOf = (cropId?: string | null) => {
-  const c = store.crops.find((x) => x.id === cropId)
+  const c = store.crops.find((x) => x.id === cropId) || KB_STATIC.find((x) => x.id === cropId)
   return c?.name || cropId || ''
 }
 
@@ -268,8 +270,8 @@ onMounted(async () => {
               <AppIcon name="edit" :size="13" /> 重新复核
             </button>
           </template>
-          <button class="rv-card__btn rv-card__btn--danger" @click="pendingDelete = { kind: 'review', item: r }">
-            <AppIcon name="trash" :size="13" /> 删除
+          <button class="rv-card__btn rv-card__btn--danger" aria-label="删除复核工单" @click="pendingDelete = { kind: 'review', item: r }">
+            <AppIcon name="trash" :size="13" /> <span class="rv-card__btn-text">删除</span>
           </button>
         </div>
       </div>
@@ -300,8 +302,8 @@ onMounted(async () => {
           <button v-if="c.status === 'pending'" class="rv-card__btn" @click="openHandle('consult', c)">
             <AppIcon name="chat" :size="13" /> 回复农户
           </button>
-          <button class="rv-card__btn rv-card__btn--danger" @click="pendingDelete = { kind: 'consult', item: c }">
-            <AppIcon name="trash" :size="13" /> 删除
+          <button class="rv-card__btn rv-card__btn--danger" aria-label="删除咨询" @click="pendingDelete = { kind: 'consult', item: c }">
+            <AppIcon name="trash" :size="13" /> <span class="rv-card__btn-text">删除</span>
           </button>
         </div>
       </div>
@@ -999,5 +1001,56 @@ onMounted(async () => {
 .rv-fade-enter-from,
 .rv-fade-leave-to {
   opacity: 0;
+}
+
+/* ===== 手机端：信息区与操作区分行，按钮不拆字、触控不低于 44px ===== */
+@media (max-width: 900px) {
+  .rv-card__top {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px 8px;
+  }
+  .rv-card__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .rv-card__title small {
+    display: block;
+    margin-top: 3px;
+    font-size: 12px;
+    line-height: 1.55;
+    word-break: break-word;
+  }
+  .rv-card__time {
+    flex: 0 0 100%;
+    font-size: 12px;
+    color: var(--c-text-4);
+  }
+  .rv-card__ops {
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 11px;
+    border-top: 1px solid var(--c-line-soft);
+  }
+  .rv-card__ops .rv-card__btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 44px;
+    padding: 0 10px;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .rv-card__ops .rv-card__btn--danger {
+    flex: 0 0 44px;
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .rv-card__ops .rv-card__btn-text {
+    display: none;
+  }
 }
 </style>

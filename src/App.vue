@@ -39,43 +39,65 @@ onUnmounted(() => window.removeEventListener('ylnz:auth-expired', onAuthExpired)
 
   <!-- 全局轻提示 -->
   <transition name="toast">
-    <div v-if="store.toast.show" class="toast" :class="`toast--${store.toast.type}`">
+    <div v-if="store.toast.show" class="toast" :class="`toast--${store.toast.type}`" role="status">
       <AppIcon
         :name="store.toast.type === 'success' ? 'check-circle' : store.toast.type === 'error' ? 'alert' : 'info'"
         :size="17"
       />
-      <span>{{ store.toast.text }}</span>
+      <span class="toast__text">{{ store.toast.text }}</span>
+      <button class="toast__close" aria-label="关闭提示" @click="store.toast.show = false">
+        <AppIcon name="x" :size="14" />
+      </button>
     </div>
   </transition>
 </template>
 
 <style scoped>
+/* 提示固定在顶部导航下方，避免压住「病害图谱 / 农技问答」等导航文字 */
 .toast {
   position: fixed;
-  top: max(18px, env(safe-area-inset-top, 0px));
+  top: calc(var(--header-h, 56px) + 14px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 9999;
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: min(88vw, 420px);
-  padding: 11px 18px;
-  border-radius: var(--r-full);
+  max-width: min(88vw, 460px);
+  padding: 10px 10px 10px 16px;
+  border-radius: 14px;
   font-size: 13.5px;
   font-weight: 500;
-  line-height: 1.4;
+  line-height: 1.45;
   color: #fff;
-  background: rgba(22, 32, 27, 0.92);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+  background: #16201b;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24);
+}
+.toast__text {
+  flex: 1;
+  min-width: 0;
+}
+.toast__close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  cursor: pointer;
+}
+.toast__close:hover {
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .toast--success {
-  background: linear-gradient(135deg, var(--c-primary-600), var(--c-primary-700));
+  background: #16754a;
 }
 .toast--error {
-  background: linear-gradient(135deg, #e05252, #c23b3b);
+  background: #c23b3b;
 }
 
 .toast-enter-active,

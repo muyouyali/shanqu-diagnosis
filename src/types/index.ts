@@ -48,6 +48,9 @@ export interface Expert extends User {
   match: number
   hitCrop: boolean
   hitRegion: boolean
+  organization?: string
+  verified?: boolean
+  isDemoExpert?: boolean
 }
 
 /** 农户 → 专家咨询单 */
@@ -332,6 +335,10 @@ export interface StatsResponse {
   escalatedRate: number
   avgConfidence: number
   cropNames: Record<string, string>
+  /** 当前统计口径：live=仅真实诊断，all=含示例/演示记录 */
+  scope?: 'live' | 'all'
+  /** 被排除的示例/演示记录数（用于口径徽标） */
+  demoCount?: number
 }
 
 export interface AlertResponse {
@@ -377,10 +384,29 @@ export interface KbSearchResponse {
 
 export interface ReviewResponse {
   pattern: string
-  riskLevel: 'high' | 'medium' | 'low'
+  /** insufficient：真实样本不足，仅陈述统计事实，不判断风险等级或扩散趋势 */
+  riskLevel: 'high' | 'medium' | 'low' | 'insufficient'
   suggestions: { title: string; detail: string }[]
   nextSeasonFocus: string
   recordCount?: number
+  /** 是否低于最小样本量 */
+  lowSample?: boolean
+  minSamples?: number
+  /** 文字是否经模型润色（false 表示纯确定性统计结果） */
+  aiAssisted?: boolean
+  excludedDemoCount?: number
+  /** 可追溯依据：任一数字都能与档案逐项对上 */
+  evidence?: {
+    recordCount: number
+    spanDays: number
+    topDisease: string | null
+    topCount: number
+    topRatio: number
+    avgConfidence: number | null
+    monthly: { month: string; count: number }[]
+    excludedDemoCount: number
+  }
+  sources?: { id: number; type: string; label: string; detail: string }[]
   /** 统计维度：历史病害频次 / 月份分布 / 平均置信度（AI 复盘可视化用） */
   stats?: {
     diseaseCounts: { name: string; count: number; ratio: number }[]
@@ -402,6 +428,8 @@ export interface HealthResponse {
     textModel?: string
     keyStatus?: string
     supportsVision: boolean
+    /** true 表示型号/地址受保护，页面显示「已接入（受保护）」而非空值 */
+    protected?: boolean
   }
   kb: { crops: number; diseases: number; docs: number; pesticides?: number }
   uptime?: number
@@ -418,6 +446,20 @@ export interface MetricsResponse {
   lastModel: string | null
   history: { model: string; latencyMs: number; tokens: number; at: string }[]
   config: HealthResponse['ai']
+  /** 业务链路维度：一次诊断/一次问答各记一次，进程重启不清零 */
+  business?: {
+    diagnose: { calls: number; failures: number; totalLatencyMs: number }
+    qa: { calls: number; failures: number; totalLatencyMs: number }
+  }
+  lastBusiness?: {
+    kind: 'diagnose' | 'qa'
+    ok: boolean
+    latencyMs: number
+    model: string
+    degraded: boolean
+    note: string
+    at: string
+  } | null
 }
 
 /** 7 天天气与病害风险（后端 /api/weather 与前端实时兜底共用） */

@@ -19,6 +19,8 @@ const store = useAppStore()
 
 const image = ref('')
 const fileName = ref('')
+/** 上传区原地错误卡：业务拒识/服务失败时持续可见，不藏在进度日志里 */
+const uploadError = ref<{ kind: 'rejected' | 'failed'; title: string; detail: string } | null>(null)
 /** 随记录持久化的小缩略图（长边 480），用于结果页刷新/档案回看原图；完整大图仅存会话，避免撑爆记录库 */
 const imageThumb = ref('')
 
@@ -296,6 +298,8 @@ const compressImage = (file: File): Promise<{ dataUrl: string; issues: string[] 
 
 /** 文件接入统一入口：点击选择 / 拖拽放入共用（类型与大小前置校验 + 压缩） */
 const qualityTips = ref<string[]>([])
+/** 图片来源：示例病叶标记为 example，后端据口径排除，不污染真实统计与预警 */
+const imageSource = ref<'live' | 'example'>('live')
 const acceptFile = async (file: File, checkQuality = true) => {
   // 前置校验①：文件类型（只允许 jpg/png/jpeg，拦截 heic/gif 等）
   const okType =
@@ -316,6 +320,8 @@ const acceptFile = async (file: File, checkQuality = true) => {
     image.value = dataUrl
     imageThumb.value = await makeThumb(dataUrl)
     fileName.value = file.name
+    imageSource.value = 'live'
+    uploadError.value = null
     qualityTips.value = checkQuality ? issues : []
     if (checkQuality && issues.length) {
       store.showToast('照片质量可能影响识别，建议查看提示后重拍', 'error')
@@ -381,6 +387,8 @@ const useExample = async (ex: (typeof examples)[number]) => {
     const blob = await resp.blob()
     const file = new File([blob], `${ex.disease}.jpg`, { type: 'image/jpeg' })
     await acceptFile(file, false)
+    // acceptFile 统一置 live；示例图在此改标 example（仅此一处入口）
+    imageSource.value = 'example'
     store.showToast(`已填入「${ex.label}·${ex.disease}」示例，点「开始诊断」即可体验`, 'success')
   } catch {
     store.showToast('示例图加载失败，请手动上传照片', 'error')
@@ -394,6 +402,8 @@ const clearImage = () => {
   imageThumb.value = ''
   fileName.value = ''
   qualityTips.value = []
+  imageSource.value = 'live'
+  uploadError.value = null
 }
 
 const resetForm = () => {
@@ -422,6 +432,7 @@ const submit = async () => {
   }
 
   submitting.value = true
+  uploadError.value = null
   activeStep.value = 0
   agentLogs.value = []
   stageEvents.value = []
@@ -444,6 +455,7 @@ const submit = async () => {
       customCrop: isCustomCrop.value ? customCropName.value.trim() || undefined : undefined,
       image: image.value || undefined,
       imageThumb: imageThumb.value || undefined,
+      source: imageSource.value,
       symptomsText: symptomsText.value || undefined,
       altitude: altitude.value || undefined,
       weather: weather.value || undefined,
@@ -469,8 +481,9 @@ const submit = async () => {
         }
         if (st.status === 'cancelled') break
         if (st.status === 'error') {
-          const bizErr = new Error(st.error || '诊断失败，请重试') as Error & { bizError?: boolean }
+          const bizErr = new Error(st.error || '诊断失败，请重试') as Error & { bizError?: boolean; bizCode?: string }
           bizErr.bizError = true
+          bizErr.bizCode = st.code
           throw bizErr
         }
       }
@@ -503,8 +516,26 @@ const submit = async () => {
     clearInterval(clock)
     activeStep.value = -1
     submitting.value = false
-    finishLog(`诊断中断：${(err as Error).message || '未知错误'}`, 'warn')
-    store.showToast((err as Error).message, 'error')
+    const e = err as Error & { bizCode?: string; httpStatus?: number }
+    const msg = e.message || '未知错误'
+    // 业务拒识（422）与真实故障区分：拒识在上传区给出持续可见的琥珀色错误卡与重选入口
+    const rejected =
+      e.bizCode === 'IMAGE_NOT_PLANT' ||
+      e.bizCode === 'IMAGE_NO_LESION' ||
+      /不是作物植株|没有可识别的作物病斑|非作物|不是作物|未识别到病斑/.test(msg)
+    uploadError.value = rejected
+      ? {
+          kind: 'rejected',
+          title: '这张图片里没有可识别的作物病斑',
+          detail: '请拍一片占画面约 1/2 的清晰叶片，顺光、对焦在病斑上再试。系统不会生成诊断报告，也不会写入档案或扣次数。'
+        }
+      : {
+          kind: 'failed',
+          title: '诊断未能完成，可以重试',
+          detail: msg
+        }
+    finishLog(`诊断中断：${msg}`, 'warn')
+    store.showToast(rejected ? '未识别到作物病斑，请重选照片或选择示例' : msg, 'error')
   } finally {
     clearInterval(clock)
     diagTaskId.value = ''
@@ -722,6 +753,26 @@ const submit = async () => {
           <div class="quality-tip__body">
             <p>照片质量提示（不阻断诊断，重拍可提高准确率）</p>
             <span v-for="t in qualityTips" :key="t">{{ t }}</span>
+          </div>
+        </div>
+
+        <!-- 拒识/失败原地错误卡：不藏在进度日志里，且给出重选与示例两条出路 -->
+        <div v-if="uploadError" class="upload-error" :class="`is-${uploadError.kind}`" role="alert">
+          <div class="upload-error__head">
+            <AppIcon name="alert" :size="17" />
+            <strong>{{ uploadError.title }}</strong>
+            <button class="upload-error__close" aria-label="关闭错误提示" @click="uploadError = null">
+              <AppIcon name="x" :size="14" />
+            </button>
+          </div>
+          <p class="upload-error__detail">{{ uploadError.detail }}</p>
+          <div class="upload-error__ops">
+            <button class="upload-error__btn" @click="uploadError = null; pickImage()">
+              <AppIcon name="camera" :size="14" /> 重新拍照
+            </button>
+            <button class="upload-error__btn upload-error__btn--ghost" @click="uploadError = null; useExample(examples[0])">
+              <AppIcon name="leaf" :size="14" /> 选择示例病叶
+            </button>
           </div>
         </div>
       </section>
@@ -1289,16 +1340,19 @@ const submit = async () => {
 /* 预览 */
 .preview {
   position: relative;
+  /* 示例图与用户上传图多为 720px 级，限制容器宽度做等比居中显示，不再拉满大屏导致发糊 */
+  max-width: 720px;
+  margin-inline: auto;
   border-radius: var(--r-lg);
   overflow: hidden;
   box-shadow: var(--sh-md);
-  background: #000;
+  background: #101a14;
 }
 
 .preview__img {
   width: 100%;
-  max-height: 320px;
-  object-fit: cover;
+  max-height: 420px;
+  object-fit: contain;
   display: block;
 }
 
@@ -1371,6 +1425,79 @@ const submit = async () => {
   font-size: 12.5px;
   line-height: 1.6;
   color: #96743a;
+}
+
+/* 上传区原地错误卡：琥珀色表示"需要你换张照片"，与红色服务故障区分 */
+.upload-error {
+  margin-top: 12px;
+  padding: 13px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid #e8c98a;
+  background: linear-gradient(180deg, #fff9ec, #fff5e0);
+  color: #7a5514;
+  box-shadow: var(--sh-xs);
+}
+.upload-error.is-failed {
+  border-color: #f0c3c3;
+  background: linear-gradient(180deg, #fff5f5, #ffeded);
+  color: #a13333;
+}
+.upload-error__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.upload-error__head > svg {
+  flex-shrink: 0;
+}
+.upload-error__head strong {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.upload-error__close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: 1px solid rgba(122, 85, 20, 0.18);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  color: inherit;
+}
+.upload-error__detail {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: inherit;
+  opacity: 0.9;
+}
+.upload-error__ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 11px;
+}
+.upload-error__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: none;
+  border-radius: var(--r-full);
+  background: #b4791f;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.upload-error__btn--ghost {
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid #e8c98a;
+  color: #7a5514;
 }
 
 /* 文本域 */

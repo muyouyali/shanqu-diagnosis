@@ -60,8 +60,10 @@ http.interceptors.response.use(
               : '请求超时，请检查网络或稍后重试'
             : '网络异常，请稍后重试')
     const hint = err.response?.data?.hint
-    const wrapped = new Error(hint ? `${msg}（${hint}）` : msg) as Error & { httpStatus?: number }
+    const wrapped = new Error(hint ? `${msg}（${hint}）` : msg) as Error & { httpStatus?: number; bizCode?: string }
     wrapped.httpStatus = err.response?.status
+    // 业务错误码（如 IMAGE_NOT_PLANT）透传给页面，用于区分"业务拒识"与"服务故障"
+    wrapped.bizCode = err.response?.data?.code
     return Promise.reject(wrapped)
   }
 )
@@ -289,6 +291,8 @@ export const api = {
     http.get<Partial<DiagnoseResponse> & {
       status: string
       error?: string
+      /** 业务错误码（如 IMAGE_NOT_PLANT），用于前端区分业务拒识与服务故障 */
+      code?: string
       stage?: string
       publicMessage?: string
       stages?: { stage: string; agent: string; status: string; publicMessage: string; durationMs?: number; at: number }[]
@@ -319,7 +323,7 @@ export const api = {
 
   clearRecords: () => http.delete<{ ok: boolean; removed: number }>('/records').then((r) => r.data),
 
-  stats: (params?: { days?: number; cropId?: string; region?: string }) =>
+  stats: (params?: { days?: number; cropId?: string; region?: string; scope?: 'live' | 'all' }) =>
     http.get<StatsResponse>('/stats', { params }).then((r) => r.data),
 
   alerts: (days = 14, region?: string) =>

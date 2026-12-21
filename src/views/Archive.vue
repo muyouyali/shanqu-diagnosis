@@ -275,10 +275,16 @@ const runConfirm = async () => {
   }
 }
 
+/** 历史演示报告：无 evidence（新护栏才有）、或记录数与当前档案明显不一致 */
+const isLegacyReport = (r: any) =>
+  !r?.report?.evidence || (typeof r.report?.recordCount === 'number' && r.report.recordCount >= 20)
+
 const riskMeta: Record<string, { label: string; color: string }> = {
-  high: { label: '高风险', color: 'var(--c-danger)' },
-  medium: { label: '中等风险', color: 'var(--c-accent-500)' },
-  low: { label: '风险较低', color: 'var(--c-primary-600)' }
+  // 样本不足时不下风险等级结论，避免把少量诊断解读成"病害扩散"
+  insufficient: { label: '数据积累中', color: 'var(--c-primary-600)' },
+  high: { label: '需重点关注', color: 'var(--c-danger)' },
+  medium: { label: '值得关注', color: 'var(--c-accent-500)' },
+  low: { label: '状态平稳', color: 'var(--c-primary-600)' }
 }
 
 const fmtDate = (iso: string) => fmtDateTime(iso)
@@ -628,12 +634,33 @@ const submitSample = async () => {
       <template v-else-if="review">
         <div class="review-card">
           <div class="review-card__head">
-            <span class="review-card__tag" :style="{ color: riskMeta[review.riskLevel].color }">
-              风险等级 · {{ riskMeta[review.riskLevel].label }}
+            <span class="review-card__tag" :style="{ color: (riskMeta[review.riskLevel] || riskMeta.insufficient).color }">
+              关注程度 · {{ (riskMeta[review.riskLevel] || riskMeta.insufficient).label }}
             </span>
-            <span class="review-card__count">{{ review.recordCount }} 条记录</span>
+            <span class="review-card__count">{{ review.recordCount }} 条真实记录</span>
           </div>
           <p class="review-card__pattern">{{ review.pattern }}</p>
+          <p v-if="review.lowSample" class="review-card__notice">
+            <AppIcon name="info" :size="13" />
+            真实记录不足 {{ review.minSamples || 10 }} 条，仅陈述可核对的统计事实，不判断风险等级或病害扩散趋势。
+          </p>
+        </div>
+
+        <!-- 数据依据：任一结论都能与档案逐项对上 -->
+        <div v-if="review.evidence" class="rv-evidence">
+          <h3 class="rv-stat__title">数据依据与口径</h3>
+          <div class="rv-evidence__grid">
+            <span>真实诊断 <b>{{ review.evidence.recordCount }}</b> 条</span>
+            <span>统计跨度 <b>{{ review.evidence.spanDays }}</b> 天</span>
+            <span>首位病害 <b>{{ review.evidence.topDisease || '—' }}</b> {{ review.evidence.topCount }} 次</span>
+            <span>平均模型把握度 <b>{{ review.evidence.avgConfidence != null ? Math.round(review.evidence.avgConfidence * 100) + '%' : '—' }}</b></span>
+          </div>
+          <p class="rv-evidence__foot">
+            已排除 {{ review.evidence.excludedDemoCount }} 条示例病叶/演示数据 ·
+            来源：本人真实诊断记录 · 置信度为模型自评把握度，非经校准概率，也不是病害流行率
+            <template v-if="review.aiAssisted"> · 文字由模型依据上述统计润色</template>
+            <template v-else> · 本页为确定性统计结果</template>
+          </p>
         </div>
 
         <!-- 历史病害统计 -->
@@ -702,11 +729,20 @@ const submitSample = async () => {
             <span class="saved-rv__icon"><AppIcon name="sparkle" :size="15" /></span>
             <span class="saved-rv__main">
               <strong>{{ r.cropName || '全部作物' }} · 复盘报告</strong>
-              <small>{{ fmtDateTime(r.createdAt) }} · {{ r.report?.recordCount || 0 }} 条记录</small>
+              <small>
+                {{ fmtDateTime(r.createdAt) }} · {{ r.report?.recordCount || 0 }} 条记录
+                <template v-if="isLegacyReport(r)"> · 历史演示报告</template>
+              </small>
             </span>
             <AppIcon :name="expandReport === r.id ? 'chevron-up' : 'chevron-down'" :size="15" />
           </button>
           <div v-if="expandReport === r.id" class="saved-rv__body">
+            <!-- 历史演示报告不与当前档案并排造成错觉：明确标注来源与口径 -->
+            <p v-if="isLegacyReport(r)" class="saved-rv__legacy">
+              <AppIcon name="info" :size="13" />
+              这是早期演示阶段保存的历史报告（{{ r.report?.recordCount || 0 }} 条记录），与当前档案的
+              {{ review?.recordCount ?? 0 }} 条真实记录口径不同，仅供参考，不代表当前发病情况；其中的用药表述未经登记数据核验，请以当地植保站指导为准。
+            </p>
             <p class="saved-rv__pattern">{{ r.report?.pattern }}</p>
             <div v-for="(s, i) in (r.report?.suggestions || [])" :key="i" class="saved-rv__sug">
               <strong>{{ i + 1 }}. {{ s.title }}</strong>
@@ -1680,6 +1716,22 @@ const submitSample = async () => {
   border-top: 1px dashed var(--c-border, #e8eeea);
   padding-top: 12px;
 }
+.saved-rv__legacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 10px 11px;
+  border-radius: var(--r-sm);
+  background: var(--c-accent-100);
+  color: var(--c-accent-600);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.saved-rv__legacy svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
 .saved-rv__pattern {
   font-size: 13px;
   line-height: 1.7;
@@ -1781,6 +1833,54 @@ const submitSample = async () => {
   line-height: 1.75;
   color: var(--c-text-1);
   font-weight: 500;
+}
+
+.review-card__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: var(--r-sm);
+  background: var(--c-primary-50);
+  color: var(--c-primary-700);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.review-card__notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 数据依据：可信度护栏的可视化 */
+.rv-evidence {
+  margin: 0 20px 16px;
+  padding: 14px 15px 12px;
+  border-radius: var(--r-md);
+  background: var(--c-bg-muted);
+  border: 1px solid var(--c-line-soft);
+}
+.rv-evidence .rv-stat__title {
+  margin-bottom: 10px;
+}
+.rv-evidence__grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 14px;
+  font-size: 12.5px;
+  color: var(--c-text-3);
+}
+.rv-evidence__grid b {
+  color: var(--c-text-1);
+  font-variant-numeric: tabular-nums;
+}
+.rv-evidence__foot {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--c-line);
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--c-text-4);
 }
 
 .suggestions {

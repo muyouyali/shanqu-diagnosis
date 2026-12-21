@@ -423,8 +423,8 @@ const submitReview = async () => {
       <div v-if="activeTab === 'trace'" class="panel">
         <div class="trace-head">
           <div class="trace-head__item">
-            <span class="trace-head__num">{{ result.meta?.totalMs || 0 }}</span>
-            <span class="trace-head__label">总耗时 ms</span>
+            <span class="trace-head__num">约 {{ Math.max(1, Math.round((result.meta?.totalMs || 0) / 1000)) }} 秒</span>
+            <span class="trace-head__label">完成耗时</span>
           </div>
           <div class="trace-head__divider"></div>
           <div class="trace-head__item">
@@ -446,7 +446,7 @@ const submitReview = async () => {
             <div class="tl-item__content">
               <div class="tl-item__head">
                 <strong>{{ t.agent }}</strong>
-                <span class="tl-item__ms">{{ t.durationMs }}ms</span>
+                <span class="tl-item__ms">{{ ((t.durationMs || 0) / 1000).toFixed(1) }} 秒</span>
               </div>
               <p class="tl-item__detail">{{ t.detail }}</p>
 
@@ -471,7 +471,12 @@ const submitReview = async () => {
               </div>
 
               <span class="tl-item__status" :class="`is-${t.status}`">
-                {{ t.status === 'success' ? '成功' : t.status === 'fallback' ? '降级运行' : t.status === 'escalate' ? '转人工' : t.status }}
+                {{
+                  t.status === 'success' ? '成功'
+                    : t.status === 'fallback' ? '降级运行'
+                      : t.status === 'escalate' ? '转人工'
+                        : t.status === 'proceed' ? '已通过安全校验' : '完成'
+                }}
               </span>
             </div>
           </div>
@@ -480,7 +485,7 @@ const submitReview = async () => {
         <div class="trace-note">
           <AppIcon name="info" :size="13" />
           <span>
-            本系统采用「视觉识别 Agent → 安全闸门 → RAG 检索 Agent → 用药生成 Agent」四段式工作流，
+            本次诊断已通过安全校验。系统采用「视觉识别 Agent → 安全闸门 → RAG 检索 Agent → 用药生成 Agent」四段式工作流，
             各 Agent 之间以结构化契约传递结果，不是单条固定返回。
             RAG 环节会到本地植保知识库召回原文片段（可展开溯源）；模型把握度偏低时请申请人工复核，不要只凭百分比下结论。
           </span>

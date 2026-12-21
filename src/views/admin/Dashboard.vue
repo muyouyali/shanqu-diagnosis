@@ -73,6 +73,8 @@ const fmtTime = (iso: string) => fmtDateTime(iso)
 const cropName = (id: string) => store.crops.find((c) => c.id === id)?.name || id
 const days = ref(30)
 const cropFilter = ref('')
+/** 统计口径：默认真实诊断；切到「全部」才把演示/示例数据一并计入并明确标注 */
+const scope = ref<'live' | 'all'>('live')
 
 /** 作物可搜索下拉 */
 const cropOpen = ref(false)
@@ -367,7 +369,7 @@ const handleResize = () => charts.forEach((c) => c.resize())
 const load = async () => {
   loading.value = true
   try {
-    stats.value = await api.stats({ days: days.value, cropId: cropFilter.value || undefined, region: store.region || undefined })
+    stats.value = await api.stats({ days: days.value, cropId: cropFilter.value || undefined, region: store.region || undefined, scope: scope.value })
     await nextTick()
     initCharts()
   } catch (err) {
@@ -391,7 +393,7 @@ onBeforeUnmount(() => {
   charts.forEach((c) => c.dispose())
 })
 
-watch([days, cropFilter], load)
+watch([days, cropFilter, scope], load)
 </script>
 
 <template>
@@ -443,12 +445,24 @@ watch([days, cropFilter], load)
           </div>
         </div>
       </div>
+      <!-- 数据口径分开关：真实诊断 / 含演示数据，避免演示数据冒充真实疫情 -->
+      <div class="toolbar__group toolbar__group--scope" role="group" aria-label="统计口径">
+        <button class="seg" :class="{ 'is-active': scope === 'live' }" @click="scope = 'live'">真实数据</button>
+        <button class="seg" :class="{ 'is-active': scope === 'all' }" @click="scope = 'all'">含演示数据</button>
+      </div>
       <button class="toolbar__refresh" @click="load" :disabled="loading">
         <AppIcon name="refresh" :size="16" />
       </button>
     </div>
 
+    <!-- 口径徽标：切到含演示数据时给出醒目提示 -->
+    <div v-if="scope === 'all'" class="scope-banner">
+      <AppIcon name="info" :size="14" />
+      <span>当前为<strong>演示数据集</strong>（含 {{ stats?.demoCount || 0 }} 条示例/演示记录），不代表真实疫情；区域预警与评级仍只使用真实诊断。</span>
+    </div>
+
     <!-- KPI -->
+    <p class="kpi-scroll-hint">横向滑动查看更多指标 →</p>
     <div class="kpi-grid">
       <div
         v-for="k in kpis"
@@ -747,6 +761,36 @@ watch([days, cropFilter], load)
 
 .toolbar__refresh:disabled {
   opacity: 0.4;
+}
+
+.toolbar__group--scope {
+  margin-left: auto;
+}
+.toolbar__group--scope .seg {
+  font-size: 12px;
+  padding: 5px 11px;
+}
+.toolbar__group--scope + .toolbar__refresh {
+  margin-left: 0;
+}
+
+.scope-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border-radius: var(--r-sm);
+  background: var(--c-accent-100);
+  border: 1px solid rgba(217, 119, 6, 0.2);
+  color: var(--c-accent-600);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.scope-banner svg {
+  flex-shrink: 0;
+}
+.scope-banner strong {
+  font-weight: 700;
 }
 
 /* KPI */
@@ -1083,6 +1127,63 @@ watch([days, cropFilter], load)
   .conf-bars {
     grid-template-columns: 1fr;
     gap: 14px;
+  }
+  /* 图表标题与副标题分行，避免 390px 下标题被拆成逐字竖排 */
+  .chart-card__head,
+  .conf-card__head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .chart-card__title {
+    font-size: 15px;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .chart-card__sub {
+    line-height: 1.55;
+  }
+  /* KPI 改横向滑动紧凑条，避免两列过窄导致标签逐字换行 */
+  .kpi-scroll-hint {
+    display: block;
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: var(--c-text-4);
+  }
+  .kpi-grid {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(218px, 78%);
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+  .kpi {
+    gap: 10px;
+    padding: 13px;
+    scroll-snap-align: start;
+  }
+  .kpi__icon {
+    width: 36px;
+    height: 36px;
+  }
+  .kpi__label,
+  .kpi__hint,
+  .kpi__unit {
+    font-size: 12.5px;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .kpi__value {
+    font-size: 25px;
+    line-height: 1.2;
+  }
+}
+@media (min-width: 901px) {
+  .kpi-scroll-hint {
+    display: none;
   }
 }
 </style>

@@ -242,10 +242,15 @@ ${cropName ? `（当前咨询作物：${cropName}）` : ''}
 }
 
 // ==================== 种植档案复盘 ====================
-export const REVIEW_SYSTEM = `你是农业数据分析助手，擅长从农户的种植记录中提炼规律并给出改进建议。
-语言务实，不空谈理论，每条建议都要能落地执行。`
+export const REVIEW_SYSTEM = `你是农业数据分析助手，任务是把已经算好的统计结果改写成农户看得懂的话。
+严格边界（违反将造成安全与责任问题）：
+1. 只能复述【确定性统计】里出现过的数字与病害名，不得虚构次数、月份、比例、趋势或因果关系。
+2. 禁止输出任何具体农药名称、剂型、浓度、倍数、剂量、安全间隔期、登记证号；涉及用药只能建议咨询当地植保站。
+3. 禁止使用"已稳定扩散/大面积暴发/必然/100%"等过度结论；诊断次数是"病例构成"，不是病害流行率或扩散程度。
+4. 置信度是模型自评把握度，不是经校准概率，不得当作病害严重程度。
+5. 建议只涉及田间管理、记录、巡查、复核等可执行动作，聚焦 2-4 条。`
 
-export const buildReviewPrompt = ({ cropName, records }) => {
+export const buildReviewPrompt = ({ cropName, records, stats }) => {
   const text = records
     .slice(0, 20)
     .map(
@@ -254,18 +259,28 @@ export const buildReviewPrompt = ({ cropName, records }) => {
     )
     .join('\n')
 
+  const fact = stats
+    ? `共 ${stats.recordCount} 条真实诊断，跨度 ${stats.spanDays} 天；` +
+      `病害频次：${(stats.diseaseCounts || []).map((d) => `${d.name} ${d.count} 次`).join('、') || '无'}；` +
+      `月份分布：${(stats.monthly || []).map((m) => `${m.month} ${m.count} 次`).join('、') || '无'}；` +
+      `平均模型把握度：${stats.avgConfidence != null ? Math.round(stats.avgConfidence * 100) + '%' : '无'}`
+    : ''
+
   const user = `【作物】${cropName}
-【诊断记录】
+【确定性统计 · 唯一事实来源】
+${fact}
+
+【诊断记录明细】
 ${text}
 
-请输出 JSON：
+请只把上面的统计翻译成通俗文字，输出 JSON：
 {
-  "pattern": "从记录中发现的主要规律（如某病害反复发生、集中在某时段），80字内",
-  "riskLevel": "high|medium|low",
+  "pattern": "复述统计中可核对的规律，80字内，不要推断扩散或严重性",
+  "riskLevel": "high|medium|low（仅作关注程度，不是病害流行等级）",
   "suggestions": [
-    { "title": "建议标题", "detail": "具体做法" }
+    { "title": "建议标题", "detail": "田间管理/记录/巡查类具体做法，禁止用药" }
   ],
-  "nextSeasonFocus": "下一季最该预防的一件事"
+  "nextSeasonFocus": "下一季最该做的一件田间管理事项"
 }
 建议 2-4 条，聚焦可执行。`
 

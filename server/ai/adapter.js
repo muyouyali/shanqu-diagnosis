@@ -15,6 +15,9 @@
  */
 
 import 'dotenv/config'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const CONFIG = {
   baseUrl: (process.env.AI_BASE_URL || '').replace(/\/$/, ''),
@@ -48,15 +51,61 @@ const maskUrl = (u) => {
   }
 }
 
-/** 统计信息（内存级，用于前端"技术透明度"面板展示） */
-export const metrics = {
+/**
+ * 运行指标（持久化，用于"系统状态"页的真实技术透明度）
+ *
+ * 评审实测曾发现：一次真实诊断完成后系统状态页仍显示全 0，原因是旧实现只有内存变量，
+ * 进程重启即清零、且只在适配层记模型调用，没有业务链路（诊断/问答）维度。
+ * 现在落到 .data/metrics.json，重启不清零；同时记录每次业务调用的成功/失败/耗时/是否降级。
+ */
+const METRICS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../.data')
+const METRICS_FILE = path.join(METRICS_DIR, 'metrics.json')
+const MAX_HISTORY = 50
+
+const emptyMetrics = () => ({
   calls: 0,
   failures: 0,
   totalTokens: 0,
   totalLatencyMs: 0,
   lastCallAt: null,
   lastModel: null,
-  history: []
+  history: [],
+  // 业务链路维度：一次 /api/diagnose 或 /api/qa 记一次，供状态页展示真实增量
+  business: {
+    diagnose: { calls: 0, failures: 0, totalLatencyMs: 0 },
+    qa: { calls: 0, failures: 0, totalLatencyMs: 0 }
+  },
+  lastBusiness: null
+})
+
+const loadMetrics = () => {
+  try {
+    const raw = JSON.parse(fs.readFileSync(METRICS_FILE, 'utf8'))
+    const base = emptyMetrics()
+    return {
+      ...base,
+      ...raw,
+      business: {
+        diagnose: { ...base.business.diagnose, ...(raw.business?.diagnose || {}) },
+        qa: { ...base.business.qa, ...(raw.business?.qa || {}) }
+      },
+      history: Array.isArray(raw.history) ? raw.history.slice(-MAX_HISTORY) : []
+    }
+  } catch {
+    return emptyMetrics()
+  }
+}
+
+export const metrics = loadMetrics()
+
+/** 小文件同步写，异常不影响主链路 */
+const persistMetrics = () => {
+  try {
+    if (!fs.existsSync(METRICS_DIR)) fs.mkdirSync(METRICS_DIR, { recursive: true })
+    fs.writeFileSync(METRICS_FILE, JSON.stringify(metrics, null, 2))
+  } catch (err) {
+    console.warn('[metrics] 持久化失败:', err.message)
+  }
 }
 
 const recordMetric = (entry) => {
@@ -66,7 +115,35 @@ const recordMetric = (entry) => {
   metrics.lastCallAt = new Date().toISOString()
   metrics.lastModel = entry.model
   metrics.history.push(entry)
-  if (metrics.history.length > 50) metrics.history.shift()
+  if (metrics.history.length > MAX_HISTORY) metrics.history.shift()
+  persistMetrics()
+}
+
+export const recordFailure = () => {
+  metrics.failures++
+  persistMetrics()
+}
+
+/**
+ * 业务链路记账：在 /api/diagnose 与 /api/qa 出口统一调用
+ * kind: 'diagnose' | 'qa'; ok: 是否成功; degraded: 是否降级/回退
+ */
+export const recordBusinessCall = ({ kind, ok = true, latencyMs = 0, model = '', degraded = false, note = '' }) => {
+  const bucket = metrics.business[kind]
+  if (!bucket) return
+  bucket.calls++
+  if (!ok) bucket.failures++
+  bucket.totalLatencyMs += Math.max(0, Math.round(latencyMs))
+  metrics.lastBusiness = {
+    kind,
+    ok,
+    latencyMs: Math.max(0, Math.round(latencyMs)),
+    model,
+    degraded,
+    note,
+    at: new Date().toISOString()
+  }
+  persistMetrics()
 }
 
 class AIServiceError extends Error {
@@ -169,7 +246,7 @@ export const chat = async (opts) => {
       }
     }
   }
-  metrics.failures++
+  recordFailure()
   throw lastErr
 }
 
@@ -309,6 +386,7 @@ const callRawOnce = async ({ messages, tools, temperature, maxTokens }) => {
     })
     return data
   } catch (err) {
+    recordFailure()
     if (err.name === 'AbortError') throw new AIServiceError('模型响应超时', 'TIMEOUT')
     throw err
   } finally {
@@ -330,7 +408,7 @@ export const chatRaw = async (opts) => {
       }
     }
   }
-  metrics.failures++
+  recordFailure()
   throw lastErr
 }
 
@@ -407,6 +485,7 @@ export const chatStream = async ({ system, user, temperature, maxTokens, onDelta
     })
     return { content: full }
   } catch (err) {
+    recordFailure()
     if (err.name === 'AbortError') throw new AIServiceError('模型响应超时', 'TIMEOUT')
     throw err
   } finally {

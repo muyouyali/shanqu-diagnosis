@@ -16,7 +16,7 @@ import { ATLAS, ATLAS_CITY } from './kb/crops-atlas.js'
 import { CITY_CROPS, CITY_CROPS_PROVINCE } from './kb/city-crops.js'
 import { provinceOf } from './kb/regions.js'
 import { retrieve, buildContext, getDocCount, registerCommunityDiseases } from './kb/retriever.js'
-import { isConfigured, getConfigSummary, metrics, chatText, chatStream, chatRaw, extractJSON } from './ai/adapter.js'
+import { isConfigured, getConfigSummary, metrics, chatText, chatStream, chatRaw, extractJSON, recordBusinessCall } from './ai/adapter.js'
 import { getWeatherForecast, executeTool, runWithTools, TOOL_DEFINITIONS } from './ai/tools.js'
 import { buildQAPrompt, buildReviewPrompt, buildAlertPrompt, CROP_NAME } from './ai/prompts.js'
 import { runDiagnosisWorkflow } from './agents/workflow.js'
@@ -168,6 +168,7 @@ const ROLE_MATRIX = [
   { pattern: /^\/messages\/sent$/, methods: ['GET'], roles: ['expert', 'admin'] },
   // 以下为破坏性运维：演示专家只读，仅管理员可执行
   { pattern: /^\/demo\/reset$/, roles: ['admin'] },
+  { pattern: /^\/demo\/cleanup$/, roles: ['admin'] },
   { pattern: /^\/alerts\/publish$/, roles: ['admin'] },
   { pattern: /^\/records$/, methods: ['DELETE'], roles: ['admin'] },
   { pattern: /^\/records\/\d+$/, methods: ['DELETE'], roles: ['user', 'expert', 'admin'] },
@@ -282,23 +283,33 @@ app.get('/api/geo/reverse', async (req, res) => {
 })
 
 app.get('/api/health', (req, res) => {
-  // 默认只返回聚合健康度；服务地址/模型名/调用明细仅管理员可见
+  // 服务地址/真实型号仅管理员可见；其他角色用「已接入（受保护）」代替空字段，
+  // 但运行时长、知识库规模、AI 接入状态这些聚合健康度是真实值，不能显示为 0 或空。
   const role = effectiveRole(currentUser(req))
+  const cfg = getConfigSummary()
+  const configured = isConfigured()
   const base = {
     ok: true,
     version: '1.0.0',
     status: 'healthy',
-    ai: { configured: isConfigured(), supportsVision: Boolean(getConfigSummary().supportsVision) },
-    kb: { crops: CROPS.length, diseases: DISEASES.length, docs: getDocCount() },
+    ai: {
+      configured,
+      supportsVision: Boolean(cfg.supportsVision),
+      protected: role !== 'admin',
+      baseUrl: configured ? (role === 'admin' ? cfg.baseUrl : '已接入（配置受保护）') : '',
+      visionModel: cfg.supportsVision
+        ? (role === 'admin' ? cfg.visionModel : '已接入（受保护）')
+        : '(未配置)',
+      textModel: cfg.textModel !== '(未配置)'
+        ? (role === 'admin' ? cfg.textModel : '已接入（受保护）')
+        : '(未配置)',
+      keyStatus: cfg.keyStatus
+    },
+    kb: { crops: CROPS.length, diseases: DISEASES.length, docs: getDocCount(), pesticides: PESTICIDE_SAFETY.length },
+    uptime: Math.round(process.uptime()),
     timestamp: new Date().toISOString()
   }
-  if (role !== 'admin') return res.json(base)
-  res.json({
-    ...base,
-    ai: getConfigSummary(),
-    kb: { ...base.kb, pesticides: PESTICIDE_SAFETY.length },
-    uptime: Math.round(process.uptime())
-  })
+  res.json(base)
 })
 
 app.get('/api/crops', (req, res) => {
@@ -613,6 +624,8 @@ app.post('/api/diagnose/submit', (req, res) => {
       const task = diagTasks.get(id)
       if (task?.cancelled) return // 已取消：不落库、不占用演示数据
       const record = store.createRecord({
+        // 来源定稿：站内示例/演示数据单独标记，不污染真实统计与预警
+        source: store.normalizeSource(body.source),
         userId: body.userId || 'guest',
         cropId: body.cropId,
         cropName: result.cropName,
@@ -684,7 +697,7 @@ app.post('/api/diagnose/cancel/:id', (req, res) => {
 })
 
 app.post('/api/diagnose', async (req, res) => {
-  const { cropId, image, imageThumb, symptomsText, altitude, weather, stage, area, region, userId, customCrop } = req.body || {}
+  const { cropId, image, imageThumb, symptomsText, altitude, weather, stage, area, region, userId, customCrop, source } = req.body || {}
 
   // cropId 可为 'auto'（AI 自由识别）或自定义作物（customCrop，知识库未必收录）
   if (cropId !== 'auto' && !customCrop && (!cropId || !CROP_NAME[cropId])) {
@@ -694,6 +707,7 @@ app.post('/api/diagnose', async (req, res) => {
     return res.status(400).json({ error: '请上传照片或描述症状' })
   }
 
+  const startedAt = Date.now()
   try {
     const result = await runDiagnosisWorkflow({
       cropId,
@@ -708,6 +722,7 @@ app.post('/api/diagnose', async (req, res) => {
 
     // 落库：原图仅存会话，记录里保留小缩略图供刷新/档案回看
     const record = store.createRecord({
+      source: store.normalizeSource(source),
       userId: userId || 'guest',
       cropId,
       cropName: result.cropName,
@@ -728,9 +743,24 @@ app.post('/api/diagnose', async (req, res) => {
       meta: result.meta
     })
 
+    recordBusinessCall({
+      kind: 'diagnose',
+      ok: true,
+      latencyMs: Date.now() - startedAt,
+      model: metrics.lastModel || getConfigSummary().visionModel,
+      degraded: Boolean(result.meta?.usedFallback),
+      note: '多模态诊断链路'
+    })
     res.json({ ...result, recordId: record.id })
   } catch (err) {
     console.error('[POST /api/diagnose]', err)
+    recordBusinessCall({
+      kind: 'diagnose',
+      ok: false,
+      latencyMs: Date.now() - startedAt,
+      model: metrics.lastModel || '',
+      note: err.code || 'INTERNAL_ERROR'
+    })
     const isImageRejection = err.code === 'IMAGE_NOT_PLANT' || err.code === 'IMAGE_NO_LESION'
     const status = err.code === 'DIAGNOSIS_UNAVAILABLE' ? 503 : isImageRejection ? 422 : 500
     res.status(status).json({
@@ -839,6 +869,18 @@ app.post('/api/qa/stream', async (req, res) => {
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
   }
 
+  // 业务链路记账：一次问答对应一条真实增量，供系统状态页核对
+  const startedAt = Date.now()
+  const finishQa = (ok, degraded, note = '') =>
+    recordBusinessCall({
+      kind: 'qa',
+      ok,
+      latencyMs: Date.now() - startedAt,
+      model: metrics.lastModel || getConfigSummary().textModel,
+      degraded,
+      note
+    })
+
   const kb = filterValidHits(resolveKbContext(String(question), cropId || null), cropId || null)
   const sources = toCiteSources(kb)
 
@@ -870,6 +912,7 @@ app.post('/api/qa/stream', async (req, res) => {
       sources: []
     })
     send('done', { usedFallback: true, noHit: true, consultationId: savedNoHit.id, length: answer.length })
+    finishQa(true, true, '知识库无有效命中，已拦截幻觉')
     res.end()
     return
   }
@@ -953,6 +996,7 @@ app.post('/api/qa/stream', async (req, res) => {
   }
 
   send('done', { usedFallback, noHit, consultationId: saved.id, length: answer.length })
+  finishQa(true, usedFallback, usedFallback ? '知识库直出（降级）' : 'RAG + 流式生成')
   res.end()
 })
 
@@ -963,6 +1007,17 @@ app.post('/api/qa', async (req, res) => {
   if (!question || !String(question).trim()) {
     return res.status(400).json({ error: '请输入问题' })
   }
+
+  const startedAt = Date.now()
+  const finishQa = (ok, degraded, note = '') =>
+    recordBusinessCall({
+      kind: 'qa',
+      ok,
+      latencyMs: Date.now() - startedAt,
+      model: metrics.lastModel || getConfigSummary().textModel,
+      degraded,
+      note
+    })
 
   const kb = filterValidHits(resolveKbContext(question, cropId || null), cropId || null)
 
@@ -979,6 +1034,7 @@ app.post('/api/qa', async (req, res) => {
       userName: askerNoHit ? askerNoHit.nickname || askerNoHit.account : '游客',
       sources: []
     })
+    finishQa(true, true, '知识库无有效命中，已拦截幻觉')
     return res.json({ answer: NO_HIT_ANSWER, sources: [], usedFallback: true, noHit: true, consultationId: savedNoHit.id })
   }
 
@@ -1049,6 +1105,7 @@ app.post('/api/qa', async (req, res) => {
     console.warn('[qa] 专家通知失败:', err.message)
   }
 
+  finishQa(true, usedFallback, usedFallback ? '知识库直出（降级）' : 'RAG + 文本生成')
   res.json({
     answer,
     sources: toCiteSources(kb),
@@ -1074,15 +1131,18 @@ app.get('/api/qa/history/mine', (req, res) => {
  * 专家公开目录 DTO（响应白名单）：只返回展示字段，
  * 绝不把 account / phone / email / wechatId 下发给任何已登录农户。
  */
+/** 内置演示专家 ID 集合：明确标注"演示专家"，不冒充真实机构/人员 */
+const DEMO_EXPERT_IDS = new Set(store.EXPERT_SEEDS.map((e) => e.id))
 const publicExpert = (e) => ({
   id: e.id,
   nickname: e.nickname,
   avatar: e.avatar || '',
   title: e.title || '农技专家',
-  organization: e.organization || e.org || '云岭农诊专家服务团',
+  organization: e.organization || e.org || '云岭农诊专家服务团（演示）',
   specialty: e.specialty || [],
   region: e.region || '',
   verified: e.verified !== false,
+  isDemoExpert: DEMO_EXPERT_IDS.has(e.id) || e.isDemo === true,
   role: 'expert'
 })
 
@@ -1165,15 +1225,34 @@ app.delete('/api/consults/:id', (req, res) => {
   res.json({ ok: true })
 })
 
-app.patch('/api/consults/:id', (req, res) => {  const user = requireUser(req, res)
+app.patch('/api/consults/:id', (req, res) => {
+  const user = requireUser(req, res)
   if (!user) return
   if (user.role !== 'expert') return res.status(403).json({ error: '仅专家可操作' })
+  const reply = String(req.body?.reply || '').trim().slice(0, 600)
+  if (!reply) return res.status(400).json({ error: '请填写回复内容' })
+  const before = store.listConsults().find((x) => x.id === Number(req.params.id))
   const c = store.updateConsult(req.params.id, {
     status: 'done',
-    reply: String(req.body?.reply || '').slice(0, 600),
-    expertId: user.id
+    reply,
+    expertId: user.id,
+    expertName: user.nickname || user.account,
+    completedAt: new Date().toISOString()
   })
   if (!c) return res.status(404).json({ error: '咨询单不存在' })
+  // 回复同步推送到农户消息中心，并带上原问题，让农户能关联到当初的提问
+  const isNewReply = before?.status !== 'done' || before?.reply !== reply
+  if (isNewReply) {
+    store.createMessage({
+      userId: c.userId,
+      from: 'expert',
+      fromId: user.id,
+      fromName: user.nickname || user.account,
+      title: `${user.nickname || user.account} 回复了您的咨询`,
+      content: `您的问题「${String(c.question || '').slice(0, 60)}」已收到回复：${reply}`,
+      consultId: c.id
+    })
+  }
   res.json({ ok: true, item: c })
 })
 
@@ -2187,7 +2266,9 @@ app.get('/api/stats', (req, res) => {
   const days = Number(req.query.days) || 30
   const cropId = req.query.cropId || undefined
   const region = req.query.region || undefined
-  const stats = store.getStats({ days, cropId, region })
+  // 统计口径可切换：默认真实口径（live），scope=all 才把演示/示例数据一并计入，且返回值带 scope 供前端标注
+  const scope = req.query.scope === 'all' ? 'all' : 'live'
+  const stats = store.getStats({ days, cropId, region, scope })
   res.json({ ...stats, cropNames: CROP_NAME })
 })
 
@@ -2320,66 +2401,69 @@ app.post('/api/alerts/publish', (req, res) => {
 })
 
 // ==================== 种植档案复盘 ====================
+/** 输出风险/趋势判断所需的最小真实样本量；低于此值只陈述统计事实 */
+const REVIEW_MIN_SAMPLES = 10
+
+/** 具体药剂名 / 剂量写法：复盘不提供用药，命中即替换为安全兜底 */
+const REVIEW_PESTICIDE_RE = /(多菌灵|百菌清|腐霉利|苯醚甲环唑|代森锰锌|咪鲜胺|阿维菌素|吡唑醚菌酯|甲基托布津|戊唑醇|嘧菌酯|霜脲氰|甲霜灵|福美双|石硫合剂|波尔多液|\d+\s*倍液|\d+\s*(毫升|ml|克|g)\s*\/\s*(亩|升|L)|安全间隔期?\s*\d+|登记证号)/i
+/** 过度结论措辞：样本不足或缺乏依据时不得出现 */
+const REVIEW_OVERCLAIM_RE = /(已稳定扩散|稳定扩散|大规模发生|大面积暴发|必然|确定会|100%|全面爆发)/
+
+/**
+ * 复盘结果服务端护栏：AI 只能把确定性统计改写成通俗文字，
+ * 不得输出具体用药、不得把统计构成比说成病害扩散、不得给出越界的等级。
+ */
+const sanitizeReviewResult = (raw, { factPattern, main, items }) => {
+  const out = {
+    pattern: typeof raw.pattern === 'string' ? raw.pattern.slice(0, 160) : factPattern,
+    riskLevel: ['high', 'medium', 'low'].includes(raw.riskLevel) ? raw.riskLevel : 'low',
+    suggestions: Array.isArray(raw.suggestions) ? raw.suggestions.slice(0, 4) : [],
+    nextSeasonFocus: typeof raw.nextSeasonFocus === 'string' ? raw.nextSeasonFocus.slice(0, 160) : ''
+  }
+  // 无重复病害或样本偏少时，不允许 high；high 必须有"首位病害占比过半"的统计支撑
+  if (out.riskLevel === 'high' && !(main && main.ratio >= 0.5 && items.length >= REVIEW_MIN_SAMPLES)) {
+    out.riskLevel = 'medium'
+  }
+  if (REVIEW_OVERCLAIM_RE.test(out.pattern)) out.pattern = factPattern
+  if (REVIEW_OVERCLAIM_RE.test(out.nextSeasonFocus)) out.nextSeasonFocus = ''
+  const clean = (s) => {
+    const title = String(s?.title || '建议').slice(0, 40)
+    const detail = String(s?.detail || '').slice(0, 200)
+    if (REVIEW_PESTICIDE_RE.test(title) || REVIEW_PESTICIDE_RE.test(detail)) {
+      return { title: '用药请咨询当地植保站', detail: '涉及具体药剂、剂量与安全间隔，请以当地植保部门的登记用药指导为准，本复盘不提供用药方案。' }
+    }
+    if (REVIEW_OVERCLAIM_RE.test(detail)) return { title, detail: '建议结合田间实际持续观察并记录，必要时申请专家人工复核。' }
+    return { title, detail }
+  }
+  out.suggestions = out.suggestions.map(clean)
+  if (REVIEW_PESTICIDE_RE.test(out.nextSeasonFocus) || !out.nextSeasonFocus) {
+    out.nextSeasonFocus = '下一季重点做好田间排水与病残体清理，并持续记录诊断结果'
+  }
+  return out
+}
 
 app.post('/api/review', async (req, res) => {
   const { cropId, userId } = req.body || {}
-  const { items } = store.listRecords({ cropId, userId, limit: 30 })
+  // 复盘只认真实口径：示例病叶与演示种子不参与，避免 6 条样本被解读为"病害扩散"
+  const { items } = store.listRecords({ cropId, userId, limit: 30, scope: 'live' })
+  const excluded = store.listRecords({ cropId, userId, limit: 500 }).total - items.length
 
   if (items.length < 2) {
     return res.json({
       pattern: '记录数量较少，暂无法分析规律',
-      riskLevel: 'low',
-      suggestions: [{ title: '继续积累记录', detail: '累计 3 次以上诊断后即可生成针对性复盘建议' }],
-      nextSeasonFocus: '建议每次发现异常都记录诊断结果，便于发现规律'
+      riskLevel: 'insufficient',
+      suggestions: [{ title: '继续积累记录', detail: '累计 3 次以上真实诊断后即可生成针对性复盘建议' }],
+      nextSeasonFocus: '建议每次发现异常都记录诊断结果，便于发现规律',
+      recordCount: items.length,
+      excludedDemoCount: Math.max(0, excluded),
+      lowSample: true,
+      stats: { diseaseCounts: [], monthly: [], avgConfidence: null, cropName: CROP_NAME[cropId] || '作物', spanDays: 0 }
     })
   }
 
   const cropName = CROP_NAME[cropId] || '作物'
-  let result = null
 
-  if (isConfigured()) {
-    try {
-      const { system, user } = buildReviewPrompt({
-        cropName,
-        records: items.map((r) => ({
-          date: new Date(r.createdAt).toLocaleDateString('zh-CN'),
-          diseaseName: r.diagnosis?.results?.[0]?.name || '未知',
-          confidence: r.diagnosis?.results?.[0]?.confidence || 0.5,
-          area: r.area
-        }))
-      })
-      const r = await chatText({ system, user, temperature: 0.4, jsonMode: true, maxTokens: 800 })
-      result = extractJSON(r.content)
-    } catch (err) {
-      console.warn('[POST /api/review] 模型调用失败:', err.message)
-    }
-  }
-
-  if (!result) {
-    const countMap = new Map()
-    for (const r of items) {
-      const n = r.diagnosis?.results?.[0]?.name
-      if (n) countMap.set(n, (countMap.get(n) || 0) + 1)
-    }
-    const sorted = [...countMap.entries()].sort((a, b) => b[1] - a[1])
-    const main = sorted[0]
-    result = {
-      pattern: main
-        ? `共 ${items.length} 条记录中，「${main[0]}」出现 ${main[1]} 次，为最主要问题`
-        : '记录中未见明显重复病害',
-      riskLevel: main && main[1] / items.length > 0.5 ? 'high' : 'medium',
-      suggestions: [
-        {
-          title: `重点防控${main ? main[0] : '常发病害'}`,
-          detail: '在下一季种植前做好土壤消毒与排水改造，从源头降低发病基础'
-        },
-        { title: '建立用药台账', detail: '记录每次用药的药剂、浓度、日期，避免重复使用同一机制药剂' }
-      ],
-      nextSeasonFocus: '提前做好田间排水，雨季前完成预防性用药'
-    }
-  }
-
-  // 统计维度：历史病害频次 / 时间规律 / 平均置信度（供前端图表化展示，也是 AI 复盘的数据基础）
+  // ===== 1. 确定性统计先行：所有数字都由真实记录直接算出，不由模型生成 =====
   const countMap = new Map()
   for (const r of items) {
     const n = r.diagnosis?.results?.[0]?.name
@@ -2404,21 +2488,82 @@ app.post('/api/review', async (req, res) => {
   const avgConfidence = confs.length
     ? Number((confs.reduce((s, c) => s + c, 0) / confs.length).toFixed(2))
     : null
+  const ts = items.map((r) => new Date(r.createdAt).getTime()).filter(Number.isFinite)
+  const spanDays = ts.length < 2 ? 0 : Math.max(1, Math.round((Math.max(...ts) - Math.min(...ts)) / 86400000))
+  const stats = { diseaseCounts, monthly, avgConfidence, cropName, spanDays }
+  const main = diseaseCounts[0] || null
+  const excludedDemoCount = Math.max(0, excluded)
+
+  // 事实陈述（低样本与模型失败时的唯一输出，不含任何等级判断）
+  const factPattern = main
+    ? `近 ${spanDays || 1} 天内共 ${items.length} 条真实诊断，「${main.name}」出现 ${main.count} 次（占 ${Math.round(main.ratio * 100)}%），平均识别置信度 ${avgConfidence !== null ? Math.round(avgConfidence * 100) + '%' : '—'}。`
+    : `近 ${spanDays || 1} 天内共 ${items.length} 条真实诊断，未见明显重复病害。`
+
+  // 低于最小样本量：只陈述事实，不输出风险等级/扩散判断，也不调用模型
+  const lowSample = items.length < REVIEW_MIN_SAMPLES
+  let result = null
+  let aiAssisted = false
+
+  if (!lowSample && isConfigured()) {
+    try {
+      const { system, user } = buildReviewPrompt({
+        cropName,
+        stats: { recordCount: items.length, spanDays, diseaseCounts, monthly, avgConfidence },
+        records: items.map((r) => ({
+          date: new Date(r.createdAt).toLocaleDateString('zh-CN'),
+          diseaseName: r.diagnosis?.results?.[0]?.name || '未知',
+          confidence: r.diagnosis?.results?.[0]?.confidence || 0.5,
+          area: r.area
+        }))
+      })
+      const r = await chatText({ system, user, temperature: 0.4, jsonMode: true, maxTokens: 800 })
+      result = extractJSON(r.content)
+      aiAssisted = Boolean(result)
+    } catch (err) {
+      console.warn('[POST /api/review] 模型调用失败，回退确定性统计:', err.message)
+    }
+  }
+
+  // ===== 2. 服务端护栏：AI 只负责把统计翻译成人话，不能新增事实、等级或用药 =====
+  if (result) {
+    result = sanitizeReviewResult(result, { factPattern, main, items })
+  }
+  if (!result) {
+    result = {
+      pattern: factPattern,
+      riskLevel: lowSample ? 'insufficient' : (main && main.ratio >= 0.5 ? 'medium' : 'low'),
+      suggestions: [
+        { title: '做好田间记录', detail: '继续记录每次诊断的作物、症状与处置结果，积累到足够样本后再判断发病规律' },
+        { title: '田间管理先行', detail: '保持排水通畅、合理密植与通风，及时清除病残叶，降低发病基础' },
+        { title: '用药请咨询当地植保站', detail: '涉及具体药剂、剂量与安全间隔的方案，请以当地植保部门登记用药指导为准' }
+      ],
+      nextSeasonFocus: '下一季重点做好田间排水与病残体清理，并持续记录诊断结果'
+    }
+  }
+  if (lowSample) result.riskLevel = 'insufficient'
 
   res.json({
     ...result,
     recordCount: items.length,
-    stats: {
-      diseaseCounts,
-      monthly,
+    lowSample,
+    aiAssisted,
+    excludedDemoCount,
+    minSamples: REVIEW_MIN_SAMPLES,
+    // 可追溯依据：任一结论都能与档案逐项对上
+    evidence: {
+      recordCount: items.length,
+      spanDays,
+      topDisease: main?.name || null,
+      topCount: main?.count || 0,
+      topRatio: main?.ratio || 0,
       avgConfidence,
-      cropName,
-      spanDays: (() => {
-        const ts = items.map((r) => new Date(r.createdAt).getTime()).filter(Number.isFinite)
-        if (ts.length < 2) return 0
-        return Math.max(1, Math.round((Math.max(...ts) - Math.min(...ts)) / 86400000))
-      })()
-    }
+      monthly,
+      excludedDemoCount
+    },
+    sources: [
+      { id: 1, type: 'records', label: '本人真实诊断记录', detail: `${items.length} 条 · 近 ${spanDays} 天 · 已排除 ${excludedDemoCount} 条示例/演示记录` }
+    ],
+    stats
   })
 })
 
@@ -2471,7 +2616,15 @@ app.get('/api/metrics', (req, res) => {
 
 app.post('/api/demo/reset', (req, res) => {
   store.resetDemoData()
-  res.json({ ok: true, message: '演示数据已重置' })
+  // 重置后立即清理脏数据，保证评委打开就是干净、可解释的演示集
+  const removed = store.cleanupDemoData()
+  res.json({ ok: true, message: '演示数据已重置并清理', removed })
+})
+
+/** 只清理脏数据、不动诊断记录：供上线前/答辩前一键收口 */
+app.post('/api/demo/cleanup', (req, res) => {
+  const removed = store.cleanupDemoData()
+  res.json({ ok: true, message: '演示脏数据已清理', removed })
 })
 
 // ==================== 生产环境静态托管 ====================

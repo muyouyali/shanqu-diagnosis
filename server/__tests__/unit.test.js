@@ -10,6 +10,7 @@ import { DISEASES, PESTICIDE_SAFETY, CROPS } from '../kb/diseases.js'
 import { extractJSON } from '../ai/adapter.js'
 import { ruleBasedDiagnose } from '../kb/retriever.js'
 import { validateChemicalPlan } from '../agents/workflow.js'
+import { normalizeSource, isRealRecord, RECORD_SOURCES, createRecord, deleteRecord, getStats } from '../store.js'
 
 // ==================== RAG 检索 ====================
 describe('RAG 检索（BM25 + 同义词扩展）', () => {
@@ -140,5 +141,47 @@ describe('规则引擎诊断（AI 不可用时的降级）', () => {
 
   test('空文本返回空数组', () => {
     assert.deepEqual(ruleBasedDiagnose('sanqi', ''), [])
+  })
+})
+
+// ==================== 记录来源口径（评审 P0-2） ====================
+describe('记录来源口径：示例/演示不污染真实统计', () => {
+  test('normalizeSource 白名单与非法值回退', () => {
+    assert.ok(RECORD_SOURCES.includes('example'))
+    assert.equal(normalizeSource('demo'), 'demo')
+    assert.equal(normalizeSource('fake_source'), 'live')
+    assert.equal(normalizeSource(undefined), 'live')
+  })
+
+  test('isRealRecord 只认 live / expert_verified，并兼容旧 isDemo 记录', () => {
+    assert.equal(isRealRecord({ source: 'live' }), true)
+    assert.equal(isRealRecord({ source: 'expert_verified' }), true)
+    assert.equal(isRealRecord({ source: 'example' }), false)
+    assert.equal(isRealRecord({ source: 'demo' }), false)
+    assert.equal(isRealRecord({ isDemo: true }), false)
+    assert.equal(isRealRecord({}), true)
+  })
+
+  test('连续 10 次示例诊断，真实样本数不变（端到端口径断言）', () => {
+    const before = getStats({ days: 3650, scope: 'live' }).total
+    const created = []
+    try {
+      for (let i = 0; i < 10; i++) {
+        const r = createRecord({
+          source: 'example', userId: '__unit_test__', cropId: 'sanqi',
+          region: '文山市', diagnosis: { results: [{ name: '三七黑斑病', confidence: 0.9, confidenceLevel: 'high' }] }
+        })
+        created.push(r.id)
+        assert.equal(r.source, 'example')
+        assert.equal(r.isDemo, true)
+      }
+      const after = getStats({ days: 3650, scope: 'live' }).total
+      assert.equal(after, before, '示例诊断不得改变真实口径计数')
+      // 全部口径下应能看到这 10 条，证明是"分开关"而非丢弃
+      const all = getStats({ days: 3650, scope: 'all' }).total
+      assert.ok(all >= before + 10, '含演示数据口径应包含示例记录')
+    } finally {
+      created.forEach((id) => deleteRecord(id))
+    }
   })
 })

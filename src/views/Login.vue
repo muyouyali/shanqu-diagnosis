@@ -7,7 +7,6 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import api from '@/api'
 import { useAppStore } from '@/stores/app'
-import { addLocalExpert } from '@/data/localExperts'
 import AppInput from '@/components/form/AppInput.vue'
 import AppButton from '@/components/form/AppButton.vue'
 import LoginForm from '@/components/form/LoginForm.vue'
@@ -81,20 +80,8 @@ const canRegister = computed(() => {
   )
 })
 
-/**
- * 注册成为专家后立刻写入本地专家池，
- * 保证「刚注册的专家及时出现在向专家提问的列表里」，
- * 也保证静态托管（无后端）时专家团队不为空。
- */
-const publishExpert = (u: any) => {
-  if (u?.role !== 'expert') return
-  addLocalExpert({
-    ...u,
-    title: u.title || regTitle.value.trim() || '农技专家',
-    specialty: u.specialty?.length ? u.specialty : [...regSpecialty.value],
-    region: u.region || regRegion.value.trim() || '云南'
-  })
-}
+/* 专家目录由服务端 /api/experts 统一维护：注册成功后即由后端入库，
+   前端不再维护本地专家池（避免写死身份、ID 串号与"失败也显示成功"）。 */
 
 const goIn = () => {
   let redirect = (route.query.redirect as string) || '/'
@@ -190,7 +177,6 @@ const onRegister = async () => {
       region: regRole.value === 'expert' ? regRegion.value.trim() : undefined
     })
     store.setAuth(res.token, res.user)
-    publishExpert(res.user)
     store.showToast('注册成功，欢迎加入云岭农诊', 'success')
     goIn()
   } catch (e: any) {
@@ -210,7 +196,6 @@ const onRegister = async () => {
       createdAt: new Date().toISOString()
     }
     store.setAuth(`local_${Date.now()}`, localUser as any)
-    publishExpert(localUser)
     store.showToast(
       regRole.value === 'expert' ? '专家账号已创建，可在专家列表中看到你' : '注册成功，开始诊断吧',
       'success'
@@ -356,7 +341,6 @@ const quickSubmit = async () => {
       region: quickRole.value === 'expert' ? quickRegion.value.trim() : undefined
     })
     store.setAuth(res.token, res.user)
-    publishExpert(res.user)
     store.showToast(`欢迎，${res.user.nickname || '农友'}`, 'success')
     closeOther()
     goIn()
@@ -378,7 +362,6 @@ const quickSubmit = async () => {
       createdAt: new Date().toISOString()
     }
     store.setAuth(`local_${Date.now()}`, localUser as any)
-    publishExpert(localUser)
     store.showToast(`欢迎，${localUser.nickname}`, 'success')
     closeOther()
     goIn()

@@ -114,16 +114,16 @@ onBeforeUnmount(() => {
               </span>
             </div>
             <div class="kv">
-              <span class="kv__k">服务地址</span>
-              <span class="kv__v mono">{{ health?.ai.baseUrl || '—' }}</span>
+              <span class="kv__k">{{ health?.ai.protected ? '服务接入' : '服务地址' }}</span>
+              <span class="kv__v" :class="{ mono: !health?.ai.protected }">{{ health?.ai.baseUrl || '未接入' }}</span>
             </div>
             <div class="kv">
-              <span class="kv__k">视觉模型</span>
-              <span class="kv__v mono">{{ health?.ai.visionModel }}</span>
+              <span class="kv__k">{{ health?.ai.protected ? '视觉能力' : '视觉模型' }}</span>
+              <span class="kv__v" :class="{ mono: !health?.ai.protected }">{{ health?.ai.visionModel || '未配置' }}</span>
             </div>
             <div class="kv">
-              <span class="kv__k">文本模型</span>
-              <span class="kv__v mono">{{ health?.ai.textModel }}</span>
+              <span class="kv__k">{{ health?.ai.protected ? '文本能力' : '文本模型' }}</span>
+              <span class="kv__v" :class="{ mono: !health?.ai.protected }">{{ health?.ai.textModel || '未配置' }}</span>
             </div>
             <div class="kv">
               <span class="kv__k">密钥</span>
@@ -164,18 +164,46 @@ onBeforeUnmount(() => {
             </div>
             <div class="stat">
               <span class="stat__num">{{ metrics?.avgLatencyMs || 0 }}</span>
-              <span class="stat__label">平均延迟 ms</span>
+              <span class="stat__label">平均延迟（毫秒）</span>
             </div>
             <div class="stat">
               <span class="stat__num">{{ metrics?.totalTokens || 0 }}</span>
               <span class="stat__label">累计 Token</span>
             </div>
           </div>
+          <div class="biz-line">
+            <span>业务链路：图像诊断 <b>{{ metrics?.business?.diagnose?.calls || 0 }}</b> 次 · 农技问答 <b>{{ metrics?.business?.qa?.calls || 0 }}</b> 次</span>
+            <span>失败 <b>{{ metrics?.failures || 0 }}</b> 次</span>
+          </div>
           <div class="hint-box">
             <AppIcon name="info" :size="13" />
-            <span>检索层采用 BM25 + 中文二元切分 + 领域同义词扩展，零外部依赖，可替换为向量检索。</span>
+            <span>指标由服务端真实记账并持久化，进程重启不清零；每 10 秒自动刷新。</span>
           </div>
         </div>
+      </div>
+
+      <!-- 最近一次真实业务调用：耗时、模型角色、是否降级 -->
+      <div class="panel last-call">
+        <div class="panel__head">
+          <h3 class="panel__title">
+            <AppIcon name="sparkle" :size="16" />
+            最近一次真实调用
+          </h3>
+          <span class="panel__sub">{{ metrics?.lastBusiness ? fmtTime(metrics.lastBusiness.at) : '等待首次调用' }}</span>
+        </div>
+        <div v-if="metrics?.lastBusiness" class="last-call__grid">
+          <div><span>业务链路</span><b>{{ metrics.lastBusiness.kind === 'diagnose' ? '图像诊断' : '农技问答' }}</b></div>
+          <div><span>完成耗时</span><b>{{ (metrics.lastBusiness.latencyMs / 1000).toFixed(1) }} 秒</b></div>
+          <div><span>模型角色</span><b>{{ metrics.lastBusiness.kind === 'diagnose' ? '视觉识别 + 用药生成' : 'RAG 文本生成' }}</b></div>
+          <div>
+            <span>运行状态</span>
+            <b :class="metrics.lastBusiness.ok ? 'is-ok' : 'is-warn'">
+              {{ metrics.lastBusiness.ok ? (metrics.lastBusiness.degraded ? '成功 · 降级运行' : '成功 · 完整链路') : '调用失败' }}
+            </b>
+          </div>
+        </div>
+        <div v-else class="empty-hint">完成一次诊断或问答后，这里会显示真实耗时与是否降级。</div>
+        <p v-if="metrics?.lastBusiness?.note" class="last-call__note">{{ metrics.lastBusiness.note }}</p>
       </div>
 
       <!-- 调用记录 -->
@@ -451,6 +479,54 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
+/* 业务链路增量与最近一次调用 */
+.biz-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--c-text-3);
+}
+.biz-line b {
+  font-family: var(--font-num);
+  color: var(--c-primary-700);
+}
+.last-call__grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.last-call__grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 12px;
+  border-radius: var(--r-md);
+  background: var(--c-bg-muted);
+}
+.last-call__grid span {
+  font-size: 12px;
+  color: var(--c-text-4);
+}
+.last-call__grid b {
+  font-size: 13.5px;
+  color: var(--c-text-1);
+  font-weight: 700;
+}
+.last-call__grid b.is-ok {
+  color: var(--c-primary-600);
+}
+.last-call__grid b.is-warn {
+  color: var(--c-accent-600);
+}
+.last-call__note {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--c-text-4);
+}
+
 /* 提示 */
 .hint-box {
   display: flex;
@@ -555,6 +631,14 @@ onBeforeUnmount(() => {
   }
   .stat-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .last-call__grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .biz-line {
+    flex-direction: column;
   }
 }
 </style>
