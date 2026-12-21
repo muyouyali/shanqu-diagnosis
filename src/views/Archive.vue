@@ -955,7 +955,7 @@ const submitSample = async () => {
               <label class="sf__label">作物名称 <i>必填</i></label>
               <select v-model="formCropId" class="sf__select">
                 <option value="" disabled>请选择系统已有作物</option>
-                <option v-for="c in FORM_CROPS" :key="c.id" :value="c.id">{{ c.emoji }} {{ c.name }}</option>
+                <option v-for="c in FORM_CROPS" :key="c.id" :value="c.id">{{ c.name }}</option>
                 <option value="__custom__">其他作物（手动输入）</option>
               </select>
               <input

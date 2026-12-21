@@ -3,13 +3,13 @@
  * 避免整包 1MB+ 进入首屏资源（评审性能清单项）。
  */
 import * as echarts from 'echarts/core'
-import { BarChart, LineChart, PieChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent, LegendComponent } from 'echarts/components'
+import { BarChart, LineChart, PieChart, MapChart, EffectScatterChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent, LegendComponent, GeoComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 
 echarts.use([
-  BarChart, LineChart, PieChart,
-  GridComponent, TooltipComponent, LegendComponent,
+  BarChart, LineChart, PieChart, MapChart, EffectScatterChart,
+  GridComponent, TooltipComponent, LegendComponent, GeoComponent,
   CanvasRenderer
 ])
 

@@ -15,7 +15,7 @@ import type {
   ReviewResponse,
   HealthResponse,
   MetricsResponse
-, Expert, Consult, ReviewRequest, QAHistoryItem, DiseaseSample } from '@/types'
+, Expert, Consult, ReviewRequest, QAHistoryItem, DiseaseSample, CarePlan, CareDay, CareTodayItem, FarmMapResponse, WeatherData } from '@/types'
 
 const http = axios.create({
   baseURL: '/api',
@@ -329,6 +329,21 @@ export const api = {
   alerts: (days = 14, region?: string) =>
     http.get<AlertResponse>('/alerts', { params: { days, region } }).then((r) => r.data),
 
+  /** 7 天农事处置计划（确定性规则 + 真实天气生成，服务端按记录归属校验） */
+  carePlan: (recordId: string | number) =>
+    http.get<{ plan: CarePlan }>(`/care-plans/${recordId}`).then((r) => r.data.plan),
+
+  /** 更新某一天的处置状态：pending / done / delayed / question */
+  careDay: (recordId: string | number, day: number, payload: { status: CareDay['status']; note?: string }) =>
+    http.patch<{ ok: boolean; plan: CarePlan }>(`/care-plans/${recordId}/day/${day}`, payload).then((r) => r.data.plan),
+
+  /** 云南农情地图：16 州市真实诊断量、主栽作物与更新时刻 */
+  farmMap: () => http.get<FarmMapResponse>('/farm-map').then((r) => r.data),
+
+  /** 首页今日农事待办 */
+  careToday: () =>
+    http.get<{ date: string; items: CareTodayItem[] }>('/care-plans/today/mine').then((r) => r.data),
+
   kbSearch: (q: string, cropId?: string | null) =>
     http.get<KbSearchResponse>('/kb/search', { params: { q, cropId: cropId || '' } }).then((r) => r.data),
 
@@ -403,7 +418,7 @@ export const api = {
   // ===== v2 新增 =====
 
   weather: (region: string, cropId?: string) =>
-    http.get('/weather', { params: { region, cropId } }).then((r) => r.data),
+    http.get<WeatherData>('/weather', { params: { region, cropId } }).then((r) => r.data),
 
   advisory: (payload: { question: string; cropId?: string; region?: string }) =>
     http.post('/advisory', payload).then((r) => r.data),

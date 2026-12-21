@@ -10,7 +10,7 @@ import { DISEASES, PESTICIDE_SAFETY, CROPS } from '../kb/diseases.js'
 import { extractJSON } from '../ai/adapter.js'
 import { ruleBasedDiagnose } from '../kb/retriever.js'
 import { validateChemicalPlan } from '../agents/workflow.js'
-import { normalizeSource, isRealRecord, RECORD_SOURCES, createRecord, deleteRecord, getStats } from '../store.js'
+import { normalizeSource, isRealRecord, RECORD_SOURCES, createRecord, deleteRecord, getStats, getDemoLayerRecords } from '../store.js'
 
 // ==================== RAG 检索 ====================
 describe('RAG 检索（BM25 + 同义词扩展）', () => {
@@ -183,5 +183,17 @@ describe('记录来源口径：示例/演示不污染真实统计', () => {
     } finally {
       created.forEach((id) => deleteRecord(id))
     }
+  })
+
+  test('独立演示数据集只在 all 口径出现，且不进入预警使用的 live 口径', () => {
+    const live = getStats({ days: 3650, scope: 'live' })
+    const all = getStats({ days: 3650, scope: 'all' })
+    const layer = getDemoLayerRecords()
+    assert.ok(layer.length > 0, '演示集模板应可用')
+    assert.ok(layer.every((r) => r.source === 'demo' && r.__demoLayer === true), '演示层记录必须标注来源')
+    assert.equal(live.demoLayerCount, 0, 'live 口径不得挂载演示层')
+    assert.equal(all.demoLayerCount, layer.length)
+    assert.ok(all.total >= live.total + layer.length, '含演示数据口径应叠加演示集')
+    assert.equal(all.demoTimeRemapped, true, '时间轴重映射必须显式标记')
   })
 })

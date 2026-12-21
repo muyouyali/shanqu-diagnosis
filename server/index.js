@@ -20,6 +20,7 @@ import { isConfigured, getConfigSummary, metrics, chatText, chatStream, chatRaw,
 import { getWeatherForecast, executeTool, runWithTools, TOOL_DEFINITIONS } from './ai/tools.js'
 import { buildQAPrompt, buildReviewPrompt, buildAlertPrompt, CROP_NAME } from './ai/prompts.js'
 import { runDiagnosisWorkflow } from './agents/workflow.js'
+import { buildCarePlan, VALID_CARE_STATUS } from './care-plan.js'
 import * as store from './store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -30,7 +31,20 @@ const PORT = process.env.PORT || 3001
  * 检索纠偏：若限定了作物但检索结果与问题明显不符（如问"茶饼病"却选了三七），
  * 自动去掉作物过滤重新检索，取更优结果
  */
+/** 常见问题的检索结果缓存：命中时 RAG 环节近乎 0 ms，且明确标记为缓存命中（不伪造"实时检索"） */
+const kbCache = new Map()
+const KB_CACHE_TTL = 10 * 60 * 1000
+const KB_CACHE_MAX = 200
+const rememberKb = (key, kb) => {
+  if (kbCache.size >= KB_CACHE_MAX) kbCache.delete(kbCache.keys().next().value)
+  kbCache.set(key, { at: Date.now(), kb })
+  return kb
+}
+
 const resolveKbContext = (question, cropId, topK = 4) => {
+  const key = `${question}|${cropId || ''}|${topK}`
+  const cached = kbCache.get(key)
+  if (cached && Date.now() - cached.at < KB_CACHE_TTL) return { ...cached.kb, __cacheHit: true }
   // 问题文本中明确提到其他作物名/别名时，忽略当前作物过滤
   const otherMentioned = CROPS.some((c) => {
     if (c.id === cropId) return false
@@ -45,9 +59,9 @@ const resolveKbContext = (question, cropId, topK = 4) => {
     const alt = buildContext(question, { cropId: null, topK })
     const a = kb.hits[0]?.score ?? 0
     const b = alt.hits[0]?.score ?? 0
-    if (b > a * 1.5) return alt
+    if (b > a * 1.5) return rememberKb(key, alt)
   }
-  return kb
+  return rememberKb(key, kb)
 }
 
 /** 检索命中 → 前端溯源结构（含资料出处与知识库原文片段） */
@@ -565,6 +579,9 @@ app.get('/api/crops/:cropId/diseases', (req, res) => {
  * 改为：POST /api/diagnose/submit 立即返回 taskId，后台继续执行，
  * 前端轮询 GET /api/diagnose/task/:id 取结果。
  */
+/** 业务拒识错误码（非作物图 / 无病斑），与「服务故障」严格区分 */
+const errCodeIsImageRejection = (code) => code === 'IMAGE_NOT_PLANT' || code === 'IMAGE_NO_LESION'
+
 const diagTasks = new Map() // id -> { status, result, error, stages, createdAt }
 const diagRecentMs = []     // 最近完成任务的真实耗时，用于 ETA P50/P95 区间
 const percentile = (arr, p) => {
@@ -682,7 +699,17 @@ app.get('/api/diagnose/task/:id', (req, res) => {
       eta: diagEta()
     })
   }
-  if (task.status === 'error') return res.status(503).json({ status: 'error', error: task.error, code: task.errorCode })
+  if (task.status === 'error') {
+    // 业务拒识（非作物图/无病斑）不是服务故障：用 200 业务结构表达，
+    // 否则轮询会被 axios 拦截器当成 5xx 错误，前端误触发一次重复诊断，监控也会误报。
+    const isRejection = errCodeIsImageRejection(task.errorCode)
+    return res.status(isRejection ? 200 : 503).json({
+      status: 'error',
+      error: task.error,
+      code: task.errorCode,
+      rejection: isRejection
+    })
+  }
   if (task.status === 'cancelled') return res.json({ status: 'cancelled', stages: task.stages })
   res.json({ status: 'done', ...task.result })
 })
@@ -761,7 +788,7 @@ app.post('/api/diagnose', async (req, res) => {
       model: metrics.lastModel || '',
       note: err.code || 'INTERNAL_ERROR'
     })
-    const isImageRejection = err.code === 'IMAGE_NOT_PLANT' || err.code === 'IMAGE_NO_LESION'
+    const isImageRejection = errCodeIsImageRejection(err.code)
     const status = err.code === 'DIAGNOSIS_UNAVAILABLE' ? 503 : isImageRejection ? 422 : 500
     res.status(status).json({
       error: err.message || '诊断服务异常',
@@ -927,6 +954,13 @@ app.post('/api/qa/stream', async (req, res) => {
         cropName,
         history: []
       })
+      // 短语帧合并：模型逐字小包先缓冲到 8 字或标点再发一帧，减少无意义的 SSE 帧数，节奏更自然
+      let frame = ''
+      const flushFrame = () => {
+        if (!frame) return
+        send('delta', { delta: frame })
+        frame = ''
+      }
       await chatStream({
         system,
         user,
@@ -934,9 +968,11 @@ app.post('/api/qa/stream', async (req, res) => {
         maxTokens: 900,
         onDelta: (delta) => {
           answer += delta
-          send('delta', { delta })
+          frame += delta
+          if (frame.length >= 8 || /[，。！？；、：\n]/.test(delta)) flushFrame()
         }
       })
+      flushFrame()
     } catch (err) {
       console.warn('[POST /api/qa/stream] 流式调用失败，降级知识库直出:', err.message)
     }
@@ -2273,6 +2309,63 @@ app.get('/api/stats', (req, res) => {
   res.json({ ...stats, cropNames: CROP_NAME })
 })
 
+// ==================== 云南农情地图 ====================
+/**
+ * 16 州市分层注记数据。诊断量只取 live 口径的真实记录；
+ * 颜色只表示诊断量，不表示风险等级；样本不足时前端统一显示「监测中」。
+ */
+const YUNNAN_CITIES = [
+  { geoName: '昆明市', short: '昆明市', center: [102.712251, 25.040609], aliases: ['昆明'] },
+  { geoName: '曲靖市', short: '曲靖市', center: [103.797851, 25.501557], aliases: ['曲靖'] },
+  { geoName: '玉溪市', short: '玉溪市', center: [102.543907, 24.350461], aliases: ['玉溪'] },
+  { geoName: '保山市', short: '保山市', center: [99.167133, 25.111802], aliases: ['保山'] },
+  { geoName: '昭通市', short: '昭通市', center: [103.717216, 27.336999], aliases: ['昭通'] },
+  { geoName: '丽江市', short: '丽江市', center: [100.233026, 26.872108], aliases: ['丽江'] },
+  { geoName: '普洱市', short: '普洱市', center: [100.972344, 22.777321], aliases: ['普洱'] },
+  { geoName: '临沧市', short: '临沧市', center: [100.08697, 23.886567], aliases: ['临沧'] },
+  { geoName: '楚雄彝族自治州', short: '楚雄州', center: [101.546046, 25.041988], aliases: ['楚雄'] },
+  { geoName: '红河哈尼族彝族自治州', short: '红河州', center: [103.384182, 23.366775], aliases: ['红河'] },
+  { geoName: '文山壮族苗族自治州', short: '文山州', center: [104.24401, 23.36951], aliases: ['文山', '文山市'] },
+  { geoName: '西双版纳傣族自治州', short: '西双版纳州', center: [100.797941, 22.001724], aliases: ['西双版纳', '景洪市'] },
+  { geoName: '大理白族自治州', short: '大理白族自治州', center: [100.225668, 25.589449], aliases: ['大理', '大理市'] },
+  { geoName: '德宏傣族景颇族自治州', short: '德宏州', center: [98.578363, 24.436694], aliases: ['德宏'] },
+  { geoName: '怒江傈僳族自治州', short: '怒江州', center: [98.854304, 25.850949], aliases: ['怒江'] },
+  { geoName: '迪庆藏族自治州', short: '迪庆州', center: [99.706463, 27.826853], aliases: ['迪庆'] }
+]
+
+app.get('/api/farm-map', (req, res) => {
+  const stats = store.getStats({ days: 30, scope: 'live' })
+  const regions = Array.isArray(stats.regions) ? stats.regions : []
+  const countOf = (city) =>
+    regions.reduce((sum, r) => {
+      const name = String(r.name || '')
+      const hit = city.aliases.some((a) => name.includes(a)) || name.includes(city.short)
+      return hit ? sum + Number(r.count || 0) : sum
+    }, 0)
+  const cities = YUNNAN_CITIES.map((c) => {
+    const ids = CITY_CROPS[c.short] || CITY_CROPS[c.aliases.find((a) => CITY_CROPS[a])] || []
+    const crops = ids.map((id) => CROP_NAME[id]).filter(Boolean)
+    const top = CROPS.find((x) => x.id === ids[0])
+    return {
+      geoName: c.geoName,
+      short: c.short,
+      center: c.center,
+      cropIds: ids.slice(0, 5),
+      crops: crops.slice(0, 4),
+      season: top?.season || '',
+      diagnosisCount: countOf(c)
+    }
+  })
+  res.json({
+    cities,
+    total: stats.total,
+    days: 30,
+    updatedAt: new Date().toISOString(),
+    source: '诊断量来自真实诊断记录（live 口径）；主栽作物来自本地州市作物白名单与知识库',
+    note: '颜色仅表示诊断量，不表示风险等级；样本不足的产区显示「监测中」'
+  })
+})
+
 // ==================== 区域预警：确定性规则引擎 ====================
 /**
  * 等级完全由后端固定版本规则引擎计算，LLM 不决定等级、也不随机润色。
@@ -2442,6 +2535,59 @@ const sanitizeReviewResult = (raw, { factPattern, main, items }) => {
   }
   return out
 }
+
+// ==================== 7 天农事处置闭环 ====================
+/** 计划只读生成：确定性规则 + 真实天气 + 本次诊断方案，对象级归属校验 */
+app.get('/api/care-plans/:recordId', async (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const record = store.getRecord(req.params.recordId)
+  if (!record) return res.status(404).json({ error: '诊断记录不存在' })
+  if (String(record.userId) !== String(user.id) && effectiveRole(user) !== 'admin') {
+    return res.status(403).json({ error: '只能查看自己的处置计划' })
+  }
+  let plan = store.getCarePlan(record.id, user.id)
+  if (!plan) {
+    let forecast = null
+    try {
+      forecast = await getWeatherForecast(record.region || '文山市', record.cropId)
+    } catch (e) {
+      console.warn('[carePlan] 天气不可用，按无气象窗口生成', e?.message)
+    }
+    plan = store.saveCarePlan(buildCarePlan({ record, forecast }), user.id)
+  }
+  res.json({ plan })
+})
+
+/** 每日状态：已完成 / 推迟 / 有疑问；有疑问可一键转问专家 */
+app.patch('/api/care-plans/:recordId/day/:day', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const { status, note } = req.body || {}
+  if (!VALID_CARE_STATUS.includes(status)) return res.status(400).json({ error: '不支持的状态' })
+  const plan = store.updateCareDay(req.params.recordId, user.id, req.params.day, {
+    status,
+    note: String(note || '').slice(0, 200)
+  })
+  if (!plan) return res.status(404).json({ error: '处置计划或日期不存在' })
+  res.json({ ok: true, plan })
+})
+
+/** 今日待办：按北京时间日期算出计划中当天应执行的农事，供首页提醒 */
+app.get('/api/care-plans/today/mine', (req, res) => {
+  const user = requireUser(req, res)
+  if (!user) return
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+  const plans = (store.loadAllCarePlans ? store.loadAllCarePlans() : []).filter(
+    (p) => String(p.userId) === String(user.id)
+  )
+  const items = []
+  for (const p of plans) {
+    const hit = (p.items || []).find((x) => x.date === today && x.status === 'pending')
+    if (hit) items.push({ recordId: p.recordId, cropName: p.cropName, diseaseName: p.diseaseName, day: hit.day, title: hit.title })
+  }
+  res.json({ date: today, items })
+})
 
 app.post('/api/review', async (req, res) => {
   const { cropId, userId } = req.body || {}

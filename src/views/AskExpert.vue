@@ -54,10 +54,9 @@ const pickCrop = async (id: string) => {
 }
 
 
-const initials = (n: string) => n.slice(0, 1)
-
+/** 演示专家统一用线性图标头像 + 同色系明度梯度，不用单字色块伪装真人照片 */
 const toneColor = (i: number) =>
-  ['#1a7f45', '#2563eb', '#b45309', '#7c3aed', '#be185d'][i % 5]
+  ['#1f7d54', '#2f9868', '#1a6345', '#55b485', '#184f39'][i % 5]
 
 /** 推荐标：匹配度 >=2 视为强相关 */
 const matched = computed(() => experts.value.filter((e) => e.match >= 2))
@@ -183,7 +182,7 @@ watch(selRegion, () => reload())
           @click="openAsk(e)"
         >
           <span class="ex-card__avatar" :style="{ background: '#e8f7ee', color: toneColor(i) }">
-            {{ initials(e.nickname) }}
+            <AppIcon name="user" :size="22" />
           </span>
           <div class="ex-card__main">
             <div class="ex-card__top">
@@ -210,7 +209,7 @@ watch(selRegion, () => reload())
         </h2>
         <div v-for="(e, i) in localExperts" :key="e.id" class="ex-card" @click="openAsk(e)">
           <span class="ex-card__avatar" :style="{ background: '#eef3f0', color: toneColor(i + 2) }">
-            {{ initials(e.nickname) }}
+            <AppIcon name="user" :size="22" />
           </span>
           <div class="ex-card__main">
             <div class="ex-card__top">
@@ -235,7 +234,7 @@ watch(selRegion, () => reload())
         </h2>
         <div v-for="(e, i) in others" :key="e.id" class="ex-card" @click="openAsk(e)">
           <span class="ex-card__avatar" :style="{ background: '#eef3f0', color: toneColor(i + 2) }">
-            {{ initials(e.nickname) }}
+            <AppIcon name="user" :size="22" />
           </span>
           <div class="ex-card__main">
             <div class="ex-card__top">

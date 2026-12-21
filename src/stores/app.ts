@@ -255,6 +255,18 @@ export const useAppStore = defineStore('app', () => {
     toastTimer = setTimeout(() => (toast.value.show = false), 2600)
   }
 
+  // ---------- 适老化 / 无障碍显示偏好（本地持久化） ----------
+  const largeText = ref(localStorage.getItem('ylnz_large_text') === '1')
+  const highContrast = ref(localStorage.getItem('ylnz_high_contrast') === '1')
+  const setLargeText = (v: boolean) => {
+    largeText.value = v
+    localStorage.setItem('ylnz_large_text', v ? '1' : '0')
+  }
+  const setHighContrast = (v: boolean) => {
+    highContrast.value = v
+    localStorage.setItem('ylnz_high_contrast', v ? '1' : '0')
+  }
+
   return {
     userId,
     recordsUserId,
@@ -285,6 +297,10 @@ export const useAppStore = defineStore('app', () => {
     myRecords,
     loadMyRecords,
     toast,
-    showToast
+    showToast,
+    largeText,
+    highContrast,
+    setLargeText,
+    setHighContrast
   }
 })

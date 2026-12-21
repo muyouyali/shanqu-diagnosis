@@ -103,6 +103,12 @@ defineProps<{
       <path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />
     </template>
 
+    <!-- 麦克风（语音输入） -->
+    <template v-else-if="name === 'mic'">
+      <rect x="9" y="2" width="6" height="12" rx="3" />
+      <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
+    </template>
+
     <!-- 语音 -->
     <template v-else-if="name === 'volume'">
       <path d="M11 5L6 9H2v6h4l5 4V5z" />

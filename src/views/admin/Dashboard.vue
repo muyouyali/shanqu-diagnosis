@@ -458,7 +458,7 @@ watch([days, cropFilter, scope], load)
     <!-- 口径徽标：切到含演示数据时给出醒目提示 -->
     <div v-if="scope === 'all'" class="scope-banner">
       <AppIcon name="info" :size="14" />
-      <span>当前为<strong>演示数据集</strong>（含 {{ stats?.demoCount || 0 }} 条示例/演示记录），不代表真实疫情；区域预警与评级仍只使用真实诊断。</span>
+      <span>当前为<strong>演示数据集</strong>（含 {{ stats?.demoCount || 0 }} 条示例/演示记录<template v-if="stats?.demoLayerCount">，其中 {{ stats.demoLayerCount }} 条来自独立演示集、时间轴已对齐到最近 29 天仅供展示</template>），不代表真实疫情；区域预警与评级仍只使用真实诊断。</span>
     </div>
 
     <!-- KPI -->

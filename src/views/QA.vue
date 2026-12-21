@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, nextTick, computed, watch } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount, nextTick, computed, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
@@ -48,6 +48,79 @@ const autoGrow = () => {
   el.style.height = 'auto'
   el.style.height = `${Math.min(el.scrollHeight, 112)}px`
 }
+
+/** 语音提问：Web Speech API。不支持/拒绝权限/断网时明确降级为文字，不做装饰性假按钮 */
+const listening = ref(false)
+const voiceHint = ref('')
+let recognition: any = null
+const speechCtor = () => (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+
+const stopVoice = () => {
+  try { recognition?.stop() } catch { /* 未启动时忽略 */ }
+  listening.value = false
+}
+const toggleVoice = () => {
+  if (listening.value) return stopVoice()
+  const Ctor = speechCtor()
+  if (!Ctor) {
+    voiceHint.value = '当前浏览器不支持语音提问，请直接输入文字；Chrome / Edge 可开启麦克风'
+    store.showToast('已降级为文字输入，语音提问需要 Chrome / Edge 并允许麦克风', 'info')
+    return
+  }
+  try {
+    recognition = new Ctor()
+    recognition.lang = 'zh-CN'       // 仅普通话，不宣称支持云南方言
+    recognition.continuous = false
+    recognition.interimResults = false
+    recognition.maxAlternatives = 1
+    // 部分环境（无麦克风设备/权限未弹窗）start() 会静默挂起，先给可见反馈并加超时兜底
+    voiceHint.value = '正在启动语音识别，若浏览器提示权限请允许…'
+    let started = false
+    const startTimer = setTimeout(() => {
+      if (!started) {
+        voiceHint.value = '语音识别未响应，已保留文字输入，可直接打字提问'
+        stopVoice()
+      }
+    }, 8000)
+    recognition.onstart = () => {
+      started = true
+      clearTimeout(startTimer)
+      listening.value = true
+      voiceHint.value = '正在聆听，请说出作物和症状…'
+    }
+    recognition.onresult = (e: any) => {
+      started = true
+      clearTimeout(startTimer)
+      const text = String(e.results?.[0]?.[0]?.transcript || '').trim()
+      if (!text) return
+      input.value = (input.value ? input.value + ' ' : '') + text
+      voiceHint.value = '已转成文字，确认无误后点发送'
+      nextTick(autoGrow)
+      inputEl.value?.focus()
+    }
+    recognition.onerror = (e: any) => {
+      started = true
+      clearTimeout(startTimer)
+      const code = String(e?.error || '')
+      voiceHint.value =
+        code === 'not-allowed' || code === 'service-not-allowed'
+          ? '麦克风权限被拒绝，请在浏览器地址栏允许后重试，或直接输入文字'
+          : code === 'network'
+            ? '语音识别需要联网，当前不可用，已保留文字输入'
+            : code === 'no-speech'
+              ? '没有听清，请靠近麦克风再说一次，或直接输入文字'
+              : '语音识别未成功，已保留文字输入'
+      store.showToast(voiceHint.value, 'info')
+    }
+    recognition.onend = () => { clearTimeout(startTimer); listening.value = false }
+    recognition.start()
+  } catch {
+    listening.value = false
+    voiceHint.value = '语音功能启动失败，请直接输入文字'
+    store.showToast(voiceHint.value, 'info')
+  }
+}
+onBeforeUnmount(stopVoice)
 
 /** 当前地区可问的作物：优先显示所选区域对应的本地作物，跨区作物折叠 */
 const regionCrops = computed(() => store.localCrops.filter((c) => c.diagnosable !== false))
@@ -711,6 +784,16 @@ const RAG_STEPS = [
     <!-- 输入栏 -->
     <div class="composer">
       <div class="composer__box">
+        <button
+          class="composer__mic"
+          :class="{ 'is-listening': listening }"
+          :aria-label="listening ? '停止语音输入' : '语音提问'"
+          :title="listening ? '停止聆听' : '说出作物和症状，自动转成文字'"
+          :disabled="sending"
+          @click="toggleVoice"
+        >
+          <AppIcon name="mic" :size="17" />
+        </button>
         <textarea
           ref="inputEl"
           v-model="input"
@@ -730,7 +813,7 @@ const RAG_STEPS = [
           <AppIcon name="arrow-right" :size="17" :stroke="2.2" />
         </button>
       </div>
-      <p class="composer__tip">AI 回答仅供参考，用药请以农药标签为准</p>
+      <p class="composer__tip">{{ voiceHint || '可点左侧麦克风说出症状；AI 回答仅供参考，用药请以农药标签为准' }}</p>
     </div>
   </div>
 </template>
@@ -1540,6 +1623,38 @@ const RAG_STEPS = [
 
 .composer__input::placeholder {
   color: var(--c-text-4);
+}
+
+.composer__mic {
+  flex: none;
+  width: 40px;
+  height: 44px;
+  margin-bottom: 2px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--c-text-3);
+  cursor: pointer;
+  transition: all var(--dur-fast);
+}
+.composer__mic:hover:not(:disabled) {
+  background: var(--c-primary-50);
+  color: var(--c-primary-600);
+}
+.composer__mic.is-listening {
+  background: var(--c-primary-600);
+  color: #fff;
+  animation: mic-pulse 1.4s ease-in-out infinite;
+}
+.composer__mic:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@keyframes mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(31, 125, 84, 0.35); }
+  50% { box-shadow: 0 0 0 7px rgba(31, 125, 84, 0); }
 }
 
 .composer__send {

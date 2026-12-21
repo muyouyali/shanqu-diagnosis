@@ -212,6 +212,19 @@ export interface ChemicalItem {
   safeInterval: string
   avoidMix: string
   caution: string
+  /** 关联的用药依据编号（如 P1），对应 Treatment.evidence */
+  evidenceId?: string
+}
+
+/** 防治方案的溯源依据条目（知识库片段 / 农药安全数据表） */
+export interface TreatmentEvidence {
+  id: string
+  kind: 'kb' | 'pesticide'
+  title: string
+  detail: string
+  score?: number
+  note?: string
+  source: string
 }
 
 export interface Treatment {
@@ -222,6 +235,10 @@ export interface Treatment {
   safetyWarnings: string[]
   followUp: string
   needExpert: boolean
+  /** 逐条可核对的知识库/农药安全依据 */
+  evidence?: TreatmentEvidence[]
+  /** 依据边界说明（不编造登记证号） */
+  evidenceNote?: string
 }
 
 export interface TraceItem {
@@ -318,7 +335,7 @@ export interface RecordItem {
   /** 检索来源随记录持久化，刷新后引用区不丢失 */
   kbSources?: { name: string; score: number }[]
   validationViolations?: string[]
-  meta?: { totalMs: number; usedFallback: boolean; aiConfigured?: boolean }
+  meta?: { totalMs: number; usedFallback: boolean; aiConfigured?: boolean; templateCache?: boolean }
   recovery?: 'improved' | 'stable' | 'worse' | null
   note?: string
 }
@@ -339,6 +356,10 @@ export interface StatsResponse {
   scope?: 'live' | 'all'
   /** 被排除的示例/演示记录数（用于口径徽标） */
   demoCount?: number
+  /** 独立演示数据集条数（只读、不落库） */
+  demoLayerCount?: number
+  /** 演示集时间轴已对齐到最近 29 天，仅用于展示 */
+  demoTimeRemapped?: boolean
 }
 
 export interface AlertResponse {
@@ -493,4 +514,63 @@ export interface WeatherData {
   riskPeak: number
   riskLevel: 'low' | 'medium' | 'high'
   cropNote: string
+}
+
+// ==================== 7 天农事处置闭环 ====================
+export interface CareDay {
+  day: number
+  date: string
+  title: string
+  detail: string
+  kind: 'action' | 'spray' | 'inspect' | 'safety' | 'followup'
+  weather: string
+  rainProb: number | null
+  reason: string
+  window?: string
+  windowTag?: string
+  status: 'pending' | 'done' | 'delayed' | 'question'
+  note: string
+}
+
+export interface CarePlan {
+  recordId: number | string
+  cropName: string
+  region: string
+  diseaseName: string
+  createdAt: string
+  diagnosedAt?: string
+  startDate: string
+  weatherSource: string
+  sprayWindow: { day: number; date: string; rainProb: number; tight: boolean } | null
+  ruleVersion: string
+  items: CareDay[]
+  userId?: string
+}
+
+export interface CareTodayItem {
+  recordId: number | string
+  cropName: string
+  diseaseName: string
+  day: number
+  title: string
+}
+
+// ==================== 云南农情地图 ====================
+export interface FarmMapCity {
+  geoName: string
+  short: string
+  center: [number, number]
+  cropIds: string[]
+  crops: string[]
+  season: string
+  diagnosisCount: number
+}
+
+export interface FarmMapResponse {
+  cities: FarmMapCity[]
+  total: number
+  days: number
+  updatedAt: string
+  source: string
+  note: string
 }

@@ -4,6 +4,7 @@ import echarts, { type ChartInstance } from '@/data/echarts'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import YunnanFarmMap from '@/components/YunnanFarmMap.vue'
 import api from '@/api'
 import type { AlertResponse, StatsResponse } from '@/types'
 
@@ -245,6 +246,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
+
+      <!-- 云南农情地图：与农户首页共用同一组件与同一真实诊断量口径 -->
+      <YunnanFarmMap compact />
 
       <!-- 预警说明 -->
       <div class="notice-panel">

@@ -364,6 +364,7 @@ const submitReview = async () => {
             <div v-for="(c, i) in treatment.chemicalPlan" :key="i" class="chem">
               <div class="chem__head">
                 <strong class="chem__name">{{ c.chemical }}</strong>
+                <span v-if="c.evidenceId" class="chem__evidence" :title="'对应下方依据 ' + c.evidenceId">依据 {{ c.evidenceId }}</span>
                 <span class="chem__target">针对 {{ c.targetDisease }}</span>
               </div>
               <dl class="chem__grid">
@@ -416,6 +417,23 @@ const submitReview = async () => {
             <strong>建议联系当地农技站</strong>
             <p>本情况较为复杂或风险较高，专业人员的现场判断更可靠</p>
           </div>
+        </div>
+
+        <!-- 本方案依据：编号与药剂卡上的「依据 P1」一一对应 -->
+        <div v-if="treatment?.evidence?.length" class="treat-evidence">
+          <h3 class="treat-evidence__title"><AppIcon name="book" :size="15" /> 本方案依据（可逐条核对）</h3>
+          <div class="treat-evidence__list">
+            <div v-for="e in treatment.evidence" :key="e.id" class="treat-evidence__item">
+              <span class="treat-evidence__id">{{ e.id }}</span>
+              <div class="treat-evidence__body">
+                <strong>{{ e.title }}<em v-if="e.kind === 'kb' && e.score"> · 相关度 {{ Math.round(e.score * 100) }}%</em></strong>
+                <p>{{ e.detail }}</p>
+                <p v-if="e.note" class="treat-evidence__note">{{ e.note }}</p>
+                <span class="treat-evidence__src">来源：{{ e.source }}</span>
+              </div>
+            </div>
+          </div>
+          <p class="treat-evidence__disclaimer"><AppIcon name="info" :size="13" /> {{ treatment?.evidenceNote }}</p>
         </div>
       </div>
 
@@ -493,14 +511,22 @@ const submitReview = async () => {
       </div>
 
       <!-- ===== 底部操作 ===== -->
+      <!-- 7 天处置闭环入口：把一次性报告变成可执行的连续服务 -->
+      <div class="care-entry">
+        <button class="btn btn--outline" @click="router.push(`/care/${route.params.id}`)">
+          <AppIcon name="clock" :size="17" /> 7 天处置计划 · 施药窗口与复诊提醒
+          <AppIcon name="arrow-right" :size="15" />
+        </button>
+      </div>
+
       <div class="actions">
         <button class="btn btn--outline" @click="router.push('/diagnose')">
           <AppIcon name="camera" :size="17" /> 再诊断一次
         </button>
-        <button class="btn btn--primary" style="flex: 1" @click="router.push('/qa')">
+        <button class="btn btn--primary" @click="router.push('/qa')">
           <AppIcon name="chat" :size="17" /> 还有疑问？问 AI
         </button>
-        <button class="btn btn--outline" style="flex: 1" @click="openReview">
+        <button class="btn btn--outline" @click="openReview">
           <AppIcon name="user" :size="17" /> 申请人工复核
         </button>
       </div>
@@ -1342,6 +1368,106 @@ const submitReview = async () => {
   white-space: nowrap;
 }
 
+.chem__evidence {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--c-accent-300, var(--c-line));
+  color: var(--c-accent-600);
+  font-weight: 600;
+  white-space: nowrap;
+  margin-right: auto;
+}
+
+/* 防治方案依据（编号溯源） */
+.treat-evidence {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: var(--r-md);
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-line);
+}
+
+.treat-evidence__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--c-text-1);
+  margin: 0 0 12px;
+}
+
+.treat-evidence__list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.treat-evidence__item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--r-sm, 10px);
+  background: var(--c-bg-soft, #f5f8f6);
+}
+
+.treat-evidence__id {
+  flex: none;
+  min-width: 30px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: var(--c-accent-100);
+  color: var(--c-accent-600);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.treat-evidence__body {
+  min-width: 0;
+}
+
+.treat-evidence__body strong {
+  font-size: 13px;
+  color: var(--c-text-1);
+}
+
+.treat-evidence__body strong em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--c-text-3);
+}
+
+.treat-evidence__body p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--c-text-2);
+}
+
+.treat-evidence__body .treat-evidence__note {
+  color: var(--c-text-3);
+}
+
+.treat-evidence__src {
+  display: inline-block;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--c-text-3);
+}
+
+.treat-evidence__disclaimer {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--c-text-3);
+}
+
 .chem__grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1738,6 +1864,32 @@ const submitReview = async () => {
   display: flex;
   gap: 10px;
   padding: 20px 16px 0;
+}
+
+.actions .btn:nth-child(2),
+.actions .btn:nth-child(3) { flex: 1; }
+
+@media (max-width: 480px) {
+  /* 三个操作按钮在窄屏改为 50/50/100 排布，避免 nowrap 造成横向溢出 */
+  .actions { flex-wrap: wrap; }
+  .actions .btn,
+  .actions .btn:nth-child(2),
+  .actions .btn:nth-child(3) { flex: 1 1 calc(50% - 5px); min-width: 0; white-space: normal; line-height: 1.35; }
+  .actions .btn:nth-child(3) { flex-basis: 100%; }
+  .care-entry .btn { white-space: normal; line-height: 1.4; padding: 8px 12px; }
+}
+
+.care-entry { padding: 16px 16px 0; }
+.care-entry .btn {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-color: var(--c-primary-300);
+  color: var(--c-primary-700);
+  background: var(--c-primary-50);
 }
 
 .disclaimer {

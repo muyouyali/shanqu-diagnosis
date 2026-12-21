@@ -258,8 +258,23 @@ const runTriageAgent = async ({ cropId, imageBase64, symptomsText, altitude, wea
 }
 
 // ==================== Agent 2：用药指导 ====================
+/**
+ * 同作物 + 同病害的「已生成方案」短时缓存：
+ * 演示中反复诊断同一高频病害时复用结构化方案，避免每次都等约 24 秒的用药生成，
+ * 并在轨迹中明确标注为缓存复用，不冒充"本次重新调用模型"。
+ * 注意：这不是"专家审核过的模板"，如要启用专家模板需另行导入审核后的数据。
+ */
+const treatmentCache = new Map()
+const TREATMENT_CACHE_TTL = 10 * 60 * 1000
+const TREATMENT_CACHE_MAX = 60
+
 const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }) => {
   const topDiseases = diagnosis.results.map((r) => r.name).join(' ')
+  const cacheKey = `${cropId}|${topDiseases}`
+  const cached = treatmentCache.get(cacheKey)
+  if (cached && Date.now() - cached.at < TREATMENT_CACHE_TTL) {
+    return { ...cached.value, templateCache: true }
+  }
 
   // RAG：检索该作物相关的农药安全数据
   const pestHits = retrievePesticide(topDiseases, cropId)
@@ -345,12 +360,40 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
   // 安全硬校验
   const { plan: safePlan, violations } = validateChemicalPlan(raw.chemicalPlan, cropId)
 
-  return {
+  // ===== 用药依据编号化 =====
+  // 只使用本地真实存在的知识库条目与农药安全数据表字段，不编造农药登记证号；
+  // 数据表未收录证号时明确提示以实物标签与当地植保站为准。
+  const kbEvidence = kb.hits.slice(0, 3).map((h, i) => ({
+    id: `R${i + 1}`,
+    kind: 'kb',
+    title: h.disease.name,
+    detail: `典型症状：${(h.disease.symptoms || []).slice(0, 2).join('；')}；防治：${(h.disease.treatment || []).slice(0, 1).join('')}`,
+    score: Number((h.scoreNormalized ?? 0).toFixed(3)),
+    source: (h.disease.references || [])[0] || '本地植保知识库条目'
+  }))
+  const pesticideEvidence = pestHits.slice(0, 5).map((p, i) => ({
+    id: `P${i + 1}`,
+    kind: 'pesticide',
+    title: `${p.chemical}｜${p.cropName || ''} ${(p.target || []).join('、')}`,
+    detail: `标签剂量 ${p.dosage}；安全间隔 ${p.interval}；禁忌 ${p.avoid}`,
+    note: p.note || '',
+    source: '本地农药安全数据表（整理自公开植保资料）'
+  }))
+  const evidence = [...kbEvidence, ...pesticideEvidence]
+  const chemicalPlan = safePlan.map((c) => {
+    const hit = pesticideEvidence.find((p) => p.title.startsWith(String(c.chemical || '')))
+    return hit ? { ...c, evidenceId: hit.id } : c
+  })
+
+  const result = {
+    templateCache: false,
     treatment: {
       summary: raw.summary || '',
       immediateActions: Array.isArray(raw.immediateActions) ? raw.immediateActions : [],
       nonChemical: Array.isArray(raw.nonChemical) ? raw.nonChemical : [],
-      chemicalPlan: safePlan,
+      chemicalPlan,
+      evidence,
+      evidenceNote: '本方案依据本地植保知识库与农药安全数据表生成；数据表未收录农药登记证号，具体登记作物、防治对象与剂量请以农药标签及当地植保站指导为准。',
       safetyWarnings: Array.isArray(raw.safetyWarnings) ? raw.safetyWarnings : [],
       followUp: raw.followUp || '',
       needExpert: Boolean(raw.needExpert)
@@ -372,6 +415,9 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
       score: h.scoreNormalized
     }))
   }
+  if (treatmentCache.size >= TREATMENT_CACHE_MAX) treatmentCache.delete(treatmentCache.keys().next().value)
+  treatmentCache.set(cacheKey, { at: Date.now(), value: result })
+  return result
 }
 
 // ==================== 工作流主入口 ====================
@@ -444,7 +490,9 @@ export const runDiagnosisWorkflow = async (input) => {
   const treatmentMs = Date.now() - t3
   report({
     stage: 'treatment', agent: '用药生成 Agent', status: 'done', durationMs: treatmentMs,
-    publicMessage: `检索到 ${treatment.kbHits?.length || 0} 条资料，分级用药方案已生成`
+    publicMessage: treatment.templateCache
+      ? '复用已生成的结构化方案（缓存命中），无需重复等待用药生成'
+      : `检索到 ${treatment.kbHits?.length || 0} 条资料，分级用药方案已生成`
   })
 
   // ---- Stage 3: RAG 检索（召回知识库原文，作为用药生成的依据） ----
@@ -466,9 +514,11 @@ export const runDiagnosisWorkflow = async (input) => {
     agent: '用药生成 Agent',
     durationMs: treatmentMs,
     status: treatment.usedFallback ? 'fallback' : 'success',
-    detail: treatment.usedFallback
-      ? 'AI 不可用，已降级为知识库直出方案'
-      : `结合 ${treatment.kbHits?.length || 0} 条 RAG 资料与农药安全登记数据，生成分级防治方案`
+    detail: treatment.templateCache
+      ? '复用同作物 + 同病害已生成的结构化方案（缓存命中），未重复调用模型；依据编号与首次一致'
+      : treatment.usedFallback
+        ? 'AI 不可用，已降级为知识库直出方案'
+        : `结合 ${treatment.kbHits?.length || 0} 条 RAG 资料与农药安全数据表，生成分级防治方案`
   })
 
   const totalMs = Date.now() - started
@@ -493,7 +543,8 @@ export const runDiagnosisWorkflow = async (input) => {
     meta: {
       totalMs,
       usedFallback: triage.usedFallback || treatment.usedFallback,
-      aiConfigured: isConfigured()
+      aiConfigured: isConfigured(),
+      templateCache: Boolean(treatment.templateCache)
     }
   }
 }

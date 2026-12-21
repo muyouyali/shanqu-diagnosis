@@ -1,0 +1,236 @@
+<script setup lang="ts">
+/**
+ * 云南农情地图
+ * 以云南 16 州市真实行政区边界（阿里云 DataV 公开 GeoJSON）为载体，
+ * 叠加近 30 天「真实诊断量」与主栽作物。颜色只表示诊断量，不表示风险等级；
+ * 样本不足的产区统一显示「监测中」，不为了好看伪造红色高风险。
+ */
+import { ref, onMounted, onBeforeUnmount, computed, nextTick } from 'vue'
+import echarts from '@/data/echarts'
+import AppIcon from '@/components/AppIcon.vue'
+import api from '@/api'
+import type { FarmMapCity, WeatherData } from '@/types'
+
+const props = defineProps<{ compact?: boolean }>()
+const chartEl = ref<HTMLElement | null>(null)
+const cities = ref<FarmMapCity[]>([])
+const meta = ref({ total: 0, days: 30, updatedAt: '', source: '', note: '' })
+const loading = ref(true)
+const loadError = ref('')
+const selected = ref<FarmMapCity | null>(null)
+const weather = ref<WeatherData | null>(null)
+const weatherLoading = ref(false)
+let chart: ReturnType<typeof echarts.init> | null = null
+
+/** 同色系明度梯度：只表达诊断量，不使用红色风险色 */
+const colorOf = (n: number) => {
+  if (!n) return '#e9f1ec'
+  if (n < 5) return '#cfe5d8'
+  if (n < 10) return '#a7d2ba'
+  if (n < 20) return '#74b795'
+  return '#3f8d66'
+}
+
+const shortOf = (geoName: string) =>
+  cities.value.find((c) => c.geoName === geoName)?.short || geoName
+
+/** 地图标签用州市短名，避免「大理白族」这类截断残留 */
+const labelOf = (geoName: string) =>
+  shortOf(geoName)
+    .replace(/(壮族苗族|哈尼族彝族|傣族景颇族|傈僳族|藏族|彝族|傣族|白族)自治州$/, '')
+    .replace(/自治州$/, '')
+    .replace(/(壮族苗族|哈尼族彝族|傣族景颇族|傈僳族|藏族|彝族|傣族|白族)$/, '')
+    .replace(/(州|市)$/, '')
+
+const fmtTime = (iso?: string) => {
+  if (!iso) return '刚刚更新'
+  return new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false
+  }).format(new Date(iso)) + ' 更新'
+}
+
+const monitoring = computed(() => (selected.value?.diagnosisCount || 0) < 5)
+const riskText = computed(() => {
+  if (!weather.value) return '正在读取该产区未来 7 天气象…'
+  const w = weather.value
+  const first = (w.warnings || [])[0]
+  const map: Record<string, string> = { low: '较低', medium: '中等', high: '偏高' }
+  const base = `未来 7 天峰值病害风险指数 ${w.riskPeak}（${map[w.riskLevel] || w.riskLevel}）`
+  return first ? `${base}；${first.desc || first.content || ''}` : `${base}；${w.cropNote || '暂无额外提示'}`
+})
+
+const renderChart = () => {
+  if (!chartEl.value || !cities.value.length) return
+  const data = cities.value.map((c) => ({
+    name: c.geoName,
+    value: c.diagnosisCount,
+    itemStyle: { areaColor: colorOf(c.diagnosisCount) }
+  }))
+  const option: any = {
+    tooltip: {
+      trigger: 'item',
+      formatter: (p: any) => {
+        const c = cities.value.find((x) => x.geoName === p.name)
+        if (!c) return p.name
+        return `<strong>${c.short}</strong><br/>近 ${meta.value.days} 天真实诊断 ${c.diagnosisCount} 次<br/>主栽：${c.crops.join('、') || '暂无白名单数据'}<br/><span style="color:#6b7873">点击查看天气与农情</span>`
+      }
+    },
+    series: [{
+      type: 'map',
+      map: 'yunnan',
+      roam: false,
+      zoom: 1.3,
+      selectedMode: false,
+      label: {
+        show: true,
+        fontSize: props.compact ? 9 : 11,
+        color: '#254a38',
+        formatter: (p: any) => labelOf(p.name)
+      },
+      itemStyle: { borderColor: '#ffffff', borderWidth: 1.2, areaColor: '#e9f1ec' },
+      emphasis: { label: { color: '#0d3a25', fontWeight: 700 }, itemStyle: { areaColor: '#55b485' } },
+      data
+    }]
+  }
+  if (!chart) chart = echarts.init(chartEl.value)
+  chart.setOption(option, true)
+}
+
+const onResize = () => chart?.resize()
+
+const pickCity = async (c: FarmMapCity) => {
+  selected.value = c
+  weather.value = null
+  weatherLoading.value = true
+  try {
+    weather.value = await api.weather(c.short, c.cropIds[0])
+  } catch {
+    weather.value = null
+  } finally {
+    weatherLoading.value = false
+  }
+}
+
+const load = async () => {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const [mapRes, geo] = await Promise.all([
+      api.farmMap(),
+      fetch('/geo/yunnan.json').then((r) => r.json())
+    ])
+    cities.value = mapRes.cities
+    meta.value = {
+      total: mapRes.total, days: mapRes.days, updatedAt: mapRes.updatedAt,
+      source: mapRes.source, note: mapRes.note
+    }
+    echarts.registerMap('yunnan', geo)
+    // 默认选中当前用户所在产区（若有），否则选主推产区文山
+    selected.value = mapRes.cities.find((c) => c.short === '文山州') || mapRes.cities[0] || null
+  } catch (e) {
+    loadError.value = (e as Error).message || '农情地图加载失败'
+  } finally {
+    loading.value = false
+  }
+  // 图表容器在 v-else 分支，必须等 loading 落地、DOM 更新后再 init
+  await nextTick()
+  await new Promise((r) => requestAnimationFrame(() => r(null)))
+  renderChart()
+  if (selected.value) pickCity(selected.value)
+}
+
+onMounted(() => {
+  load()
+  window.addEventListener('resize', onResize)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+  chart?.dispose()
+  chart = null
+})
+</script>
+
+<template>
+  <section class="farm-map" :class="{ 'is-compact': compact }">
+    <header class="farm-map__head">
+      <div>
+        <h2><AppIcon name="map-pin" :size="16" /> 云南农情地图</h2>
+        <p>16 州市产区 · 点击州市查看天气、主栽作物与监测状态</p>
+      </div>
+      <span class="farm-map__time">{{ fmtTime(meta.updatedAt) }}</span>
+    </header>
+
+    <div v-if="loading" class="farm-map__state">正在加载产区数据与地图…</div>
+    <div v-else-if="loadError" class="farm-map__state farm-map__state--err">
+      {{ loadError }} <button @click="load">重试</button>
+    </div>
+    <template v-else>
+      <div class="farm-map__body">
+        <div ref="chartEl" class="farm-map__chart"></div>
+        <div class="farm-map__legend">
+          <span>诊断量</span>
+          <i v-for="(c, i) in ['#e9f1ec','#cfe5d8','#a7d2ba','#74b795','#3f8d66']" :key="i" :style="{ background: c }"></i>
+          <span>少 → 多</span>
+        </div>
+        <p class="farm-map__note">颜色仅表示近 {{ meta.days }} 天真实诊断量，不代表风险等级；示例与演示数据不计入。</p>
+      </div>
+
+      <!-- 州市详情 -->
+      <div v-if="selected" class="farm-detail">
+        <div class="farm-detail__head">
+          <strong>{{ selected.short }}</strong>
+          <span :class="{ 'is-monitor': monitoring }">{{ monitoring ? '监测中' : '已有样本' }}</span>
+        </div>
+        <div class="farm-detail__grid">
+          <div><dt>真实诊断</dt><dd>{{ selected.diagnosisCount }} 次 / 近 {{ meta.days }} 天</dd></div>
+          <div><dt>主栽作物</dt><dd>{{ selected.crops.join('、') || '暂无白名单数据' }}</dd></div>
+          <div><dt>农时参考</dt><dd>{{ selected.season || '知识库未收录' }}</dd></div>
+          <div><dt>气象来源</dt><dd>{{ weather?.source || '读取中…' }}</dd></div>
+        </div>
+        <p class="farm-detail__risk"><AppIcon name="info" :size="13" /> {{ riskText }}</p>
+        <p class="farm-detail__hint">
+          {{ monitoring ? '该产区样本量不足，暂不发布分级预警，颜色保持中性。' : '该产区已有一定样本，预警评级仍由确定性规则引擎按最小样本阈值统一计算。' }}
+          农时为知识库收录的作物栽培季节，非实时物候观测。
+        </p>
+      </div>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.farm-map {
+  background: var(--c-bg-card);
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+  box-shadow: var(--sh-xs);
+  padding: 16px;
+}
+.farm-map__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.farm-map__head h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; color: var(--c-text-1); }
+.farm-map__head p { margin: 5px 0 0; font-size: 12px; color: var(--c-text-3); }
+.farm-map__time { flex: none; font-size: 11.5px; color: var(--c-text-3); }
+.farm-map__state { padding: 48px 10px; text-align: center; font-size: 13px; color: var(--c-text-3); }
+.farm-map__state--err { color: var(--c-danger); }
+.farm-map__state button { margin-left: 8px; padding: 6px 12px; border: 1px solid var(--c-line); border-radius: 8px; background: #fff; cursor: pointer; }
+.farm-map__body { margin-top: 10px; }
+.farm-map__chart { width: 100%; height: 330px; }
+.farm-map__legend { display: flex; align-items: center; gap: 5px; justify-content: center; font-size: 11.5px; color: var(--c-text-3); }
+.farm-map__legend i { width: 20px; height: 9px; border-radius: 2px; display: block; }
+.farm-map__note { margin: 8px 0 0; text-align: center; font-size: 11.5px; color: var(--c-text-3); }
+.farm-detail { margin-top: 12px; padding: 14px; border-radius: 12px; background: var(--c-bg-muted); border: 1px solid var(--c-line-soft); }
+.farm-detail__head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.farm-detail__head strong { font-size: 14.5px; color: var(--c-text-1); }
+.farm-detail__head span { font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--c-primary-100); color: var(--c-primary-700); }
+.farm-detail__head span.is-monitor { background: var(--c-line-soft); color: var(--c-text-3); }
+.farm-detail__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; }
+.farm-detail__grid dt { font-size: 11.5px; color: var(--c-text-3); }
+.farm-detail__grid dd { margin: 3px 0 0; font-size: 12.5px; color: var(--c-text-1); line-height: 1.5; }
+.farm-detail__risk { display: flex; gap: 6px; align-items: flex-start; margin: 12px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--c-primary-700); }
+.farm-detail__hint { margin: 8px 0 0; font-size: 11.5px; line-height: 1.65; color: var(--c-text-3); }
+.is-compact .farm-map__chart { height: 280px; }
+@media (max-width: 480px) {
+  .farm-map__chart { height: 280px; }
+  .farm-detail__grid { gap: 8px; }
+}
+</style>

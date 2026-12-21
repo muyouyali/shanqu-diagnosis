@@ -604,3 +604,40 @@ body[data-page='task'] .result {
 .num-anim {
   font-variant-numeric: tabular-nums;
 }
+
+/* ===== 适老化：大字模式 =====
+   用「相对父级 1em 与 15px 取较大值」提升最小可读字号，
+   1em 嵌套不会逐级累乘，也不改变布局宽度，避免移动端破版。 */
+html.a11y-large-text body {
+  font-size: 17px;
+}
+html.a11y-large-text :where(p, li, dd, dt, span, strong, em, b, button, input, textarea, label, a, h1, h2, h3, h4, h5, option, small) {
+  font-size: max(1em, 15px);
+  line-height: 1.65;
+}
+html.a11y-large-text :where(button, a, input, select, textarea) {
+  min-height: 44px;
+}
+
+/* ===== 适老化：高对比模式 ===== */
+html.a11y-high-contrast {
+  --c-text-1: #07100b;
+  --c-text-2: #1a2a20;
+  --c-text-3: #33473a;
+  --c-text-4: #2c3f33;
+  --c-line: #8d9c92;
+  --c-line-soft: #c9d4cd;
+  --c-bg-page: #ffffff;
+  --c-bg-card: #ffffff;
+  --c-bg-muted: #f2f6f3;
+  --c-primary-50: #e3f4e9;
+  --c-primary-100: #c8e9d5;
+}
+html.a11y-high-contrast :where(.card, .panel, .kpi, .chem, .treat-evidence, .a11y__panel) {
+  border-color: #6f8276 !important;
+  border-width: 1.5px !important;
+}
+html.a11y-high-contrast :focus-visible {
+  outline: 3px solid #0b5c39 !important;
+  outline-offset: 2px;
+}

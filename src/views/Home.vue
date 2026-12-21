@@ -5,6 +5,7 @@ import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import CropEmoji from '@/components/CropEmoji.vue'
 import WeatherWidget from '@/components/WeatherWidget.vue'
+import YunnanFarmMap from '@/components/YunnanFarmMap.vue'
 import RegionPicker from '@/components/RegionPicker.vue'
 import AlertDetailModal from '@/components/AlertDetailModal.vue'
 import CropDetailSheet from '@/components/CropDetailSheet.vue'
@@ -13,7 +14,7 @@ import UserMenu from '@/components/UserMenu.vue'
 import { provinceOfRegion } from '@/data/regions'
 import { CITY_SPECIALTY, CITY_TAG_NAME } from '@/data/cityCrops'
 import api from '@/api'
-import type { AlertResponse } from '@/types'
+import type { AlertResponse, CareTodayItem } from '@/types'
 
 const router = useRouter()
 const store = useAppStore()
@@ -22,6 +23,8 @@ const alert = ref<AlertResponse | null>(null)
 const loadingAlert = ref(true)
 /** 知识库规模（与登录页、病害图谱共用后端统计，避免各处数字对不上） */
 const kbStat = ref({ crops: 30, diseases: 74 })
+/** 7 天处置计划的今日待办（到期提醒），未登录/无计划时静默不展示 */
+const careToday = ref<CareTodayItem[]>([])
 
 const greeting = computed(() => {
   const h = new Date().getHours()
@@ -63,6 +66,7 @@ onMounted(async () => {
   }
   // 知识库统计（静默失败，保持默认展示）
   api.kbStats().then((r) => { kbStat.value = { crops: r.crops, diseases: r.diseases } }).catch(() => {})
+  api.careToday().then((r) => { careToday.value = r.items || [] }).catch(() => {})
   try {
     // 6 秒超时兜底：后端未就绪/网络挂起时不再让骨架屏一直转
     alert.value = await Promise.race([
@@ -331,6 +335,18 @@ const hueOf = (name: string) => {
       />
     </section>
 
+    <!-- ===== 7 天处置计划 · 今日待办 ===== -->
+    <div v-if="careToday.length" class="section">
+      <button class="care-today" @click="router.push(`/care/${careToday[0].recordId}`)">
+        <AppIcon name="clock" :size="17" />
+        <div class="care-today__body">
+          <strong>今日农事待办 · D{{ careToday[0].day }} {{ careToday[0].title }}</strong>
+          <span>{{ careToday[0].cropName }} · {{ careToday[0].diseaseName }} · 共 {{ careToday.length }} 项待执行</span>
+        </div>
+        <AppIcon name="arrow-right" :size="15" />
+      </button>
+    </div>
+
     <!-- ===== 区域预警 ===== -->
     <section class="section">
       <div v-if="loadingAlert" class="skeleton-alert">
@@ -377,6 +393,11 @@ const hueOf = (name: string) => {
         </span>
         <p class="alert-card__text">近 14 天本区域暂无高发病害预警，可按常规节奏进行田间管理。</p>
       </div>
+    </section>
+
+    <!-- ===== 云南农情地图 ===== -->
+    <section class="section">
+      <YunnanFarmMap />
     </section>
 
     <!-- ===== 地区作物百科 ===== -->
@@ -1023,6 +1044,26 @@ const hueOf = (name: string) => {
   color: #fff;
   transition: transform var(--dur-fast) var(--ease-out);
 }
+
+/* ===== 今日农事待办 ===== */
+.care-today {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  min-height: 64px;
+  border: 1px solid var(--c-primary-200);
+  border-radius: 14px;
+  background: var(--c-primary-50);
+  color: var(--c-primary-800);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--sh-xs);
+}
+.care-today__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.care-today__body strong { font-size: 13.5px; font-weight: 700; }
+.care-today__body span { font-size: 12px; color: var(--c-text-3); }
 
 /* ===== 预警卡 ===== */
 .skeleton-alert {

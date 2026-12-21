@@ -75,6 +75,7 @@ const load = () => {
   if (!Array.isArray(cache.diseaseSamples)) cache.diseaseSamples = []
   if (!Array.isArray(cache.aiKbEntries)) cache.aiKbEntries = []
   if (!Array.isArray(cache.reviewReports)) cache.reviewReports = []
+  if (!Array.isArray(cache.carePlans)) cache.carePlans = []
   if (!cache.sessions) cache.sessions = {}
   if (typeof cache.nextId !== 'number') cache.nextId = 1
   ensureExperts(cache)
@@ -723,12 +724,58 @@ export const clearRecords = () => {
   return n
 }
 
+// ==================== 演示数据层（与真实业务库分离） ====================
+/**
+ * 演示数据集只在「含演示数据」口径参与图表展示，绝不进入真实统计、预警评级与 AI 复盘。
+ * 与 /api/demo/reset 的区别：reset 会把模板写进业务库；这里始终只读、不落库、不冒充真实疫情。
+ * 时间轴按原始分布等比平移到最近 29 天，避免演示集因日期过旧而画出空趋势；
+ * 响应中带 demoTimeRemapped 标记，前端徽标必须说明这一点。
+ */
+let demoLayerCache = null
+const DEMO_LAYER_SPAN_DAYS = 29
+export const getDemoLayerRecords = () => {
+  if (demoLayerCache) return demoLayerCache
+  const seedPath = path.join(__dirname, 'demo-seed.json')
+  if (!fs.existsSync(seedPath)) {
+    demoLayerCache = []
+    return demoLayerCache
+  }
+  try {
+    const seed = JSON.parse(fs.readFileSync(seedPath, 'utf-8'))
+    const raw = Array.isArray(seed.records) ? seed.records : []
+    const ts = raw.map((r) => new Date(r.createdAt).getTime()).filter(Number.isFinite)
+    const min = ts.length ? Math.min(...ts) : Date.now()
+    const max = ts.length ? Math.max(...ts) : Date.now()
+    const span = Math.max(1, max - min)
+    const now = Date.now()
+    demoLayerCache = raw.map((r, i) => {
+      const t = new Date(r.createdAt).getTime()
+      // 原始记录越新，平移后越靠近今天；无有效时间时按序号均匀分布
+      const offset = Number.isFinite(t) ? (max - t) / span : i / Math.max(1, raw.length)
+      const remapped = new Date(now - offset * DEMO_LAYER_SPAN_DAYS * 86400000).toISOString()
+      return {
+        ...r,
+        id: 90000000 + i, // 与业务库 ID 段隔离，避免演示记录点开串到真实记录
+        createdAt: remapped,
+        source: 'demo',
+        isDemo: true,
+        __demoLayer: true
+      }
+    })
+  } catch {
+    demoLayerCache = []
+  }
+  return demoLayerCache
+}
+
 // ==================== 统计聚合 ====================
 export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope } = {}) => {
   const db = load()
   const since = Date.now() - days * 24 * 3600 * 1000
-  const all = db.records
   const effectiveScope = scope || (excludeDemo ? 'live' : 'all')
+  // all 口径才合并独立演示数据集；live 口径与预警/复盘完全看不到它
+  const demoLayer = effectiveScope === 'all' ? getDemoLayerRecords() : []
+  const all = [...db.records, ...demoLayer]
   let records = all.filter((r) => new Date(r.createdAt).getTime() >= since)
   if (cropId) records = records.filter((r) => r.cropId === cropId)
   // 真实口径只认 live / expert_verified；示例病叶与演示种子不产生疫情信号
@@ -793,6 +840,10 @@ export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope 
     days,
     demoCount,
     scope: effectiveScope,
+    /** 独立演示数据集条数（只读、不落库） */
+    demoLayerCount: demoLayer.length,
+    /** 演示集时间轴已对齐到最近 29 天，仅用于展示，不代表历史真实发生时间 */
+    demoTimeRemapped: demoLayer.length > 0,
     topDiseases,
     trend,
     cropDist,
@@ -809,6 +860,47 @@ export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope 
         )
       : 0
   }
+}
+
+// ==================== 7 天农事处置计划 ====================
+/** 计划按「记录 + 用户」隔离；状态只允许 pending/done/delayed/question */
+export const loadAllCarePlans = () => {
+  const db = load()
+  return Array.isArray(db.carePlans) ? db.carePlans : []
+}
+
+export const getCarePlan = (recordId, userId) => {
+  const db = load()
+  return (db.carePlans || []).find(
+    (p) => String(p.recordId) === String(recordId) && String(p.userId) === String(userId)
+  ) || null
+}
+
+export const saveCarePlan = (plan, userId) => {
+  const db = load()
+  if (!Array.isArray(db.carePlans)) db.carePlans = []
+  const full = { ...plan, userId: String(userId), updatedAt: new Date().toISOString() }
+  const idx = db.carePlans.findIndex(
+    (p) => String(p.recordId) === String(plan.recordId) && String(p.userId) === String(userId)
+  )
+  if (idx >= 0) db.carePlans[idx] = full
+  else db.carePlans.push(full)
+  persist()
+  return full
+}
+
+export const updateCareDay = (recordId, userId, day, patch) => {
+  const db = load()
+  const plan = (db.carePlans || []).find(
+    (p) => String(p.recordId) === String(recordId) && String(p.userId) === String(userId)
+  )
+  if (!plan) return null
+  const item = (plan.items || []).find((x) => Number(x.day) === Number(day))
+  if (!item) return null
+  Object.assign(item, patch)
+  plan.updatedAt = new Date().toISOString()
+  persist()
+  return plan
 }
 
 // ==================== 问答历史 ====================

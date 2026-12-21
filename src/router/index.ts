@@ -20,6 +20,12 @@ const routes = [
         meta: { title: '诊断结果' }
       },
       {
+        path: 'care/:id',
+        name: 'care-plan',
+        component: () => import('@/views/CarePlan.vue'),
+        meta: { title: '7 天处置计划' }
+      },
+      {
         path: 'qa',
         name: 'qa',
         component: () => import('@/views/QA.vue'),
