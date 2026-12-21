@@ -47,6 +47,9 @@ const finishTour = () => {
   tour.value = false
   localStorage.setItem(TOUR_KEY, '1')
 }
+/* 引导卡片贴底栏上方，与右下角适老化浮钮位置冲突；引导期间临时收起浮钮 */
+watch(tour, (v) => document.body.classList.toggle('is-touring', v))
+onUnmounted(() => document.body.classList.remove('is-touring'))
 
 const tabs = [
   { name: 'home', path: '/', label: '首页', icon: 'home' },

@@ -276,16 +276,16 @@ onMounted(async () => {
     <header class="rv__head">
       <div class="rv__tabs">
         <button :class="{ 'is-on': tab === 'review' }" @click="tab = 'review'">
-          复核请求 <i v-if="pendingReviews.length">{{ pendingReviews.length }}</i>
+          <span class="rv__tab-full">复核请求</span><span class="rv__tab-short">工单</span> <i v-if="pendingReviews.length">{{ pendingReviews.length }}</i>
         </button>
         <button :class="{ 'is-on': tab === 'consult' }" @click="tab = 'consult'">
-          农户咨询 <i v-if="pendingConsults.length">{{ pendingConsults.length }}</i>
+          <span class="rv__tab-full">农户咨询</span><span class="rv__tab-short">咨询</span> <i v-if="pendingConsults.length">{{ pendingConsults.length }}</i>
         </button>
         <button :class="{ 'is-on': tab === 'cases' }" @click="tab = 'cases'; loadCases()">
-          复核案例 <i v-if="cases.length" class="is-neutral">{{ cases.length }}</i>
+          <span class="rv__tab-full">复核案例</span><span class="rv__tab-short">案例</span> <i v-if="cases.length" class="is-neutral">{{ cases.length }}</i>
         </button>
         <button :class="{ 'is-on': tab === 'outcome' }" @click="tab = 'outcome'; loadOutcomes()">
-          转归回流 <i v-if="outcomes.length" class="is-neutral">{{ outcomes.length }}</i>
+          <span class="rv__tab-full">转归回流</span><span class="rv__tab-short">回流</span> <i v-if="outcomes.length" class="is-neutral">{{ outcomes.length }}</i>
         </button>
       </div>
     </header>
@@ -660,6 +660,9 @@ onMounted(async () => {
   display: flex;
   gap: 6px;
 }
+
+/* 窄屏使用短标签，保证 4 个页签完整可见，不必横向摸索 */
+.rv__tab-short { display: none; }
 
 .rv__tabs button {
   display: flex;
@@ -1281,9 +1284,11 @@ onMounted(async () => {
   .vc-card__body { flex-direction: column; gap: 10px; }
   .vc-card__img { flex: none; max-width: 100%; }
   .rv-dialog__case--annotate { padding: 10px; }
-  /* 4 个页签在 390px 下改为横向滑动，绝不拆字换行 */
+  /* 4 个页签在 390px 下改用短标签，完整可见、不拆字换行；仍可横向滑动兜底 */
   .rv__tabs { gap: 4px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
   .rv__tabs::-webkit-scrollbar { display: none; }
   .rv__tabs button { flex: 0 0 auto; height: 44px; padding: 0 9px; gap: 4px; font-size: 12px; white-space: nowrap; }
+  .rv__tab-full { display: none; }
+  .rv__tab-short { display: inline; }
 }
 </style>

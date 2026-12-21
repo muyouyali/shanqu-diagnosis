@@ -141,6 +141,9 @@ onUnmounted(() => window.removeEventListener('ylnz:auth-expired', onAuthExpired)
   transform: translate(-50%, -14px) scale(0.94);
 }
 
+/* 首次访问漫游引导期间收起浮钮，避免与引导卡片的「下一步」按钮重叠 */
+:global(body.is-touring .a11y) { display: none; }
+
 /* ===== 适老化入口 ===== */
 .a11y {
   position: fixed;
