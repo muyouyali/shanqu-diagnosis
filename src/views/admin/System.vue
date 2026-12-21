@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -10,6 +10,10 @@ import type { HealthResponse, MetricsResponse } from '@/types'
 const store = useAppStore()
 const health = ref<HealthResponse | null>(null)
 const metrics = ref<MetricsResponse | null>(null)
+/** 端到端诊断延迟：来自最近真实任务，不是压测或推测值 */
+const diagLatency = computed(() => metrics.value?.diagLatency || null)
+const p50Pct = computed(() => Math.min(100, ((diagLatency.value?.p50Sec ?? 0) / (diagLatency.value?.targetSec || 15)) * 100))
+const p95Pct = computed(() => Math.min(100, ((diagLatency.value?.p95Sec ?? 0) / (diagLatency.value?.targetSec || 15)) * 100))
 const loading = ref(true)
 let timer: ReturnType<typeof setInterval> | null = null
 
@@ -204,6 +208,64 @@ onBeforeUnmount(() => {
         </div>
         <div v-else class="empty-hint">完成一次诊断或问答后，这里会显示真实耗时与是否降级。</div>
         <p v-if="metrics?.lastBusiness?.note" class="last-call__note">{{ metrics.lastBusiness.note }}</p>
+      </div>
+
+      <!-- AI 性能与延迟：第七部分第 4 条，把延迟当作 AI 体验的一部分 -->
+      <div class="panel perf">
+        <div class="panel__head">
+          <h3 class="panel__title">
+            <AppIcon name="clock" :size="16" />
+            AI 性能与延迟
+          </h3>
+          <span class="panel__sub">目标 P50 ≤ {{ diagLatency?.targetSec || 15 }} 秒 · 真实任务记账</span>
+        </div>
+
+        <div class="perf__grid">
+          <div class="perf__cell">
+            <span>P50 端到端</span>
+            <b>{{ diagLatency?.p50Sec ?? '—' }}<i>秒</i></b>
+          </div>
+          <div class="perf__cell">
+            <span>P95 端到端</span>
+            <b>{{ diagLatency?.p95Sec ?? '—' }}<i>秒</i></b>
+          </div>
+          <div class="perf__cell">
+            <span>样本量</span>
+            <b>{{ diagLatency?.samples ?? 0 }}<i>次</i></b>
+          </div>
+          <div class="perf__cell">
+            <span>P50 达标</span>
+            <b :class="diagLatency?.p50Sec == null ? '' : diagLatency.p50Sec <= (diagLatency.targetSec || 15) ? 'is-ok' : 'is-warn'">
+              {{ diagLatency?.p50Sec == null ? '待采样' : diagLatency.p50Sec <= (diagLatency.targetSec || 15) ? '已达标' : '超目标' }}
+            </b>
+          </div>
+        </div>
+
+        <div v-if="diagLatency?.p50Sec != null" class="perf__bars">
+          <div class="perf__row">
+            <span>P50 / 目标</span>
+            <div class="perf__track"><div class="perf__fill" :class="{ 'is-over': p50Pct >= 100 }" :style="{ width: p50Pct + '%' }"></div></div>
+            <b>{{ diagLatency.p50Sec }} / {{ diagLatency.targetSec }}s</b>
+          </div>
+          <div class="perf__row">
+            <span>P95 / 目标</span>
+            <div class="perf__track"><div class="perf__fill" :class="{ 'is-over': p95Pct >= 100 }" :style="{ width: p95Pct + '%' }"></div></div>
+            <b>{{ diagLatency.p95Sec }} / {{ diagLatency.targetSec }}s</b>
+          </div>
+        </div>
+        <div v-else class="empty-hint">完成 2 次以上真实诊断后，这里会显示 P50/P95 与目标对比。</div>
+
+        <div class="perf__measures">
+          <strong>已实施的延迟优化</strong>
+          <p>方案骨架由知识库与农药安全数据表确定性生成、模型只做个体化解释 · 高频病害复用结构化方案缓存 · 常见问题缓存检索结果 · 问答逐字小包合并为短语帧 · 等待期间持续给出真实阶段消息，不放假进度。</p>
+        </div>
+        <div class="hint-box">
+          <AppIcon name="info" :size="13" />
+          <span>
+            {{ diagLatency?.note || '数据来自最近真实诊断任务' }}；消融开关：{{ metrics?.ablation === 'none' ? '未启用（线上默认）' : (metrics?.ablation || '未启用') }}。
+            可复现评估请用 scripts/evaluate.mjs 配合标注集实测，不用站内示例充当盲测。
+          </span>
+        </div>
       </div>
 
       <!-- 调用记录 -->
@@ -640,5 +702,43 @@ onBeforeUnmount(() => {
   .biz-line {
     flex-direction: column;
   }
+}
+
+/* ===== AI 性能与延迟 ===== */
+.perf__grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.perf__cell {
+  padding: 12px;
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  background: var(--c-bg-muted);
+}
+.perf__cell > span { display: block; font-size: 11.5px; color: var(--c-text-3); }
+.perf__cell > b { display: block; margin-top: 5px; font-size: 22px; color: var(--c-text-1); }
+.perf__cell > b i { margin-left: 3px; font-size: 11.5px; font-style: normal; font-weight: 500; color: var(--c-text-3); }
+.perf__cell > b.is-ok { color: var(--c-primary-600); font-size: 16px; }
+.perf__cell > b.is-warn { color: var(--c-accent-600); font-size: 16px; }
+.perf__bars { display: grid; gap: 9px; margin-bottom: 14px; }
+.perf__row { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--c-text-3); }
+.perf__row > span { width: 82px; flex: none; }
+.perf__row > b { width: 68px; flex: none; text-align: right; color: var(--c-text-2); font-size: 11.5px; }
+.perf__track { flex: 1; height: 7px; border-radius: 99px; background: var(--c-line-soft); overflow: hidden; }
+.perf__fill { height: 100%; border-radius: 99px; background: var(--c-primary-500); transition: width .3s; }
+.perf__fill.is-over { background: var(--c-accent-500); }
+.perf__measures {
+  padding: 11px 13px;
+  margin-bottom: 12px;
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+  background: var(--c-primary-50);
+}
+.perf__measures strong { font-size: 12px; color: var(--c-primary-700); }
+.perf__measures p { margin: 5px 0 0; font-size: 11.5px; line-height: 1.65; color: var(--c-text-2); }
+@media (max-width: 760px) {
+  .perf__grid { grid-template-columns: repeat(2, 1fr); }
 }
 </style>

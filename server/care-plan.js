@@ -22,7 +22,7 @@ const parseIntervalDays = (text) => {
  * 选择施药窗口：优先未来 4 天内降水概率最低且 < 50% 的一天；
  * 若都在降雨，则取概率最低的一天并明确标注"雨歇窗口，需抢晴"。
  */
-const pickSprayWindow = (days) => {
+export const pickSprayWindow = (days) => {
   const candidates = days.slice(0, 4).map((d, i) => ({ ...d, index: i }))
   if (!candidates.length) return null
   const sorted = [...candidates].sort((a, b) => a.rainProb - b.rainProb)

@@ -197,3 +197,75 @@ describe('记录来源口径：示例/演示不污染真实统计', () => {
     assert.equal(all.demoTimeRemapped, true, '时间轴重映射必须显式标记')
   })
 })
+
+// ==================== 第七部分：证据门槛 / 三分支 / 消融开关 ====================
+describe('AI 技术深度专项：证据门槛与决策分支', () => {
+  test('诊断候选剔除弱相关噪声，且如实记录剔除数量', async () => {
+    const { normalizeDiagnosis } = await import('../agents/workflow.js')
+    const names = DISEASES.filter((d) => d.cropId === 'sanqi').slice(0, 3).map((d) => d.name)
+    const d = normalizeDiagnosis(
+      { results: names.map((name, i) => ({ name, confidence: i === 0 ? 0.98 : i === 1 ? 0.04 : 0.02 })) },
+      'sanqi'
+    )
+    assert.ok(d, '应返回诊断结果')
+    assert.equal(d.results.length, 1, '低分噪声候选不得展示')
+    assert.equal(d.results[0].name, names[0])
+    assert.equal(d.weakCandidates, 2)
+    assert.ok(d.confidenceNote.includes('非校准概率'))
+  })
+
+  test('安全闸门给出放行/转人工/拒识三分支规则与命中标记', async () => {
+    const { safetyGate } = await import('../agents/workflow.js')
+    const escalate = safetyGate({
+      results: [{ name: '测试', confidence: 0.2, inKnowledgeBase: true }],
+      quarantineAlert: false, isPhysiological: false
+    })
+    assert.equal(escalate.decision, 'escalate')
+    assert.equal(escalate.branches.length, 3)
+    assert.deepEqual(escalate.branches.map((b) => b.key), ['proceed', 'escalate', 'reject'])
+    assert.equal(escalate.branches.filter((b) => b.hit).length, 1)
+    const proceed = safetyGate({
+      results: [{ name: '测试', confidence: 0.9, inKnowledgeBase: true }],
+      quarantineAlert: false, isPhysiological: false
+    })
+    assert.equal(proceed.decision, 'proceed')
+    assert.equal(proceed.branches.find((b) => b.key === 'proceed').hit, true)
+  })
+
+  test('评估消融开关默认关闭，线上不误开', async () => {
+    const { EVAL_ABLATION } = await import('../agents/workflow.js')
+    assert.ok(['none', 'no-rag', 'no-gate'].includes(EVAL_ABLATION))
+    const { MIN_RELEVANCE, MIN_CANDIDATE_CONFIDENCE, MIN_RELATIVE_CONFIDENCE } = await import('../kb/thresholds.js')
+    assert.ok(MIN_RELEVANCE > 0 && MIN_RELEVANCE < 1)
+    assert.ok(MIN_CANDIDATE_CONFIDENCE > 0 && MIN_RELATIVE_CONFIDENCE > 0)
+  })
+
+  test('天气工具选出的施药窗口取前 4 天降水概率最低的一天', async () => {
+    const { pickSprayWindow } = await import('../care-plan.js')
+    const days = [60, 35, 12, 45, 5].map((rainProb, i) => ({ day: `D${i}`, rainProb }))
+    const w = pickSprayWindow(days)
+    assert.equal(w.index, 2, '应在前 4 天里选 12% 的那天，不得选第 5 天')
+    assert.equal(w.tight, false)
+    const rainy = pickSprayWindow([70, 80, 65, 90].map((rainProb, i) => ({ day: `D${i}`, rainProb })))
+    assert.equal(rainy.index, 2)
+    assert.equal(rainy.tight, true, '全雨时应标注雨歇抢晴窗口')
+  })
+})
+
+// ==================== 自动复核判定（纯函数，不写数据） ====================
+describe('安全闸门自动升级：判定规则', () => {
+  test('只有 escalate + 登录用户 + 真实口径才自动建单，且同记录不重复', async () => {
+    const { shouldAutoReview } = await import('../auto-review.js')
+    const rec = { id: 777001, userId: 9002, source: 'live', cropId: 'sanqi' }
+    const esc = { gate: { decision: 'escalate', flags: [] }, diagnosis: { results: [] }, decisions: [] }
+    assert.equal(shouldAutoReview(rec, esc, []), true)
+    assert.equal(shouldAutoReview(rec, { ...esc, gate: { decision: 'proceed' } }, []), false, '放行不建单')
+    assert.equal(shouldAutoReview({ ...rec, source: 'example' }, esc, []), false, '示例口径不建单')
+    assert.equal(shouldAutoReview({ ...rec, isDemo: true }, esc, []), false, '演示数据不建单')
+    assert.equal(shouldAutoReview({ ...rec, userId: 'guest' }, esc, []), false, '无归属游客不建单')
+    assert.equal(
+      shouldAutoReview(rec, esc, [{ recordId: 777001, origin: 'auto_gate' }]),
+      false, '同一记录已有自动工单时不重复建单'
+    )
+  })
+})

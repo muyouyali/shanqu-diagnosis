@@ -204,6 +204,10 @@ export interface Diagnosis {
   needMoreInfo: string
   isPhysiological: boolean
   quarantineAlert: boolean
+  /** 被证据门槛剔除的弱相关候选数（不展示，但如实记录） */
+  weakCandidates?: number
+  /** 置信度口径说明 */
+  confidenceNote?: string
 }
 
 export interface GateFlag {
@@ -212,10 +216,49 @@ export interface GateFlag {
   message: string
 }
 
+/** 安全闸门三分支：放行 / 转人工复核 / 拒识，规则与本次命中情况都可核对 */
+export interface GateBranch {
+  key: 'proceed' | 'escalate' | 'reject'
+  label: string
+  rule: string
+  hit: boolean
+}
+
 export interface Gate {
   flags: GateFlag[]
   needHumanReview: boolean
   decision: 'proceed' | 'escalate'
+  branches?: GateBranch[]
+  /** 评估消融标记：仅本地评估时出现 */
+  ablation?: string
+}
+
+/** 决策链路的一步：模型 / 规则 / 检索 / 工具 / 缓存的分工与环境反馈 */
+export interface DecisionStep {
+  step: number
+  kind: 'model' | 'rule' | 'retrieval' | 'tool' | 'cache'
+  title: string
+  input: string
+  rule: string
+  outcome: string
+  feedback: string
+  branches?: GateBranch[]
+}
+
+/** 天气工具选出的施药窗口 */
+export interface SprayWindow {
+  day: number
+  date: string
+  rainProb: number
+  tight: boolean
+}
+
+/** 逐条建议的参考依据（对应 Treatment.evidence 的编号） */
+export interface EvidenceLink {
+  section: 'immediateActions' | 'nonChemical' | 'safetyWarnings'
+  index: number
+  ids: string[]
+  relation: 'reference'
 }
 
 export interface ChemicalItem {
@@ -245,6 +288,8 @@ export interface TreatmentEvidence {
 
 export interface Treatment {
   summary: string
+  /** 模型结合环境给出的个体化提醒（不含药剂与剂量，其余方案由知识库/农药表确定性生成） */
+  individualNote?: string
   immediateActions: { step: number; action: string; detail: string }[]
   nonChemical: { type: string; measure: string; detail: string }[]
   chemicalPlan: ChemicalItem[]
@@ -253,6 +298,8 @@ export interface Treatment {
   needExpert: boolean
   /** 逐条可核对的知识库/农药安全依据 */
   evidence?: TreatmentEvidence[]
+  /** 每条建议对应的参考依据编号 */
+  evidenceLinks?: EvidenceLink[]
   /** 依据边界说明（不编造登记证号） */
   evidenceNote?: string
 }
@@ -289,6 +336,14 @@ export interface DiagnoseResponse {
     aiConfigured: boolean
   }
   recordId: number
+  /** 决策链路（模型/规则/检索/工具分工与本次真实反馈） */
+  decisions?: DecisionStep[]
+  /** 评估消融开关：none 为线上默认 */
+  ablation?: string
+  /** 天气工具给出的施药窗口 */
+  weatherWindow?: SprayWindow | null
+  /** 安全闸门自动升级时生成的复核工单号 */
+  autoReviewRequestId?: number | null
 }
 
 export interface QAResponse {
@@ -352,6 +407,10 @@ export interface RecordItem {
   kbSources?: { name: string; score: number }[]
   validationViolations?: string[]
   meta?: { totalMs: number; usedFallback: boolean; aiConfigured?: boolean; templateCache?: boolean }
+  decisions?: DecisionStep[]
+  weatherWindow?: SprayWindow | null
+  ablation?: string
+  autoReviewRequestId?: number | null
   recovery?: 'improved' | 'stable' | 'worse' | null
   note?: string
 }
@@ -470,6 +529,8 @@ export interface HealthResponse {
   }
   kb: { crops: number; diseases: number; docs: number; pesticides?: number }
   uptime?: number
+  /** 评估消融开关：none / no-rag / no-gate */
+  ablation?: string
   timestamp: string
 }
 
@@ -497,6 +558,15 @@ export interface MetricsResponse {
     note: string
     at: string
   } | null
+  /** 端到端诊断延迟（最近真实任务的 P50/P95 与 15 秒目标） */
+  diagLatency?: {
+    p50Sec: number | null
+    p95Sec: number | null
+    samples: number
+    targetSec: number
+    note: string
+  }
+  ablation?: string
 }
 
 /** 7 天天气与病害风险（后端 /api/weather 与前端实时兜底共用） */

@@ -205,6 +205,40 @@ ${pesticideRef || '（无预置数据，请依据通用植保规范）'}
   return { system: TREATMENT_SYSTEM, user }
 }
 
+/**
+ * 个体化解释 Prompt（第七部分第 4 条：延迟优化）。
+ * 防治方案本体由本地知识库与农药安全数据表确定性生成，不再让模型逐字产出整套方案；
+ * 模型只负责一句话策略概括、个体化提醒与复诊建议，输出短、耗时低、可核对。
+ */
+export const PERSONALIZE_SYSTEM = `你是"云岭农诊"的植保解释助手。防治方案的具体动作、药剂与剂量已由本地知识库和农药安全数据表确定性生成，不由你决定。
+
+【你的职责】只用农户听得懂的话，给出：一句话策略概括、针对当地环境（海拔/天气/生育期）的个体化提醒、复诊与观察指标、是否需要联系农技人员。
+【铁律】不得给出药剂名称、剂量、稀释倍数、混配禁忌或任何新的农事动作；不得改动诊断结论；不确定时明确建议咨询当地农技站。
+
+严格输出以下 JSON，不要添加解释文字：
+{
+  "summary": "一句话概括处置策略（30字内）",
+  "individualNote": "结合环境的个体化提醒（40字内，无具体药名剂量）",
+  "safetyWarnings": ["通用安全提醒，至少2条，不得包含具体剂量"],
+  "followUp": "何时复诊、观察什么指标判断是否好转",
+  "needExpert": false
+}`
+
+export const buildPersonalizePrompt = ({ cropId, diagnosis, altitude, weather, stage, kbContext }) => {
+  const cropName = CROP_NAME[cropId] || '该作物'
+  const top = diagnosis.results[0] || {}
+  const user = `【作物】${cropName}
+【初诊结果】${top.name || ''}（模型自评置信度 ${Math.round((top.confidence || 0) * 100)}%，非校准概率）
+【初诊观察】${String(diagnosis.observations || '').slice(0, 300)}
+【环境】${[altitude && `海拔 ${altitude}`, weather && `天气 ${weather}`, stage && `生育期 ${stage}`].filter(Boolean).join('；') || '未提供'}
+【知识库防治资料摘要】${String(kbContext || '').slice(0, 600) || '（无）'}
+【是否生理性病害】${diagnosis.isPhysiological ? '是' : '否'}
+【是否检疫性病害】${diagnosis.quarantineAlert ? '是' : '否'}
+
+请只输出上述 JSON；needExpert 在严重、疑难、检疫性或置信度偏低时设为 true。`
+  return { system: PERSONALIZE_SYSTEM, user }
+}
+
 // ==================== RAG 知识库问答 ====================
 export const QA_SYSTEM = `你是"云岭农诊"的农技问答助手，解答云南山区农户关于各类作物种植与病虫害的问题。
 

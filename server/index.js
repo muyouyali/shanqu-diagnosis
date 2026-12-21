@@ -16,11 +16,13 @@ import { ATLAS, ATLAS_CITY } from './kb/crops-atlas.js'
 import { CITY_CROPS, CITY_CROPS_PROVINCE } from './kb/city-crops.js'
 import { provinceOf } from './kb/regions.js'
 import { retrieve, buildContext, getDocCount, registerCommunityDiseases } from './kb/retriever.js'
+import { MIN_VALID_SCORE, MIN_RELEVANCE } from './kb/thresholds.js'
 import { isConfigured, getConfigSummary, metrics, chatText, chatStream, chatRaw, extractJSON, recordBusinessCall } from './ai/adapter.js'
 import { getWeatherForecast, executeTool, runWithTools, TOOL_DEFINITIONS } from './ai/tools.js'
 import { buildQAPrompt, buildReviewPrompt, buildAlertPrompt, CROP_NAME } from './ai/prompts.js'
-import { runDiagnosisWorkflow } from './agents/workflow.js'
+import { runDiagnosisWorkflow, EVAL_ABLATION } from './agents/workflow.js'
 import { buildCarePlan, VALID_CARE_STATUS } from './care-plan.js'
+import { maybeAutoReview } from './auto-review.js'
 import * as store from './store.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -99,9 +101,6 @@ const NO_HIT_ANSWER = '当前本地知识库暂无该问题相关资料，你可
  * （实测分布：真实植保问题顶部命中 ≥14，无关问题 ≤8.4），
  * 不清除会把"榴莲什么时候熟"这类问题当成"有依据"，触发模型自由发挥。
  */
-const MIN_VALID_SCORE = 10
-/** 检索相关度阈值：低于此值的召回属于弱相关噪声（如问三七却召回柑橘黄龙病） */
-const MIN_RELEVANCE = 0.45
 const MAX_CITE = 4
 /**
  * 有效召回过滤 + 作物元数据纠偏 + 重排：
@@ -342,6 +341,8 @@ app.get('/api/health', (req, res) => {
       keyStatus: cfg.keyStatus
     },
     kb: { crops: CROPS.length, diseases: DISEASES.length, docs: getDocCount(), pesticides: PESTICIDE_SAFETY.length },
+    /** 评估消融开关如实暴露：none 为线上默认，no-rag/no-gate 仅本地评估用 */
+    ablation: EVAL_ABLATION,
     uptime: Math.round(process.uptime()),
     timestamp: new Date().toISOString()
   }
@@ -604,8 +605,18 @@ app.get('/api/crops/:cropId/diseases', (req, res) => {
 /** 业务拒识错误码（非作物图 / 无病斑），与「服务故障」严格区分 */
 const errCodeIsImageRejection = (code) => code === 'IMAGE_NOT_PLANT' || code === 'IMAGE_NO_LESION'
 
+// 安全闸门自动升级工单：实现见 server/auto-review.js（判定为纯函数，已纳入单测）
+
 const diagTasks = new Map() // id -> { status, result, error, stages, createdAt }
 const diagRecentMs = []     // 最近完成任务的真实耗时，用于 ETA P50/P95 区间
+// 进程重启后从持久化的「新链路」真实诊断记录恢复样本，避免看板空窗。
+// 只认带 decisions 的记录：整改前旧链路的耗时不混入当前优化后的 P50 口径。
+try {
+  for (const r of store.listRecords({ scope: 'live', limit: 20 }).items) {
+    const ms = Number(r.meta?.totalMs)
+    if (Array.isArray(r.decisions) && r.decisions.length && Number.isFinite(ms) && ms > 0) diagRecentMs.push(ms)
+  }
+} catch { /* 数据文件尚未初始化时忽略 */ }
 const percentile = (arr, p) => {
   if (!arr.length) return 0
   const sorted = [...arr].sort((a, b) => a - b)
@@ -650,6 +661,7 @@ app.post('/api/diagnose/submit', (req, res) => {
         weather: body.weather,
         stage: body.stage,
         area: body.area,
+        region: body.region,
         customCrop: body.customCrop,
         // 真实阶段事件：由工作流在各阶段开始/完成时上报，前端只做增量展示
         onStage: (ev) => {
@@ -684,11 +696,16 @@ app.post('/api/diagnose/submit', (req, res) => {
         // 检索来源随记录持久化：刷新/从档案再打开，引用区与首次结果一致
         kbSources: result.kbSources || [],
         validationViolations: result.validationViolations || [],
+        // 决策链路与环境反馈随记录持久化：AI 过程页刷新后仍可核对
+        decisions: result.decisions || [],
+        weatherWindow: result.weatherWindow || null,
+        ablation: result.ablation || 'none',
         meta: result.meta
       })
+      const autoReviewRequestId = maybeAutoReview(record, result)
       if (task) {
         task.status = 'done'
-        task.result = { ...result, recordId: record.id }
+        task.result = { ...result, recordId: record.id, autoReviewRequestId }
       }
       diagRecentMs.push(result.meta?.totalMs || 0)
       if (diagRecentMs.length > 20) diagRecentMs.shift()
@@ -766,6 +783,7 @@ app.post('/api/diagnose', async (req, res) => {
       weather,
       stage,
       area,
+      region,
       customCrop
     })
 
@@ -789,8 +807,13 @@ app.post('/api/diagnose', async (req, res) => {
       trace: result.trace,
       kbSources: result.kbSources || [],
       validationViolations: result.validationViolations || [],
+      decisions: result.decisions || [],
+      weatherWindow: result.weatherWindow || null,
+      ablation: result.ablation || 'none',
       meta: result.meta
     })
+
+    const autoReviewRequestId = maybeAutoReview(record, result)
 
     recordBusinessCall({
       kind: 'diagnose',
@@ -800,7 +823,7 @@ app.post('/api/diagnose', async (req, res) => {
       degraded: Boolean(result.meta?.usedFallback),
       note: '多模态诊断链路'
     })
-    res.json({ ...result, recordId: record.id })
+    res.json({ ...result, recordId: record.id, autoReviewRequestId })
   } catch (err) {
     console.error('[POST /api/diagnose]', err)
     recordBusinessCall({
@@ -2940,6 +2963,15 @@ app.get('/api/metrics', (req, res) => {
   res.json({
     ...metrics,
     avgLatencyMs: metrics.calls ? Math.round(metrics.totalLatencyMs / metrics.calls) : 0,
+    /** 端到端诊断延迟：最近真实任务的 P50/P95 与 15 秒目标，供专家端「AI 性能」面板展示 */
+    diagLatency: {
+      p50Sec: diagEta()?.p50Sec ?? null,
+      p95Sec: diagEta()?.p95Sec ?? null,
+      samples: diagRecentMs.length,
+      targetSec: 15,
+      note: '来自最近真实诊断任务的端到端耗时，重启后从已持久化的新链路记录恢复样本，非压测数据'
+    },
+    ablation: EVAL_ABLATION,
     // 服务地址/模型名/调用明细仅管理员可见；其他角色只拿聚合健康度
     config: role === 'admin'
       ? getConfigSummary()

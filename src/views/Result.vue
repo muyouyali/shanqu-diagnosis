@@ -28,6 +28,15 @@ const top = computed(() => result.value?.diagnosis?.results?.[0] || null)
 const gate = computed(() => result.value?.gate || null)
 const treatment = computed(() => result.value?.treatment || null)
 const trace = computed(() => result.value?.trace || [])
+/** 决策链路：模型 / 规则 / 检索 / 工具分工与本次真实环境反馈 */
+const decisions = computed(() => result.value?.decisions || [])
+const autoReviewId = computed(() => result.value?.autoReviewRequestId ?? null)
+/** 逐条建议的参考依据编号（与下方「本方案依据」编号一一对应） */
+const evidenceIdsFor = (section: string, index: number) =>
+  (treatment.value?.evidenceLinks || []).find((l) => l.section === section && l.index === index)?.ids || []
+const kindLabel: Record<string, string> = {
+  model: '模型', rule: '规则', retrieval: '检索', tool: '工具', cache: '缓存'
+}
 
 const urgencyMap: Record<string, { text: string; color: string; bg: string }> = {
   immediate: { text: '需立即处置', color: 'var(--c-danger)', bg: 'var(--c-danger-bg)' },
@@ -111,7 +120,11 @@ onMounted(async () => {
         usedFallback: r.meta?.usedFallback ?? false,
         aiConfigured: r.meta?.aiConfigured ?? true
       },
-      recordId: r.id
+      recordId: r.id,
+      decisions: r.decisions || [],
+      ablation: r.ablation || 'none',
+      weatherWindow: r.weatherWindow || null,
+      autoReviewRequestId: r.autoReviewRequestId ?? null
     }
   } catch (err) {
     error.value = (err as Error).message || '无法加载诊断结果'
@@ -235,6 +248,19 @@ const submitReview = async () => {
         </div>
       </section>
 
+      <!-- 安全闸门自动升级：告知已自动建单，农户无需再手动申请 -->
+      <div v-if="gate?.decision === 'escalate'" class="auto-review">
+        <AppIcon name="shield" :size="16" />
+        <div class="auto-review__body">
+          <strong>{{ autoReviewId ? '已自动提交人工复核' : '安全闸门建议人工复核' }}</strong>
+          <p v-if="autoReviewId">
+            该结论置信度低或命中风险规则，系统已自动创建复核工单 #{{ autoReviewId }} 并推送专家队列；专家回复会在「我的消息」通知您，无需重复申请。
+          </p>
+          <p v-else>该结论可靠性有限，建议由植保专家确认后再用药。</p>
+        </div>
+        <button v-if="!autoReviewId" class="auto-review__btn" @click="openReview">申请复核</button>
+      </div>
+
       <!-- ===== 标签切换 ===== -->
       <nav class="tabs">
         <button
@@ -255,6 +281,15 @@ const submitReview = async () => {
 
       <!-- ===== Tab: 诊断依据 ===== -->
       <div v-if="activeTab === 'diagnosis'" class="panel">
+        <!-- 证据门槛：低分噪声候选不展示，口径如实可见 -->
+        <div class="evidence-note">
+          <AppIcon name="info" :size="14" />
+          <span>
+            候选证据门槛：置信度 ≥ 0.15 且不低于 Top1 的 25%；本次保留 {{ result.diagnosis.results.length }} 个候选，
+            剔除 {{ result.diagnosis.weakCandidates || 0 }} 个弱相关候选。
+            {{ result.diagnosis.confidenceNote || '置信度为模型自评，非校准概率。' }}
+          </span>
+        </div>
         <div v-for="(r, i) in result.diagnosis.results" :key="i" class="diag-item" :class="{ 'is-open': expandedIdx === i }">
           <button class="diag-item__head" @click="expandedIdx = expandedIdx === i ? -1 : i">
             <span class="diag-item__rank" :class="{ 'is-top': i === 0 }">{{ i + 1 }}</span>
@@ -318,6 +353,14 @@ const submitReview = async () => {
           <AppIcon name="leaf" :size="18" />
           <p>{{ treatment?.summary }}</p>
         </div>
+        <div v-if="treatment?.individualNote" class="personal-note">
+          <AppIcon name="sparkle" :size="14" />
+          <div>
+            <strong>结合当地环境的个体化提醒</strong>
+            <p>{{ treatment.individualNote }}</p>
+            <small>方案动作、药剂与剂量来自知识库与农药安全数据表；模型仅补充解释与复诊建议。</small>
+          </div>
+        </div>
 
         <!-- 立即行动 -->
         <div v-if="treatment?.immediateActions?.length" class="treat-section">
@@ -326,10 +369,10 @@ const submitReview = async () => {
             立即要做的事
           </h3>
           <div class="action-list">
-            <div v-for="a in treatment.immediateActions" :key="a.step" class="action">
+            <div v-for="(a, ai) in treatment.immediateActions" :key="a.step" class="action">
               <span class="action__step">{{ a.step }}</span>
               <div class="action__body">
-                <strong>{{ a.action }}</strong>
+                <strong>{{ a.action }}<span v-if="evidenceIdsFor('immediateActions', ai).length" class="ref-tag">参考依据 {{ evidenceIdsFor('immediateActions', ai).join('、') }}</span></strong>
                 <p>{{ a.detail }}</p>
               </div>
             </div>
@@ -347,7 +390,7 @@ const submitReview = async () => {
             <div v-for="(m, i) in treatment.nonChemical" :key="i" class="measure">
               <span class="measure__tag">{{ m.type }}</span>
               <div class="measure__body">
-                <strong>{{ m.measure }}</strong>
+                <strong>{{ m.measure }}<span v-if="evidenceIdsFor('nonChemical', i).length" class="ref-tag">参考依据 {{ evidenceIdsFor('nonChemical', i).join('、') }}</span></strong>
                 <p>{{ m.detail }}</p>
               </div>
             </div>
@@ -397,7 +440,9 @@ const submitReview = async () => {
         <div v-if="treatment?.safetyWarnings?.length" class="safety">
           <h3 class="safety__title"><AppIcon name="shield" :size="15" /> 安全提醒</h3>
           <ul>
-            <li v-for="(w, i) in treatment.safetyWarnings" :key="i">{{ w }}</li>
+            <li v-for="(w, i) in treatment.safetyWarnings" :key="i">
+              {{ w }}<span v-if="evidenceIdsFor('safetyWarnings', i).length" class="ref-tag">参考依据 {{ evidenceIdsFor('safetyWarnings', i).join('、') }}</span>
+            </li>
           </ul>
         </div>
 
@@ -461,6 +506,42 @@ const submitReview = async () => {
           </div>
         </div>
 
+        <!-- 决策链路：模型/规则/检索/工具分工 + 本次真实环境反馈，替代只展示 Agent 卡片 -->
+        <div v-if="decisions.length" class="decision-flow">
+          <div class="decision-flow__head">
+            <div>
+              <h3>决策链路与环境反馈</h3>
+              <p>顺序工作流 + 确定性护栏：哪些是模型、哪些是规则/检索/工具调用，逐项可核对</p>
+            </div>
+            <span class="decision-flow__badge">目标 P50 ≤ 15 秒</span>
+          </div>
+          <div class="decision-flow__list">
+            <div v-for="d in decisions" :key="d.step" class="decision-step" :class="`is-${d.kind}`">
+              <div class="decision-step__top">
+                <span class="decision-step__no">{{ d.step }}</span>
+                <strong>{{ d.title }}</strong>
+                <span class="decision-step__kind">{{ kindLabel[d.kind] || d.kind }}</span>
+              </div>
+              <div class="decision-step__grid">
+                <div><dt>输入</dt><dd>{{ d.input }}</dd></div>
+                <div><dt>判定/依据</dt><dd>{{ d.rule }}</dd></div>
+                <div><dt>本次决策</dt><dd class="is-outcome">{{ d.outcome }}</dd></div>
+                <div><dt>环境反馈</dt><dd>{{ d.feedback }}</dd></div>
+              </div>
+              <div v-if="d.branches?.length" class="decision-step__branches">
+                <span
+                  v-for="b in d.branches"
+                  :key="b.key"
+                  class="branch-chip"
+                  :class="{ 'is-hit': b.hit, [`is-${b.key}`]: true }"
+                  :title="b.rule"
+                >{{ b.hit ? '● ' : '○ ' }}{{ b.label }}</span>
+                <span class="branch-hint">分支规则：悬停查看判定条件；拒识由前置图片闸门触发</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="timeline">
           <div v-for="(t, i) in trace" :key="i" class="tl-item" :class="`is-${t.status}`">
             <div class="tl-item__dot"></div>
@@ -506,9 +587,9 @@ const submitReview = async () => {
         <div class="trace-note">
           <AppIcon name="info" :size="13" />
           <span>
-            本次诊断已通过安全校验。系统采用「视觉识别 Agent → 安全闸门 → RAG 检索 Agent → 用药生成 Agent」四段式工作流，
-            各 Agent 之间以结构化契约传递结果，不是单条固定返回。
-            RAG 环节会到本地植保知识库召回原文片段（可展开溯源）；模型把握度偏低时请申请人工复核，不要只凭百分比下结论。
+            这是带确定性护栏的顺序工作流，不是完全自治的多智能体：视觉识别与用药生成由模型完成，
+            安全闸门、证据门槛、农药剂量核验与施药窗口由规则和检索/工具完成，各环节以结构化契约传递结果。
+            RAG 环节只保留达到证据门槛的原文片段（可展开溯源）；置信度偏低时安全闸门会自动升级人工复核，百分比不是校准概率。
           </span>
         </div>
       </div>
@@ -2214,5 +2295,132 @@ const submitReview = async () => {
   font-size: 13.5px;
   font-weight: 700;
   text-align: center;
+}
+
+/* ===== 第七部分：证据门槛 / 逐条依据 / 自动复核 / 决策链路 ===== */
+.personal-note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  margin: -4px 0 16px;
+  border: 1px dashed var(--c-primary-200);
+  border-radius: 12px;
+  background: var(--c-primary-50);
+}
+.personal-note > svg { flex: none; margin-top: 2px; color: var(--c-primary-600); }
+.personal-note strong { font-size: 12.5px; color: var(--c-primary-700); }
+.personal-note p { margin: 4px 0; font-size: 12.5px; line-height: 1.6; color: var(--c-text-1); }
+.personal-note small { font-size: 11px; line-height: 1.6; color: var(--c-text-3); }
+.evidence-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 11px 13px;
+  margin-bottom: 14px;
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+  background: var(--c-primary-50);
+  color: var(--c-text-2);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.evidence-note svg { flex: none; margin-top: 2px; color: var(--c-primary-600); }
+.ref-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: var(--r-full);
+  background: var(--c-accent-100);
+  color: var(--c-accent-600);
+  font-size: 10.5px;
+  font-weight: 600;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.safety .ref-tag { background: rgba(255, 255, 255, .18); color: inherit; }
+
+.auto-review {
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  padding: 13px 15px;
+  margin-bottom: 14px;
+  border: 1px solid var(--c-accent-300);
+  border-left: 3px solid var(--c-accent-600);
+  border-radius: 12px;
+  background: var(--c-warning-bg);
+}
+.auto-review > svg { flex: none; margin-top: 2px; color: var(--c-accent-600); }
+.auto-review__body { flex: 1; min-width: 0; }
+.auto-review__body strong { display: block; font-size: 13.5px; color: var(--c-text-1); }
+.auto-review__body p { margin: 4px 0 0; font-size: 12px; line-height: 1.65; color: var(--c-text-2); }
+.auto-review__btn {
+  flex: none;
+  padding: 7px 13px;
+  border: 1px solid var(--c-accent-600);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--c-accent-600);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.decision-flow {
+  margin: 16px 0 20px;
+  padding: 16px;
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+  background: var(--c-bg-card);
+}
+.decision-flow__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.decision-flow__head h3 { margin: 0; font-size: 14px; color: var(--c-text-1); }
+.decision-flow__head p { margin: 5px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--c-text-3); }
+.decision-flow__badge {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: var(--r-full);
+  background: var(--c-primary-50);
+  color: var(--c-primary-600);
+  font-size: 11px;
+  font-weight: 700;
+}
+.decision-flow__list { display: grid; gap: 10px; }
+.decision-step { padding: 12px 13px; border: 1px solid var(--c-line); border-radius: 11px; background: var(--c-bg-muted); }
+.decision-step__top { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+.decision-step__no {
+  display: grid; place-items: center; width: 20px; height: 20px;
+  border-radius: 50%; background: var(--c-primary-600); color: #fff;
+  font-size: 11px; font-weight: 700;
+}
+.decision-step__top strong { flex: 1; min-width: 0; font-size: 12.5px; color: var(--c-text-1); }
+.decision-step__kind {
+  flex: none; padding: 2px 8px; border-radius: var(--r-full);
+  background: var(--c-accent-100); color: var(--c-accent-600); font-size: 10.5px; font-weight: 700;
+}
+.decision-step.is-rule .decision-step__kind { background: var(--c-danger-bg); color: var(--c-danger); }
+.decision-step.is-tool .decision-step__kind { background: var(--c-primary-50); color: var(--c-primary-600); }
+.decision-step.is-cache .decision-step__kind { background: var(--c-line); color: var(--c-text-2); }
+.decision-step__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 14px; }
+.decision-step__grid > div { min-width: 0; }
+.decision-step__grid dt { font-size: 10.5px; color: var(--c-text-3); }
+.decision-step__grid dd { margin: 2px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--c-text-2); word-break: break-word; }
+.decision-step__grid dd.is-outcome { color: var(--c-primary-700); font-weight: 600; }
+.decision-step__branches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.branch-chip {
+  padding: 3px 9px; border-radius: var(--r-full); border: 1px solid var(--c-line);
+  background: #fff; color: var(--c-text-3); font-size: 10.5px;
+}
+.branch-chip.is-hit { border-color: var(--c-primary-600); background: var(--c-primary-50); color: var(--c-primary-600); font-weight: 700; }
+.branch-chip.is-hit.is-escalate { border-color: var(--c-danger); background: var(--c-danger-bg); color: var(--c-danger); }
+.branch-hint { font-size: 10.5px; color: var(--c-text-3); }
+
+@media (max-width: 520px) {
+  .decision-flow { padding: 13px; }
+  .decision-flow__head { flex-direction: column; gap: 6px; }
+  .decision-step__grid { grid-template-columns: 1fr; }
+  .auto-review { flex-wrap: wrap; }
+  .auto-review__btn { align-self: flex-end; }
 }
 </style>
