@@ -161,6 +161,12 @@ const broadcast = () => {
         <p v-if="disease.reviewStatus === 'pending_review'" class="hero__review">
           该条目为图谱扩充的待审定资料，仅作图文参考，不参与 AI 诊断候选与用药处方；实际处置请以当地农技部门指导与农药标签为准。
         </p>
+        <div v-if="disease.reviewStatus === 'pending_review'" class="hero__audit">
+          <span><b>审定状态</b>待植保专家逐条审定（未签署）</span>
+          <span><b>适用器官</b>{{ disease.organs || '待补' }}</span>
+          <span><b>来源原文/页码/链接</b>待补，暂不列具体参考文献</span>
+          <p v-if="disease.differential"><b>鉴别要点</b>{{ disease.differential }}</p>
+        </div>
         <div class="hero__meta">
           <span class="hero__tag">{{ disease.type }}</span>
           <span class="hero__pathogen">{{ disease.pathogen }}</span>
@@ -1080,6 +1086,26 @@ const broadcast = () => {
   color: #7b5c1e;
   background: rgba(251, 241, 216, 0.92);
   border: 1px solid rgba(237, 217, 168, 0.9);
+}
+
+.hero__audit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #4d6157;
+}
+.hero__audit b {
+  margin-right: 6px;
+  font-weight: 600;
+  color: #1f6b4a;
+}
+.hero__audit p {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  color: #5a6b61;
 }
 
 .photo-card__img {

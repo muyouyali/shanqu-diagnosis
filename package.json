@@ -16,6 +16,7 @@
     "kb:gen": "node scripts/gen-disease-kb.mjs",
     "illus:gen": "node scripts/gen-symptom-illus.mjs",
     "typecheck": "vue-tsc --noEmit",
+    "verify:golden": "node scripts/verify-golden.mjs",
     "demo:reset": "node scripts/reset-demo.mjs"
   },
   "dependencies": {

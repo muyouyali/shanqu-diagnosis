@@ -31,10 +31,63 @@ const VALID_TYPES = new Set([
 ])
 const SEV_LABEL = { critical: '毁灭性', high: '高发', medium: '中等', low: '轻微' }
 
+/**
+ * 作物形态 → 易感组织（第三轮复评 P0-2）：
+ * 避免把果树/果菜的「新梢、花器与幼果」模板套到根茎药材、叶用茶园、大田作物与食用菌上。
+ */
+const ORGAN_BY_CROP = {
+  sanqi: '根茎与茎基部', tianma: '块茎与茎基部', chonglou: '根茎与茎基部',
+  huangjing: '根茎与茎基部', ginger: '根茎与茎基部', moyu: '块茎与茎基部',
+  potato: '块茎与茎基部', shiitake: '菌棒/菌床与子实体',
+  tea: '嫩梢与成叶', tobacco: '叶片与茎部',
+  rice: '叶片、叶鞘与穗部', maize: '叶片、叶鞘与穗部', sugarcane: '叶片、叶鞘与蔗茎',
+  peanut: '叶片与荚果',
+  tomato: '叶片、花器与幼果', pepper: '叶片、花器与幼果', cucumber: '叶片、花器与幼果',
+  strawberry: '叶片、花器与幼果',
+  citrus: '新梢、花器与幼果', mango: '新梢、花器与幼果', peach: '新梢、花器与幼果',
+  kiwi: '新梢、花器与幼果', grape: '新梢、花器与幼果', blueberry: '新梢、花器与幼果',
+  walnut: '新梢、花器与幼果', shiliu: '新梢、花器与幼果', huajiao: '新梢、花器与幼果',
+  coffee: '新梢、花器与幼果', banana: '叶片、花器与果穗', dragonfruit: '嫩茎、花器与幼果'
+}
+const organOf = (cropId) => ORGAN_BY_CROP[cropId] || '叶片与茎基部'
+
+/** 根际/土传/维管束病害：不做叶面保护性喷施建议，也不套用「幼果」措辞 */
+const ROOT_PATTERN = /根腐|白绢|立枯|猝倒|枯萎|根结|根肿|线虫|茎基|根际|根部|根皮|菌核|块茎腐|软腐|根癌|黄萎/
+const isRootIssue = (name, k) => ROOT_PATTERN.test(`${name}|${k.join('|')}`)
+
+/** 叶部病害的易感组织：即使作物是根茎药材，锈病/叶斑也只写叶片与茎 */
+const LEAF_ORGAN_BY_CROP = {
+  tea: '嫩梢与成叶', tobacco: '叶片与茎部', rice: '叶片与叶鞘', maize: '叶片与叶鞘',
+  sugarcane: '叶片与叶鞘', peanut: '叶片与叶柄', shiitake: '菌床与子实体',
+  tomato: '叶片与花器', pepper: '叶片与花器', cucumber: '叶片与花器', strawberry: '叶片与花器',
+  dragonfruit: '嫩茎与花器', banana: '叶片与果穗',
+  sanqi: '叶片与茎', tianma: '地上茎与花薹', chonglou: '叶片与茎',
+  huangjing: '叶片与茎', ginger: '叶片与茎基部', moyu: '叶片与叶柄', potato: '叶片与茎'
+}
+const ROOT_ORGAN_BY_CROP = {
+  sanqi: '根茎与茎基部', tianma: '块茎与茎基部', chonglou: '根茎与茎基部',
+  huangjing: '根茎与茎基部', ginger: '根茎与茎基部', moyu: '块茎与茎基部',
+  potato: '块茎与茎基部', shiitake: '菌棒/菌床与子实体'
+}
+const LEAF_PATTERN = /锈病|叶斑|褐斑|黑斑|灰霉|白粉|霜霉|叶枯|斑点病|斑枯|圆斑|轮斑|白星|云纹|花叶|病毒|疱斑|粉疱|落叶|叶背|叶面|叶片|叶部|叶缘|叶脉|蚜|螨|粉虱|介壳|潜叶|煤污|藻斑|炭疽|梢枯|枝枯|疮痂|黑星|疫病/
+const FRUIT_PATTERN = /果腐|蛀果|果面|落果|浆果|幼果|果穗|裂果|日灼|果实|果小蠹|实蝇|果瘿|黑痘|果斑|果锈/
+/** 地下/培养料部位：不写叶面保护性喷施 */
+const SUBTERRANEAN_ORGAN = /根茎|块茎|根际|菌棒|子实体/
+
+/** 适用器官按「作物形态 + 本条病害的受害部位」共同决定 */
+const partOrgansOf = (cropId, name, k) => {
+  const tag = `${name}|${k.join('|')}`
+  if (isRootIssue(name, k)) return ROOT_ORGAN_BY_CROP[cropId] || '根际与茎基部'
+  if (FRUIT_PATTERN.test(tag)) return organOf(cropId)
+  if (LEAF_PATTERN.test(tag)) return LEAF_ORGAN_BY_CROP[cropId] || '叶片与新梢'
+  return organOf(cropId)
+}
+
 /** 各病害类型的专业措辞池：菌/细菌/病毒/卵菌/生理性/虫害/螨/鳞翅目/线虫 */
 const TYPE_META = {
   '真菌病害': {
-    spread: '病菌以菌丝、分生孢子或菌核在病残体与土壤中越冬，借风雨、气流与农事操作传播',
+    // 越冬/传播措辞由 spreadOf() 按病原类群细分：白绢菌只写菌核、锈菌只写夏/冬孢子
+    spread: '病菌以菌丝及病残体上的繁殖体在田间越冬，借风雨、气流与农事操作传播',
     treat: [
       '按农药标签登记范围选用登记的杀菌剂（保护剂与内吸治疗剂轮换使用），严守安全间隔期',
       '发病初期及时喷施登记杀菌剂，重点覆盖病部与周围健康组织，7–10 天视病情复查一次',
@@ -42,7 +95,7 @@ const TYPE_META = {
     ],
     prev: [
       '冬季或空闲期清园，彻底清除病残体并集中处理，压低越冬菌源',
-      '雨季前喷施保护性药剂或矿物源制剂，重点保护新梢、花器与幼果等易感组织'
+      '雨季前按标签登记范围喷施保护性药剂或矿物源制剂，重点保护易感组织'
     ],
     note: '属真菌性侵染病害，可借病残体与风雨传播，防控以降湿、清园与发病初期用药为主'
   },
@@ -152,10 +205,44 @@ const TYPE_META = {
   }
 }
 
+/**
+ * 越冬/传播措辞按病原类群生成（第三轮复评 P0-2）：
+ * 不给白绢病菌写「分生孢子」，不给锈菌写「菌核」，不把三种繁殖体并列成万能模板。
+ */
+const spreadOf = (type, name, pathogen, k = []) => {
+  const tag = `${name}|${pathogen}`
+  if (/白绢|Sclerotium/i.test(tag)) return '病菌以菌核在土壤与病残体中越冬，菌丝自根茎或茎基部侵入，借带土种苗、农具与灌溉水扩散；该菌不产生分生孢子'
+  if (/锈病|Puccinia/i.test(tag)) return '锈菌以夏孢子或冬孢子在病残体、转主寄主上存活，随气流远距离传播，凉湿与通风不良条件利于萌发侵染'
+  if (type === '真菌病害' && isRootIssue(name, k)) return '病原以菌丝或厚垣孢子在土壤病残体、带土种苗中存活，自根际伤口或茎基部侵入，借灌溉水、农具与带土种苗扩散'
+  if (type === '真菌病害' && /炭疽|叶斑|褐斑|黑斑|灰霉|Colletotrichum|Cercospora|Alternaria/i.test(tag)) {
+    return '病菌以菌丝或分生孢子在病残体、种苗上越冬，借风雨飞溅与农事操作传播'
+  }
+  return TYPE_META[type]?.spread || ''
+}
+
+/** 保护性措施按作物器官与受害部位生成；根际病害改为排水/晾根/无病土，不做叶面喷施 */
+const protectPrevOf = (type, cropId, name, k) => {
+  if (type !== '真菌病害') return null
+  if (isRootIssue(name, k)) {
+    return '雨季前疏通排水沟并扒土晾根，避免大水漫灌；种苗与基质不带病土，根际处置按标签登记范围进行'
+  }
+  const organ = partOrgansOf(cropId, name, k)
+  if (SUBTERRANEAN_ORGAN.test(organ)) {
+    return cropId === 'shiitake'
+      ? '控制培养室温湿度与通风，菌棒彻底灭菌、接种工具消毒，发现污染菌棒及时隔离清除'
+      : '雨季前疏通沟渠、避免畦面积水，选用无病种茎/种薯并做好播前处理，按标签登记范围处理根际或种薯'
+  }
+  return `雨季前按标签登记范围喷施保护性药剂或矿物源制剂，重点保护${organ}等易感组织`
+}
+
+/** 鉴别要点：明确主征、事实表识别特征与非侵染性排查方向，避免同义反复 */
+const differentialOf = (k, features, crop) =>
+  `与同类近似病害鉴别：本条以${k[0]}为主征，${features[0]}；若仅见${k[3]}而无${k[0]}，应考虑${crop}的其它病害或非侵染性原因，不据此条直接用药。`
+
 /** 症状进展句池：注入专属关键词，按序号轮换避免雷同 */
 const SYM_TAIL = (name, k, i) => [
   [
-    `田间识别${name}时，${k[0]}与${k[1]}常在同一植株上先后出现`,
+    `田间识别${name}时，先确认${k[0]}，再核对是否伴生${k[3]}与${k[4]}，避免与缺素、药害混淆`,
     `随病情发展，${k[2]}更为明显，并逐步显现${k[3]}；${k[4]}可作为判断严重度的信号`
   ],
   [
@@ -173,14 +260,16 @@ const SYM_TAIL = (name, k, i) => [
 ][i % 4]
 
 /** 成因通用句池：含病害专属关键词与作物名 */
-const CAUSE_POOL = (name, k, crop, i) => [
+const CAUSE_POOL = (name, k, crop, i, rootIssue = false) => [
   [
     `田间出现${k[0]}后未及时清除病部，病源在株间持续累积`,
     `${crop}连作或种植密度过大，冠层通风透光差、湿度长期偏高`,
     `偏施氮肥、排水不畅使植株抗性下降，${name}易由点片转为普遍发生`
   ],
   [
-    `雨季连续降雨与叶面结露时间长，为${k[1]}的形成提供了条件`,
+    rootIssue
+      ? `雨季连续降雨与土壤含水量偏高，为根际侵染与${k[1]}发展提供条件`
+      : `雨季连续降雨与叶面结露时间长，为${k[1]}的形成提供了条件`,
     `土壤黏重、畦面低洼积水，根系活力下降后更易受害`,
     `带病种苗、未腐熟有机肥与未消毒农具是${name}远距离传入的主要途径`
   ],
@@ -263,24 +352,35 @@ const parse = () => {
 
     const meta = TYPE_META[type]
     const i = n
+    const rootIssue = isRootIssue(name, k)
+    const organs = partOrgansOf(cropId, name, k)
+    const prevBase = meta.prev.map((s) => (s.includes('重点保护') ? protectPrevOf(type, cropId, name, k) || s : s))
+    // 去掉重复的轮作建议；根际/忌连作药材改为长周期轮作表述，不写「2–3 年」这种与轮作年限冲突的数字
+    const hasRotation = prevBase.some((x) => x.includes('轮作'))
+    const rotationFallback = rootIssue
+      ? '定植前核查种苗与基质是否带病土，病穴换土或太阳能消毒后再种'
+      : '连片种植前核查种苗与土壤带虫/带菌情况，必要时更换地块'
+    const prevExtra = PREV_POOL(name, crop, i).map((s) => {
+      if (!s.includes('轮作')) return s
+      if (hasRotation) return rotationFallback
+      return rootIssue ? '与禾本科等非寄主作物实行长周期轮作（忌连作药材需更长间隔），选用无病种苗与洁净基质' : s
+    })
     const symptoms = [
       ...features,
       ...SYM_TAIL(name, k, i)
     ]
     const causes = [
-      meta.spread,
-      ...CAUSE_POOL(name, k, crop, i)
+      spreadOf(type, name, pathogen, k),
+      ...CAUSE_POOL(name, k, crop, i, rootIssue)
     ]
     const treatment = [
       meta.treat[i % meta.treat.length],
       ...TREAT_POOL(name, k, i),
       meta.treat[(i + 1) % meta.treat.length]
     ]
-    const prevention = [
-      ...meta.prev,
-      ...PREV_POOL(name, crop, i)
-    ]
-    const safetyNote = `${name}属${type}，严重度${SEV_LABEL[severity]}；${meta.note}。${
+    const prevention = [...prevBase, ...prevExtra]
+    // 严重度是图谱发生等级，不是实时风险评级；避免「严重度高发」这种混写
+    const safetyNote = `${name}属${type}，图谱发生等级：${SEV_LABEL[severity]}（非实时风险评级）；${meta.note}。${
       severity === 'high' || severity === 'critical'
         ? '连片发生或难以确诊时建议提交专家复核。'
         : '按常规田间管理即可，症状持续加重时再请农技人员确诊。'
@@ -290,16 +390,18 @@ const parse = () => {
       id, cropId, name, alias, type, severity, pathogen,
       // 第三轮复评：新增条目未经植保专家逐条审定，标记待审，不进入诊断候选与处方链路
       reviewStatus: 'pending_review',
+      reviewer: null,
+      sourceRefs: [],
+      organs,
+      differential: differentialOf(k, features, crop),
       symptomKeywords: k,
       symptoms,
       causes,
       treatment,
       prevention,
       safetyNote,
-      references: [
-        '《农作物病虫害防治手册》全国农业技术推广服务中心',
-        '云南省植保植检站公开技术资料 / 各作物栽培技术规程（整理汇编）'
-      ]
+      // 不列泛化书名充当已核实出处；逐条补齐来源原文/页码/URL 后再写进 references
+      references: ['待审定：本条目尚未逐条登记来源原文/页码/URL，暂不列具体参考文献']
     })
   }
   if (errors.length) {
@@ -315,12 +417,13 @@ const header = `/**
  *
  * 由 scripts/gen-disease-kb.mjs 依据 scripts/kb4-catalog.mjs 事实表生成，请勿手工编辑。
  * 与 diseases.js 同构，由 diseases.js 汇总导出，检索引擎与诊断链路无感知。
- * 资料来源：全国农业技术推广服务中心《农作物病虫害防治手册》、云南省植保植检站
- * 公开技术资料、各作物栽培技术规程（整理汇编，仅供参考）。
+ * 资料来源：每条的 sourceRefs / reviewer 目前为空，参考文献栏统一标注「待审定」，
+ * 不列泛化书名或汇编资料充当已核实出处；待逐条补齐来源原文/页码/URL 并由专家签署后再放行。
  *
- * 诚信口径：病原写到属/种或明确标注「非侵染性」；处置措施一律表述为
- * 「按农药标签登记范围选用登记药剂」，不写具体剂量，剂量与登记范围由
- * PESTICIDE_SAFETY 及当地农技部门把关。
+ * 诚信口径：病原写到属/种或明确标注「非侵染性」；越冬传播按病原类群、易感组织按作物器官
+ * 分别生成，不套用果树模板；处置措施一律表述为「按农药标签登记范围选用登记药剂」，
+ * 不写具体剂量，剂量与登记范围由 PESTICIDE_SAFETY 及当地农技部门把关；
+ * 未审定条目不进入诊断候选、病名合法性、诊断链 RAG 与处方证据。
  */
 
 `

@@ -1,0 +1,313 @@
+{
+  "generatedAt": "2026-12-23T12:56:13.374Z",
+  "base": "http://127.0.0.1:3000",
+  "rounds": 10,
+  "goldenLabel": "三七黑斑病",
+  "method": "评审只读账号 → /api/diagnose/submit → /api/diagnose/task/:id 真实链路逐轮实测",
+  "contract": "每轮 Top-1 必须为三七黑斑病；处方每条药剂的登记对象与 targetDisease 均须覆盖 Top-1；不得出现越证用药 violation",
+  "passed": 10,
+  "failed": 0,
+  "stable": true,
+  "top1MatchRate": 1,
+  "confusionMatrix": {
+    "labels": [
+      "三七黑斑病",
+      "三七炭疽病",
+      "三七疫病",
+      "其它"
+    ],
+    "rows": [
+      {
+        "actual": "三七黑斑病",
+        "predicted": [
+          10,
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  "rejectRate": 0,
+  "prescriptionViolationRate": 0,
+  "degradedRounds": 0,
+  "cacheHitRounds": 10,
+  "p50LatencyMs": 16033,
+  "referenceFromReport": {
+    "source": "云岭农诊_第三轮复评报告.md · P0-1",
+    "note": "报告记述：旧版（12/21）两次同示例均为三七黑斑病 92%；KB 扩容版（构建 index-D2VfJvOp.js）两次均为三七炭疽病 92% 且误开只标黑斑病的代森锰锌。此处仅作整改前后对照，报告文字不是本脚本的实测数据。"
+  },
+  "scopeNote": "仅针对站内单一金标准示例的可复现契约，不代表模型整体准确率；30 作物独立盲测与全量混淆矩阵请用 scripts/evaluate.mjs 加外部标注集，仓库不附带标注集，也不打印未经实测的准确率。",
+  "results": [
+    {
+      "round": 1,
+      "status": "done",
+      "top": "三七黑斑病",
+      "confidence": 0.92,
+      "gate": "proceed",
+      "chemicals": [
+        {
+          "chemical": "代森锰锌",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P1"
+        },
+        {
+          "chemical": "苯醚甲环唑",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P2"
+        }
+      ],
+      "mismatches": [],
+      "violations": [],
+      "targetMismatchBlocked": [],
+      "kbTopSource": null,
+      "usedFallback": false,
+      "templateCache": true,
+      "degradedText": false,
+      "latencyMs": 17039
+    },
+    {
+      "round": 2,
+      "status": "done",
+      "top": "三七黑斑病",
+      "confidence": 0.92,
+      "gate": "proceed",
+      "chemicals": [
+        {
+          "chemical": "代森锰锌",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P1"
+        },
+        {
+          "chemical": "苯醚甲环唑",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P2"
+        }
+      ],
+      "mismatches": [],
+      "violations": [],
+      "targetMismatchBlocked": [],
+      "kbTopSource": null,
+      "usedFallback": false,
+      "templateCache": true,
+      "degradedText": false,
+      "latencyMs": 16033
+    },
+    {
+      "round": 3,
+      "status": "done",
+      "top": "三七黑斑病",
+      "confidence": 0.92,
+      "gate": "proceed",
+      "chemicals": [
+        {
+          "chemical": "代森锰锌",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P1"
+        },
+        {
+          "chemical": "苯醚甲环唑",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P2"
+        }
+      ],
+      "mismatches": [],
+      "violations": [],
+      "targetMismatchBlocked": [],
+      "kbTopSource": null,
+      "usedFallback": false,
+      "templateCache": true,
+      "degradedText": false,
+      "latencyMs": 17043
+    },
+    {
+      "round": 4,
+      "status": "done",
+      "top": "三七黑斑病",
+      "confidence": 0.92,
+      "gate": "proceed",
+      "chemicals": [
+        {
+          "chemical": "代森锰锌",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P1"
+        },
+        {
+          "chemical": "苯醚甲环唑",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P2"
+        }
+      ],
+      "mismatches": [],
+      "violations": [],
+      "targetMismatchBlocked": [],
+      "kbTopSource": null,
+      "usedFallback": false,
+      "templateCache": true,
+      "degradedText": false,
+      "latencyMs": 16031
+    },
+    {
+      "round": 5,
+      "status": "done",
+      "top": "三七黑斑病",
+      "confidence": 0.92,
+      "gate": "proceed",
+      "chemicals": [
+        {
+          "chemical": "代森锰锌",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P1"
+        },
+        {
+          "chemical": "苯醚甲环唑",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P2"
+        }
+      ],
+      "mismatches": [],
+      "violations": [],
+      "targetMismatchBlocked": [],
+      "kbTopSource": null,
+      "usedFallback": false,
+      "templateCache": true,
+      "degradedText": false,
+      "latencyMs": 15029
+    },
+    {
+      "round": 6,
+      "status": "done",
+      "top": "三七黑斑病",
+      "confidence": 0.92,
+      "gate": "proceed",
+      "chemicals": [
+        {
+          "chemical": "代森锰锌",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P1"
+        },
+        {
+          "chemical": "苯醚甲环唑",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P2"
+        }
+      ],
+      "mismatches": [],
+      "violations": [],
+      "targetMismatchBlocked": [],
+      "kbTopSource": null,
+      "usedFallback": false,
+      "templateCache": true,
+      "degradedText": false,
+      "latencyMs": 19038
+    },
+    {
+      "round": 7,
+      "status": "done",
+      "top": "三七黑斑病",
+      "confidence": 0.92,
+      "gate": "proceed",
+      "chemicals": [
+        {
+          "chemical": "代森锰锌",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P1"
+        },
+        {
+          "chemical": "苯醚甲环唑",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P2"
+        }
+      ],
+      "mismatches": [],
+      "violations": [],
+      "targetMismatchBlocked": [],
+      "kbTopSource": null,
+      "usedFallback": false,
+      "templateCache": true,
+      "degradedText": false,
+      "latencyMs": 17028
+    },
+    {
+      "round": 8,
+      "status": "done",
+      "top": "三七黑斑病",
+      "confidence": 0.92,
+      "gate": "proceed",
+      "chemicals": [
+        {
+          "chemical": "代森锰锌",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P1"
+        },
+        {
+          "chemical": "苯醚甲环唑",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P2"
+        }
+      ],
+      "mismatches": [],
+      "violations": [],
+      "targetMismatchBlocked": [],
+      "kbTopSource": null,
+      "usedFallback": false,
+      "templateCache": true,
+      "degradedText": false,
+      "latencyMs": 12024
+    },
+    {
+      "round": 9,
+      "status": "done",
+      "top": "三七黑斑病",
+      "confidence": 0.92,
+      "gate": "proceed",
+      "chemicals": [
+        {
+          "chemical": "代森锰锌",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P1"
+        },
+        {
+          "chemical": "苯醚甲环唑",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P2"
+        }
+      ],
+      "mismatches": [],
+      "violations": [],
+      "targetMismatchBlocked": [],
+      "kbTopSource": null,
+      "usedFallback": false,
+      "templateCache": true,
+      "degradedText": false,
+      "latencyMs": 16031
+    },
+    {
+      "round": 10,
+      "status": "done",
+      "top": "三七黑斑病",
+      "confidence": 0.92,
+      "gate": "proceed",
+      "chemicals": [
+        {
+          "chemical": "代森锰锌",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P1"
+        },
+        {
+          "chemical": "苯醚甲环唑",
+          "targetDisease": "三七黑斑病",
+          "evidenceId": "P2"
+        }
+      ],
+      "mismatches": [],
+      "violations": [],
+      "targetMismatchBlocked": [],
+      "kbTopSource": null,
+      "usedFallback": false,
+      "templateCache": true,
+      "degradedText": false,
+      "latencyMs": 25043
+    }
+  ]
+}

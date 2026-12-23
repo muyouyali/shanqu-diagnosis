@@ -745,3 +745,70 @@ describe('气象降级护栏', () => {
     assert.match(src, /模拟示意 · 非实时/)
   })
 })
+
+// ==================== 第三轮复评 P0-2：待审条目内容诚信与农学适配 ====================
+describe('待审图谱条目的农学适配与审定留痕', () => {
+  const ext4 = DISEASES.filter((d) => String(d.id).startsWith('kb4-'))
+  const byName = (name) => ext4.find((d) => d.name === name)
+  const allText = (d) => [d.causes, d.prevention, d.treatment, d.symptoms, d.safetyNote].flat().join('|')
+
+  test('227 条待审条目字段齐全，审定人与来源均未伪造', () => {
+    assert.equal(ext4.length, 227)
+    for (const d of ext4) {
+      assert.equal(d.reviewStatus, 'pending_review')
+      assert.equal(d.reviewer, null, `${d.name} 不应有未签署的审定专家`)
+      assert.deepEqual(d.sourceRefs, [], `${d.name} 不应有未核实来源`)
+      assert.ok(d.organs && d.differential, `${d.name} 缺适用器官或鉴别要点`)
+      assert.ok(d.references.every((r) => r.includes('待审定')), `${d.name} 不应列泛化参考文献`)
+    }
+  })
+
+  test('清除跨作物模板句、风险等级混写与虚构来源', () => {
+    for (const d of ext4) {
+      const text = allText(d)
+      assert.ok(!text.includes('分生孢子或菌核'), `${d.name} 仍有万能越冬模板`)
+      assert.ok(!text.includes('严重度高发'), `${d.name} 仍混写发生等级与风险评级`)
+      assert.ok(!text.includes('《农作物病虫害防治手册》'), `${d.name} 仍列泛化书名`)
+      assert.ok(!text.includes('先后出现'), `${d.name} 仍有同义反复句`)
+      assert.ok(d.prevention.filter((s) => s.includes('轮作')).length <= 1, `${d.name} 轮作建议重复`)
+    }
+  })
+
+  test('报告点名条目：白绢病、锈病、茶树/咖啡根腐病不再张冠李戴', () => {
+    const white = byName('三七白绢病')
+    assert.match(white.causes[0], /菌核.*越冬/)
+    assert.match(white.causes[0], /不产生分生孢子/)
+    assert.match(white.prevention.join('|'), /扒土晾根/)
+    assert.ok(!white.prevention.join('|').includes('幼果'))
+
+    const rust = byName('三七锈病')
+    assert.match(rust.causes[0], /夏孢子|冬孢子/)
+    assert.ok(!rust.causes[0].includes('菌核'))
+    assert.equal(rust.organs, '叶片与茎')
+
+    for (const name of ['茶根腐病', '咖啡根腐病']) {
+      const d = byName(name)
+      assert.equal(d.organs, '根际与茎基部')
+      assert.ok(!d.prevention.join('|').includes('新梢、花器与幼果'), `${name} 仍套用果树模板`)
+      assert.match(d.prevention.join('|'), /扒土晾根/)
+    }
+  })
+
+  test('地下部位与食用菌不做叶面保护性喷施', () => {
+    for (const d of ext4) {
+      const protect = d.prevention.find((s) => s.includes('喷施保护性药剂')) || ''
+      assert.ok(!/根茎与茎基部|块茎与茎基部|菌棒|菌床/.test(protect), `${d.name} 部位与施药方式错配`)
+    }
+  })
+
+  test('金标准端到端验收脚本存在且写明契约与口径边界', async () => {
+    const fs = await import('node:fs')
+    const src = fs.readFileSync(new URL('../../scripts/verify-golden.mjs', import.meta.url), 'utf8')
+    const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+    assert.match(src, /const GOLDEN_LABEL = '三七黑斑病'/)
+    assert.match(src, /pesticideTargetsDisease/)
+    assert.match(src, /confusionMatrix/)
+    assert.match(src, /scopeNote/)
+    assert.equal(pkg.scripts['verify:golden'], 'node scripts/verify-golden.mjs')
+  })
+})

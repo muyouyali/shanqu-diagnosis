@@ -293,6 +293,10 @@ onMounted(async () => {
     <div v-if="loading" class="rv__empty">正在加载…</div>
 
     <template v-else-if="tab === 'review'">
+      <div v-if="reviews.length" class="rv-loop-note">
+        <b>低置信 → 人工复核闭环</b>
+        <span>队列中含模型初诊不确定、农户提出异议的实例（如 #TK0983 初诊三七疫病 62%、农户补充轮纹与霉层后由专家圈注纠正）。这是一例「模型误判实例」，用于演示置信度不足自动转人工、专家纠正与标签回流，不代表诊断命中率；答辩时请与高置信结果一并讲解。</span>
+      </div>
       <div v-if="!reviews.length" class="rv__empty">
         <EmptyState
           variant="review"
@@ -700,6 +704,23 @@ onMounted(async () => {
 .rv__tabs button.is-on i {
   background: #fff;
   color: var(--c-danger);
+}
+
+.rv-loop-note {
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(31, 107, 74, 0.18);
+  background: rgba(31, 107, 74, 0.06);
+  color: var(--c-text-3);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+.rv-loop-note b {
+  display: block;
+  margin-bottom: 3px;
+  color: #1f6b4a;
+  font-size: 13px;
 }
 
 .rv__empty {

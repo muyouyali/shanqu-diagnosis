@@ -189,6 +189,12 @@ export interface Disease {
   references: string[]
   /** 待专家审定的图谱扩充条目标记，不进入诊断与处方链路 */
   reviewStatus?: 'pending_review' | 'verified'
+  /** 审定留痕：逐条审定前为空/未签署 */
+  reviewer?: string | null
+  sourceRefs?: string[]
+  /** 适用作物器官与鉴别要点（待审图文档案字段） */
+  organs?: string
+  differential?: string
 }
 
 export interface DiagnosisResultItem {
