@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" role="img" aria-label="症状示意图 93">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f9f3e6"/><stop offset="1" stop-color="#ecdec3"/>
+    </linearGradient>
+    <linearGradient id="organFill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cbbd82"/><stop offset="1" stop-color="#a3955c"/>
+    </linearGradient>
+    <radialGradient id="soft" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".45"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(-2)">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#79663a" stroke-width=".5" opacity=".13"/>
+    </pattern>
+    <clipPath id="organClip"><path d="M 120 36 C 172 36, 200 78, 198 128 C 196 178, 162 204, 120 204 C 78 204, 44 178, 42 128 C 40 78, 68 36, 120 36 Z"/></clipPath>
+  </defs>
+  <rect width="240" height="240" fill="url(#bg)"/>
+  <rect width="240" height="240" fill="url(#grid)"/>
+  <circle cx="181.7" cy="27" r="110" fill="url(#soft)"/>
+  <rect x="6" y="6" width="228" height="228" rx="12" fill="none" stroke="#79663a" stroke-width="1" opacity=".28"/>
+  <g clip-path="url(#organClip)">
+    <path d="M 120 36 C 172 36, 200 78, 198 128 C 196 178, 162 204, 120 204 C 78 204, 44 178, 42 128 C 40 78, 68 36, 120 36 Z" fill="url(#organFill)"/>
+    <path d="M 120 40 Q 132 26 148 24" fill="none" stroke="#79663a" stroke-width="4" stroke-linecap="round"/>
+    <path d="M 142 26 q 16 -10 26 -4 q -8 14 -26 10 Z" fill="#cbbd82" opacity=".85"/>
+    <path d="M 120 44 Q 122 120 120 200" fill="none" stroke="#79663a" stroke-width="1.2" opacity=".3"/>
+    <ellipse cx="95.1" cy="71.4" rx="16.4" ry="14.1" fill="none" stroke="#8a5830" stroke-width="2.2" opacity="0.75"/>
+        <circle cx="95.1" cy="71.4" r="12.6" fill="#8a5830" opacity=".72"/>
+        <circle cx="91.3" cy="67.6" r="5" fill="#f5ead0" opacity="0.8"/>
+      <ellipse cx="110.3" cy="107.9" rx="13.9" ry="12" fill="none" stroke="#8a5830" stroke-width="2.2" opacity="0.75"/>
+        <circle cx="110.3" cy="107.9" r="10.7" fill="#8a5830" opacity=".72"/>
+        <circle cx="107.1" cy="104.7" r="4.3" fill="#f5ead0" opacity="0.8"/>
+      <ellipse cx="139.4" cy="96.3" rx="14.4" ry="12.4" fill="none" stroke="#8a5830" stroke-width="2.2" opacity="0.75"/>
+        <circle cx="139.4" cy="96.3" r="11.1" fill="#8a5830" opacity=".72"/>
+        <circle cx="136.1" cy="93" r="4.4" fill="#f5ead0" opacity="0.8"/>
+      <ellipse cx="145.6" cy="87.8" rx="15.2" ry="13.1" fill="none" stroke="#8a5830" stroke-width="2.2" opacity="0.75"/>
+        <circle cx="145.6" cy="87.8" r="11.7" fill="#8a5830" opacity=".72"/>
+        <circle cx="142.1" cy="84.3" r="4.7" fill="#f5ead0" opacity="0.8"/>
+      <ellipse cx="78.7" cy="182.3" rx="11.4" ry="9.8" fill="none" stroke="#8a5830" stroke-width="2.2" opacity="0.75"/>
+        <circle cx="78.7" cy="182.3" r="8.8" fill="#8a5830" opacity=".72"/>
+        <circle cx="76.1" cy="179.7" r="3.5" fill="#f5ead0" opacity="0.8"/>
+      <ellipse cx="163.6" cy="88.3" rx="14.6" ry="12.5" fill="none" stroke="#8a5830" stroke-width="2.2" opacity="0.75"/>
+        <circle cx="163.6" cy="88.3" r="11.2" fill="#8a5830" opacity=".72"/>
+        <circle cx="160.2" cy="84.9" r="4.5" fill="#f5ead0" opacity="0.8"/>
+      <ellipse cx="94.5" cy="182.4" rx="15.6" ry="13.4" fill="none" stroke="#8a5830" stroke-width="2.2" opacity="0.75"/>
+        <circle cx="94.5" cy="182.4" r="12" fill="#8a5830" opacity=".72"/>
+        <circle cx="90.9" cy="178.8" r="4.8" fill="#f5ead0" opacity="0.8"/>
+  </g>
+  <path d="M 120 36 C 172 36, 200 78, 198 128 C 196 178, 162 204, 120 204 C 78 204, 44 178, 42 128 C 40 78, 68 36, 120 36 Z" fill="none" stroke="#79663a" stroke-width="2" opacity=".8"/>
+  <!-- 图版编号与标注引线：示意性质，不冒充实拍照片 -->
+  <rect x="16" y="16" width="58" height="17" rx="4" fill="#c39a5a" opacity=".9"/>
+  <text x="22" y="28" font-family="Arial, Helvetica, sans-serif" font-size="9" font-weight="bold" letter-spacing="1" fill="#ffffff">FIG.93</text>
+  <circle cx="189" cy="170.4" r="3.4" fill="#ffffff" stroke="#c39a5a" stroke-width="1.6"/>
+  <path d="M 189 170.4 L 199 154.4 L 223 154.4" fill="none" stroke="#c39a5a" stroke-width="1.2" opacity=".8"/>
+  <text x="187" y="228" font-family="Arial, Helvetica, sans-serif" font-size="8" letter-spacing="1.4" fill="#79663a" opacity=".75">SYMPTOM SKETCH · NOT A PHOTO</text>
+</svg>

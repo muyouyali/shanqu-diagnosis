@@ -5,7 +5,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import AssetNotice from '@/components/AssetNotice.vue'
 import api from '@/api'
 import { cropImageOf } from '@/data/cropImages'
-import { diseaseImageOf } from '@/data/diseaseImages'
+import { diseaseImageOf, diseaseIllustrationOf } from '@/data/diseaseImages'
 import { diseaseVideosOf } from '@/data/diseaseVideos'
 import { KB_STATIC } from '@/data/crops-static'
 
@@ -18,10 +18,14 @@ const speaking = ref(false)
 const cropLabel = ref('')
 const cropEmoji = ref('')
 const cropName = computed(() => cropLabel.value)
-/** 病害症状实拍图（优先），回退到作物实拍图 */
+/** 病害症状实拍图（优先）→ 该病害独立的症状示意图 → 作物实拍图 */
 const symptomPhoto = computed(() => diseaseImageOf(route.params.diseaseId as string) || '')
+const illustrationPhoto = computed(() => diseaseIllustrationOf(route.params.diseaseId as string) || '')
 const cropPhoto = computed(() => cropImageOf(cropEmoji.value, cropLabel.value) || '')
-const heroPhoto = computed(() => symptomPhoto.value || cropPhoto.value)
+const heroPhoto = computed(() => symptomPhoto.value || illustrationPhoto.value || cropPhoto.value)
+const photoKind = computed<'symptom' | 'illustration' | 'crop'>(() =>
+  symptomPhoto.value ? 'symptom' : illustrationPhoto.value ? 'illustration' : 'crop'
+)
 /** 相关视频（B 站，人工筛选植物病害讲解） */
 const videos = computed(() => diseaseVideosOf(route.params.diseaseId as string))
 const mainVideo = computed(() => videos.value[0] || null)
@@ -32,17 +36,19 @@ const douyinSearch = computed(() => `https://www.douyin.com/search/${encodeURICo
 const fmtPlay = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(1)}万` : String(n))
 /** 症状要点（图上标注 2 条，便于对照拍摄） */
 const symptomHints = computed(() => (disease.value?.symptomKeywords || []).slice(0, 3))
-/** 无症状实拍图时回退作物图，标题与提示必须如实说明，不能冒充症状图 */
-const photoCaption = computed(() =>
-  symptomPhoto.value
-    ? `${disease.value?.name || ''} · 症状实拍参考`
-    : `${cropName.value || '该作物'} · 作物实拍（暂无该病害症状实拍图）`
-)
-const photoHint = computed(() =>
-  symptomPhoto.value
-    ? `拍摄时重点对焦：${symptomHints.value.join(' / ') || '叶片正反面病斑'}`
-    : `以下仅为作物实拍，不作为症状对照图；具体症状与识别要点见下方文字说明`
-)
+/** 实拍 / 示意图 / 作物图三种口径必须如实说明，不能互相冒充 */
+const photoCaption = computed(() => {
+  const name = disease.value?.name || ''
+  if (photoKind.value === 'symptom') return `${name} · 症状实拍参考`
+  if (photoKind.value === 'illustration') return `${name} · 症状示意图（非实拍）`
+  return `${cropName.value || '该作物'} · 作物实拍（暂无该病害症状实拍图）`
+})
+const photoHint = computed(() => {
+  if (photoKind.value === 'symptom') return `拍摄时重点对焦：${symptomHints.value.join(' / ') || '叶片正反面病斑'}`
+  if (photoKind.value === 'illustration')
+    return `按病害类型与识别要点自动绘制，每条病害单独成图，仅供形态参考，不作为实拍对照图`
+  return `以下仅为作物实拍，不作为症状对照图；具体症状与识别要点见下方文字说明`
+})
 /** 条目适用范围：直接取知识库作物的产区列表，不虚构审核者/更新时间 */
 const cropInfo = computed(() => KB_STATIC.find((c) => c.name === cropLabel.value) || null)
 const regionText = computed(() => {
@@ -188,7 +194,7 @@ const broadcast = () => {
         </div>
         <div v-else-if="heroPhoto" class="photo-card">
           <div class="photo-card__frame">
-            <img :src="heroPhoto" :alt="disease.name" class="photo-card__img" />
+            <img :src="heroPhoto" :alt="photoCaption" class="photo-card__img" :class="{ 'is-illustration': photoKind === 'illustration' }" />
           </div>
           <div class="photo-card__shade" />
           <div class="photo-card__caption">
@@ -560,6 +566,16 @@ const broadcast = () => {
   aspect-ratio: 4 / 3;
   object-fit: cover;
   display: block;
+}
+
+/* 方形症状示意图完整显示，不按 4:3 裁切 */
+.photo-card__img.is-illustration {
+  width: auto;
+  max-width: 100%;
+  max-height: 300px;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  border-radius: 10px;
 }
 
 .photo-card__shade {

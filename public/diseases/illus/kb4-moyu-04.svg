@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" role="img" aria-label="症状示意图 80">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f9f8ec"/><stop offset="1" stop-color="#ebedce"/>
+    </linearGradient>
+    <linearGradient id="organFill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#bccb76"/><stop offset="1" stop-color="#8baa55"/>
+    </linearGradient>
+    <radialGradient id="soft" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".45"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(2.9)">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#5a7d34" stroke-width=".5" opacity=".13"/>
+    </pattern>
+    <clipPath id="organClip"><path d="M 120 36 C 172 36, 200 78, 198 128 C 196 178, 162 204, 120 204 C 78 204, 44 178, 42 128 C 40 78, 68 36, 120 36 Z"/></clipPath>
+  </defs>
+  <rect width="240" height="240" fill="url(#bg)"/>
+  <rect width="240" height="240" fill="url(#grid)"/>
+  <circle cx="195.2" cy="153.3" r="110" fill="url(#soft)"/>
+  <rect x="6" y="6" width="228" height="228" rx="12" fill="none" stroke="#5a7d34" stroke-width="1" opacity=".28"/>
+  <g clip-path="url(#organClip)">
+    <path d="M 120 36 C 172 36, 200 78, 198 128 C 196 178, 162 204, 120 204 C 78 204, 44 178, 42 128 C 40 78, 68 36, 120 36 Z" fill="url(#organFill)"/>
+    <path d="M 120 40 Q 132 26 148 24" fill="none" stroke="#5a7d34" stroke-width="4" stroke-linecap="round"/>
+    <path d="M 142 26 q 16 -10 26 -4 q -8 14 -26 10 Z" fill="#bccb76" opacity=".85"/>
+    <path d="M 120 44 Q 122 120 120 200" fill="none" stroke="#5a7d34" stroke-width="1.2" opacity=".3"/>
+    <polygon points="162.1,120.1 174.8,117.1 177.3,130.1 165.9,132.1" fill="#f6ec9e" opacity="0.7"/>
+      <polygon points="146.2,140.7 167.2,137.7 171.5,157.4 152.5,160.7" fill="#e0c832" opacity="0.5"/>
+      <polygon points="148.8,169.3 166.3,166.3 169.8,183.3 154.1,186.1" fill="#e0c832" opacity="0.7"/>
+      <polygon points="63.8,60.8 75.5,57.8 77.8,75.8 67.3,78.8" fill="#f6ec9e" opacity="0.7"/>
+      <polygon points="60.2,173.9 81.1,170.9 85.3,187.5 66.4,190.3" fill="#e0c832" opacity="0.7"/>
+      <polygon points="128.3,66.8 151.5,63.8 156.1,76.5 135.3,78.4" fill="#e0c832" opacity="0.8"/>
+      <polygon points="130.8,125.5 145.3,122.5 148.2,140.8 135.2,143.9" fill="#f6ec9e" opacity="0.7"/>
+      <polygon points="148.1,133 172.8,130 177.8,148.1 155.5,151.2" fill="#e0c832" opacity="0.6"/>
+      <polygon points="95,122.5 115,119.5 119,133.2 101,135.3" fill="#e0c832" opacity="0.5"/>
+      <polygon points="98.4,165.7 115.9,162.7 119.4,177.9 103.7,180.3" fill="#f6ec9e" opacity="0.6"/>
+      <polygon points="90.5,96.9 108,93.9 111.5,109.2 95.8,111.7" fill="#e0c832" opacity="0.8"/>
+      <path d="M 61 73.6 q 30 -12 60 6" fill="none" stroke="#5a7d34" stroke-width="1.6" opacity=".5"/>
+  </g>
+  <path d="M 120 36 C 172 36, 200 78, 198 128 C 196 178, 162 204, 120 204 C 78 204, 44 178, 42 128 C 40 78, 68 36, 120 36 Z" fill="none" stroke="#5a7d34" stroke-width="2" opacity=".8"/>
+  <!-- 图版编号与标注引线：示意性质，不冒充实拍照片 -->
+  <rect x="16" y="16" width="58" height="17" rx="4" fill="#9dad3e" opacity=".9"/>
+  <text x="22" y="28" font-family="Arial, Helvetica, sans-serif" font-size="9" font-weight="bold" letter-spacing="1" fill="#ffffff">FIG.80</text>
+  <circle cx="172.2" cy="182.7" r="3.4" fill="#ffffff" stroke="#9dad3e" stroke-width="1.6"/>
+  <path d="M 172.2 182.7 L 182.2 166.7 L 206.2 166.7" fill="none" stroke="#9dad3e" stroke-width="1.2" opacity=".8"/>
+  <text x="170.2" y="228" font-family="Arial, Helvetica, sans-serif" font-size="8" letter-spacing="1.4" fill="#5a7d34" opacity=".75">SYMPTOM SKETCH · NOT A PHOTO</text>
+</svg>

@@ -234,11 +234,16 @@ watch(() => store.selectedCropId, load)
         <div v-if="photoOf(d.id)" class="disease-card__media">
           <img
             :src="photoOf(d.id)!.url"
-            :alt="photoOf(d.id)!.isSymptom ? `${d.name}典型症状实拍` : `${currentCrop?.name || '该作物'}作物实拍（暂无${d.name}症状实拍图）`"
+            :alt="photoOf(d.id)!.kind === 'symptom' ? `${d.name}典型症状实拍` : `${d.name}症状示意图（非实拍）`"
             class="disease-card__thumb"
+            :class="{ 'is-illustration': photoOf(d.id)!.kind === 'illustration' }"
             loading="lazy"
           />
-          <span v-if="!photoOf(d.id)!.isSymptom" class="disease-card__thumb-tag">作物实拍</span>
+          <span
+            v-if="photoOf(d.id)!.kind !== 'symptom'"
+            class="disease-card__thumb-tag"
+            :title="photoOf(d.id)!.kind === 'illustration' ? '按病害类型与症状要点自动绘制的示意图，非实拍照片' : '该作物实拍，非症状对照图'"
+          >{{ photoOf(d.id)!.kind === 'illustration' ? '症状示意' : '作物实拍' }}</span>
         </div>
         <div class="disease-card__body">
           <div class="disease-card__top">

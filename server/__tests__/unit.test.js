@@ -525,3 +525,40 @@ describe('病害图谱扩充包 v4（每作物病害充足 + 诚信口径）', (
     assert.equal(checked, 30)
   })
 })
+
+// ==================== 病害配图唯一性与诚信标注 ====================
+describe('病害配图：全部唯一 + 诚信标注', () => {
+  test('301 条病害各有独立配图，228 张示意图内容两两不同', async () => {
+    const fs = await import('node:fs')
+    const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
+    const photoSrc = read('../../src/data/diseaseImages.ts')
+    const body = photoSrc.slice(photoSrc.indexOf('new Set(['), photoSrc.indexOf('])', photoSrc.indexOf('new Set([')))
+    const photoIds = new Set([...body.matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]))
+    const illSrc = read('../../src/data/diseaseIllustrationIds.ts')
+    const illIds = new Set([...illSrc.matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]))
+    assert.equal(DISEASES.length, 301)
+    assert.equal(photoIds.size, 73)
+    assert.equal(illIds.size, 228)
+    for (const d of DISEASES) {
+      assert.ok(photoIds.has(d.id) !== illIds.has(d.id), `${d.name}(${d.id}) 配图来源应唯一且存在`)
+    }
+    const dir = new URL('../../public/diseases/illus/', import.meta.url)
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.svg'))
+    assert.equal(files.length, illIds.size, '示意图文件数应与清单一致')
+    const contents = files.map((f) => fs.readFileSync(new URL(f, dir), 'utf8'))
+    assert.equal(new Set(contents).size, files.length, '出现内容重复的示意图')
+    for (let i = 0; i < files.length; i++) {
+      assert.match(contents[i], /^<svg[\s\S]*<\/svg>\s*$/, `${files[i]} 不是完整 SVG`)
+      assert.ok(illIds.has(files[i].replace('.svg', '')), `${files[i]} 不在清单中`)
+    }
+  })
+
+  test('示意图明确标注非实拍，列表与详情页均标注「症状示意」', async () => {
+    const fs = await import('node:fs')
+    const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
+    assert.match(read('../../public/diseases/illus/kb4-pepper-01.svg'), /NOT A PHOTO/)
+    assert.match(read('../../src/views/Knowledge.vue'), /症状示意/)
+    assert.match(read('../../src/views/DiseaseDetail.vue'), /症状示意图（非实拍）/)
+    assert.match(read('../../src/components/AssetNotice.vue'), /不冒充实拍照片/)
+  })
+})
