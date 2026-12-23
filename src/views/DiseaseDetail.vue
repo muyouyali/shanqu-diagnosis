@@ -32,6 +32,17 @@ const douyinSearch = computed(() => `https://www.douyin.com/search/${encodeURICo
 const fmtPlay = (n: number) => (n >= 10000 ? `${(n / 10000).toFixed(1)}万` : String(n))
 /** 症状要点（图上标注 2 条，便于对照拍摄） */
 const symptomHints = computed(() => (disease.value?.symptomKeywords || []).slice(0, 3))
+/** 无症状实拍图时回退作物图，标题与提示必须如实说明，不能冒充症状图 */
+const photoCaption = computed(() =>
+  symptomPhoto.value
+    ? `${disease.value?.name || ''} · 症状实拍参考`
+    : `${cropName.value || '该作物'} · 作物实拍（暂无该病害症状实拍图）`
+)
+const photoHint = computed(() =>
+  symptomPhoto.value
+    ? `拍摄时重点对焦：${symptomHints.value.join(' / ') || '叶片正反面病斑'}`
+    : `以下仅为作物实拍，不作为症状对照图；具体症状与识别要点见下方文字说明`
+)
 /** 条目适用范围：直接取知识库作物的产区列表，不虚构审核者/更新时间 */
 const cropInfo = computed(() => KB_STATIC.find((c) => c.name === cropLabel.value) || null)
 const regionText = computed(() => {
@@ -181,8 +192,8 @@ const broadcast = () => {
           </div>
           <div class="photo-card__shade" />
           <div class="photo-card__caption">
-            <strong>{{ disease.name }} · 症状实拍参考</strong>
-            <span>拍摄时重点对焦：{{ symptomHints.join(' / ') || '叶片正反面病斑' }}</span>
+            <strong>{{ photoCaption }}</strong>
+            <span>{{ photoHint }}</span>
           </div>
         </div>
         <div v-if="!mainVideo" class="video-card__links video-card__links--solo">

@@ -27,7 +27,7 @@ const store = useAppStore()
 const alert = ref<AlertResponse | null>(null)
 const loadingAlert = ref(true)
 /** 知识库规模（与登录页、病害图谱共用后端统计，避免各处数字对不上） */
-const kbStat = ref({ crops: 30, diseases: 74, docs: 265, regions: 187 })
+const kbStat = ref({ crops: 30, diseases: 301, docs: 492, regions: 187 })
 /** 7 天处置计划的今日待办（到期提醒），未登录/无计划时静默不展示 */
 const careToday = ref<CareTodayItem[]>([])
 /** 地图选中的地区/作物：与预防建议共用同一份状态，避免两处地名不一致 */

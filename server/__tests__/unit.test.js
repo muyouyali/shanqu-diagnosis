@@ -459,3 +459,69 @@ describe('州市农情知识库', () => {
     assert.ok(hits[0].excerpt.includes('辣椒'))
   })
 })
+
+// ==================== 作物病害图谱扩充包 v4 ====================
+describe('病害图谱扩充包 v4（每作物病害充足 + 诚信口径）', () => {
+  test('全库 301 条病害，30 种作物每种不少于 8 条', () => {
+    const perCrop = {}
+    for (const d of DISEASES) perCrop[d.cropId] = (perCrop[d.cropId] || 0) + 1
+    assert.equal(CROPS.length, 30)
+    assert.equal(DISEASES.length, 301)
+    for (const c of CROPS) {
+      assert.ok(perCrop[c.id] >= 8, `${c.name} 仅 ${perCrop[c.id] || 0} 条病害`)
+    }
+    const ids = new Set(DISEASES.map((d) => d.id))
+    const names = new Set(DISEASES.map((d) => d.name))
+    assert.equal(ids.size, DISEASES.length, '病害 id 不得重复')
+    assert.equal(names.size, DISEASES.length, '病害名不得重复')
+  })
+
+  test('全库字段齐全，v4 条目症状/成因/处置/预防各 4 条且关键词 5 个', () => {
+    for (const d of DISEASES) {
+      for (const key of ['id', 'cropId', 'name', 'alias', 'type', 'severity', 'pathogen', 'safetyNote']) {
+        assert.ok(d[key] !== undefined && d[key] !== '', `病害 ${d.id} 缺 ${key}`)
+      }
+      for (const key of ['symptomKeywords', 'symptoms', 'causes', 'treatment', 'prevention']) {
+        assert.ok(Array.isArray(d[key]) && d[key].length > 0, `${d.name} 的 ${key} 为空`)
+      }
+      assert.ok(Array.isArray(d.references) && d.references.length >= 1, `${d.name} 缺参考资料`)
+    }
+    for (const d of DISEASES.filter((x) => x.id.startsWith('kb4-'))) {
+      assert.equal(d.symptomKeywords.length, 5, `${d.name} 症状关键词应为 5 个`)
+      for (const key of ['symptoms', 'causes', 'treatment', 'prevention']) {
+        assert.equal(d[key].length, 4, `${d.name} 的 ${key} 应为 4 条`)
+      }
+    }
+  })
+
+  test('诚信口径：不写具体剂量，生理性病害标注非侵染性，虫害类不误用杀菌剂', () => {
+    const ext = DISEASES.filter((d) => d.id.startsWith('kb4-'))
+    assert.equal(ext.length, 227)
+    const dose = /\d+\s*(倍液|ml|g\/L|克\/亩|毫升)/
+    for (const d of ext) {
+      const text = [...d.treatment, ...d.causes, ...d.prevention].join(' ')
+      assert.ok(!dose.test(text), `${d.name} 出现具体剂量：${text.match(dose)?.[0]}`)
+      if (d.type === '生理性病害') assert.match(d.pathogen, /^非侵染性/, `${d.name} 未标注非侵染性`)
+      if (d.type.includes('虫害')) assert.ok(!d.treatment.join('').includes('杀菌剂'), `${d.name} 虫害误用杀菌剂`)
+      assert.match(d.safetyNote, /农药标签登记范围/, `${d.name} 缺用药免责声明`)
+    }
+  })
+
+  test('新增条目可被 RAG 检索与静态兜底计数同步', async () => {
+    const fs = await import('node:fs')
+    const hits = retrieve('辣椒青枯病 维管束褐变 细菌溢脓', { cropId: 'pepper', topK: 3 })
+    assert.ok(hits.some((h) => h.disease.id === 'kb4-pepper-01'), '扩充条目应能被检索命中')
+    // 静态兜底（无后端时）作物标签的病害数必须与知识库一致
+    const src = fs.readFileSync(new URL('../../src/data/crops-static.ts', import.meta.url), 'utf8')
+    let checked = 0
+    for (const c of CROPS) {
+      const i = src.indexOf(`"id":"${c.id}"`)
+      assert.ok(i > 0, `静态兜底缺 ${c.name}`)
+      const m = /"diseaseCount":(\d+)/.exec(src.slice(i, i + 1200))
+      const want = DISEASES.filter((d) => d.cropId === c.id).length
+      assert.equal(Number(m?.[1]), want, `${c.name} 静态病害数与知识库不一致`)
+      checked++
+    }
+    assert.equal(checked, 30)
+  })
+})

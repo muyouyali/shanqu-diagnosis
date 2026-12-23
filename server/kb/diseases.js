@@ -1,6 +1,7 @@
 import { CROPS_EXT, DISEASES_EXT, PESTICIDE_SAFETY_EXT } from './diseases-ext.js'
 import { CROPS_EXT2, DISEASES_EXT2, PESTICIDE_SAFETY_EXT2 } from './diseases-ext2.js'
 import { CROPS_EXT3, DISEASES_EXT3, PESTICIDE_SAFETY_EXT3 } from './diseases-ext3.js'
+import { DISEASES_EXT4 } from './diseases-ext4.js'
 
 /**
  * 云南山地特色作物病害知识库
@@ -84,6 +85,7 @@ export const DISEASES = [
   ...DISEASES_EXT,
   ...DISEASES_EXT2,
   ...DISEASES_EXT3,
+  ...DISEASES_EXT4,
   // ==================== 三七 ====================
   {
     id: 'sq-root-rot',
