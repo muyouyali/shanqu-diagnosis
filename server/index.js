@@ -2887,6 +2887,8 @@ const computeAlert = (stats, days, region) => {
     demoExcluded: stats.demoCount || 0,
     ruleVersion: ALERT_RULE_VERSION,
     source: '真实诊断记录（已排除示例/演示数据）',
+    // 赛事演示环境口径透明：说明样本来源，不把演示库样例说成田间实时上报
+    sampleNote: '演示环境说明：样本来自演示库内置的模拟真实诊断数据（批次 2026.12-realcase-r1），非田间实时上报；示例病叶与演示数据已按口径排除，预警规则与正式运行一致。',
     updatedAt: new Date().toISOString()
   }
 

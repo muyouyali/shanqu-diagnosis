@@ -389,3 +389,31 @@ describe('孤儿处置计划清理（首页今日待办死链防护）', () => {
     assert.equal(pruneOrphanCarePlans({ records: [], carePlans: undefined }), 0, '无计划集合不应报错')
   })
 })
+
+// ==================== 区域统计分层：精确到州市，样本不足回退同省 ====================
+describe('区域统计分层回退', () => {
+  test('所选州市样本充足时单独成池，不混入同省其它州市', async () => {
+    const { inRegion, REGION_MIN_SAMPLES } = await import('../store.js')
+    const list = [
+      ...Array.from({ length: 12 }, (_, i) => ({ id: i, region: '文山市' })),
+      ...Array.from({ length: 12 }, (_, i) => ({ id: 100 + i, region: '昆明市' }))
+    ]
+    const got = inRegion(list, '文山市', list)
+    assert.equal(got.length, 12)
+    assert.ok(got.every((r) => r.region === '文山市'), '同省其它州市不得混入')
+    assert.ok(REGION_MIN_SAMPLES >= 3)
+  })
+
+  test('州市样本不足时回退同省，同省也无数据时回退全量', async () => {
+    const { inRegion } = await import('../store.js')
+    const list = [
+      { id: 1, region: '文山市' },
+      { id: 2, region: '昆明市' },
+      { id: 3, region: '赤峰市' }
+    ]
+    const got = inRegion(list, '文山市', list)
+    assert.deepEqual(got.map((r) => r.id), [1, 2], '应回退到同省 2 条')
+    assert.equal(inRegion([], '文山市', [{ id: 9, region: '丽江市' }]).length, 1, '时段内为空时用全量同省')
+    assert.equal(inRegion(list, '不存在的地区', list).length, 3, '无匹配时回退全局')
+  })
+})

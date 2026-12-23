@@ -317,7 +317,7 @@ onBeforeUnmount(() => {
         <div class="hint-box hint-box--warn">
           <AppIcon name="alert" :size="13" />
           <span>
-            演示数据标记为 isDemo，与真实诊断记录区分存储。演示专家账号为只读，重置/清空等运维操作仅管理员可执行。
+            演示库按 source 口径（live / demo / example）与 seedBatch 批次区分真实链路样例与演示数据。演示专家账号为只读，重置/清空等运维操作仅管理员可执行。
           </span>
         </div>
       </div>
@@ -327,7 +327,7 @@ onBeforeUnmount(() => {
     :open="resetOpen"
     title="重置演示数据"
     description="将恢复为初始的多样化模拟诊断记录，当前演示记录会被覆盖。"
-    :impact="['仅影响标记为 isDemo 的演示数据', '真实诊断记录、知识库与账号数据不受影响', '操作将写入管理审计日志']"
+    :impact="['恢复演示库模板：诊断记录、工单、咨询、作物提交与闭环样例', '内置真实链路样例按启动时间轴对齐到最近 14 天，知识库与账号数据不受影响', '操作将写入管理审计日志']"
     confirm-text="确认重置"
     :busy="resetting"
     @confirm="resetDemo"

@@ -18,6 +18,7 @@ const props = defineProps<{
     analysis: string
     actions: string[]
     stats?: { total: number; days: number; escalatedRate: number }
+    evidence?: { sampleNote?: string }
   } | null
 }>()
 
@@ -46,7 +47,8 @@ watch(
     if (!v) return
     stats.value = null
     try {
-      stats.value = await api.stats({ days: props.alert?.stats?.days || 14 })
+      // 与预警范围保持一致：排行/区域分布/质量指标都取同一地区口径，避免标题与数据对不上
+      stats.value = await api.stats({ days: props.alert?.stats?.days || 14, region: store.region })
     } catch {
       /* 详情数据失败不阻断 */
     }
@@ -140,7 +142,7 @@ const maxCount = () => Math.max(1, ...(stats.value?.topDiseases || []).map((d) =
           <!-- 质量指标 -->
           <div v-if="stats" class="amodal__kpis">
             <div class="kpi">
-              <span class="kpi__v num-anim">{{ stats.avgConfidence || '--' }}%</span>
+              <span class="kpi__v num-anim">{{ stats.avgConfidence ? Math.round(stats.avgConfidence * 100) + '%' : '—' }}</span>
               <span class="kpi__k">平均模型把握度</span>
             </div>
             <div class="kpi">
@@ -156,6 +158,7 @@ const maxCount = () => Math.max(1, ...(stats.value?.topDiseases || []).map((d) =
           <p class="amodal__foot">
             预警由多 Agent 诊断数据聚合分析生成，AI 模式下包含模型研判结论
           </p>
+          <p v-if="alert.evidence?.sampleNote" class="amodal__sample">{{ alert.evidence.sampleNote }}</p>
         </div>
       </div>
     </Transition>
@@ -396,6 +399,13 @@ const maxCount = () => Math.max(1, ...(stats.value?.topDiseases || []).map((d) =
 
 .amodal__foot {
   font-size: 12.5px;
+  color: var(--c-text-4);
+  text-align: center;
+  line-height: 1.6;
+}
+.amodal__sample {
+  margin: 6px 0 0;
+  font-size: 11.5px;
   color: var(--c-text-4);
   text-align: center;
   line-height: 1.6;
