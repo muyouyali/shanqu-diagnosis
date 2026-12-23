@@ -105,7 +105,9 @@ onMounted(load)
       <section v-if="plan.sprayWindow" class="care__window">
         <AppIcon name="cloud" :size="17" />
         <div>
-          <strong>可操作施药窗口：第 {{ plan.sprayWindow.day }} 天（{{ plan.sprayWindow.date }}）</strong>
+          <strong>{{ plan.sprayWindow.expired ? '施药窗口已过 · 需重新评估' : '可操作施药窗口' }}：第 {{ plan.sprayWindow.day }} 天（{{ plan.sprayWindow.date }}）</strong>
+          <p v-if="plan.sprayWindow.simulated" class="care__window-expired">当前气象源为模拟数据，该窗口仅用于演示规则排布，不作为实际施药依据；请以实时天气与农药标签为准。</p>
+          <p v-if="plan.sprayWindow.expired" class="care__window-expired">该窗口日期已过，请勿按过期窗口执行；请结合当前天气、作物生育期与农药标签重新评估施药时机，必要时把任务顺延或申请专家复核。</p>
           <p>降水概率 {{ plan.sprayWindow.rainProb }}%{{ plan.sprayWindow.tight ? '，属雨歇抢晴窗口，请避开降雨时段' : '，为清园后 4 天内最低' }}；施药任务已排在第 {{ plan.sprayWindow.day }} 天。气象来源：{{ plan.weatherSource }}</p>
           <p class="care__window-reason">{{ plan.sprayWindow.reason }}</p>
         </div>
@@ -117,7 +119,7 @@ onMounted(load)
           v-for="d in plan.items"
           :key="d.day"
           class="care-day"
-          :class="{ 'is-today': d.date === today, [`is-${d.status}`]: true }"
+          :class="{ 'is-today': d.date === today, 'is-overdue': d.overdue, [`is-${d.status}`]: true }"
         >
           <div class="care-day__top">
             <span class="care-day__no">D{{ d.day }}</span>
@@ -127,6 +129,7 @@ onMounted(load)
             </div>
             <span v-if="d.windowTag" class="care-day__tag">{{ d.windowTag }}</span>
             <span v-if="d.date === today" class="care-day__today">今天</span>
+            <span v-if="d.overdue" class="care-day__overdue">已逾期</span>
             <span class="care-day__status" :class="`care-day__status--${d.status}`">{{ STATUS_TEXT[d.status] }}</span>
           </div>
 
@@ -140,6 +143,7 @@ onMounted(load)
             <button :disabled="busyDay === d.day || d.status === 'done'" @click="setStatus(d, 'done')">已完成</button>
             <button :disabled="busyDay === d.day || d.status === 'delayed'" @click="setStatus(d, 'delayed')">推迟</button>
             <button :disabled="busyDay === d.day || d.status === 'question'" @click="setStatus(d, 'question')">有疑问</button>
+            <button v-if="d.overdue && d.status === 'pending'" class="care-day__delay" @click="setStatus(d, 'delayed')">顺延/重新评估</button>
             <button v-if="d.status !== 'pending'" @click="setStatus(d, 'pending')">重置</button>
           </div>
           <button v-if="d.status === 'question'" class="care-day__ask" @click="router.push('/ask-expert')">
@@ -247,6 +251,28 @@ onMounted(load)
   background: var(--c-accent-100); color: var(--c-accent-600); font-weight: 600;
 }
 .care-day__today { background: var(--c-primary-100); color: var(--c-primary-700); }
+.care__window-expired {
+  margin: 6px 0 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #a3411c;
+  background: #fdeee6;
+  border: 1px solid #f2cfbb;
+}
+
+.care-day.is-overdue { border-color: #eebfa6; }
+.care-day__overdue {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #a3411c;
+  background: #fdeee6;
+}
+.care-day__delay { color: #a3411c; border-color: #eebfa6; }
+
 .care-day__status { margin-left: auto; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--c-line-soft); color: var(--c-text-3); }
 .care-day__status--done { background: var(--c-primary-100); color: var(--c-primary-700); }
 .care-day__status--delayed { background: var(--c-warning-bg); color: var(--c-accent-600); }

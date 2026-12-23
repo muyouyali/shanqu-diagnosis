@@ -27,7 +27,7 @@ const store = useAppStore()
 const alert = ref<AlertResponse | null>(null)
 const loadingAlert = ref(true)
 /** 知识库规模（与登录页、病害图谱共用后端统计，避免各处数字对不上） */
-const kbStat = ref({ crops: 30, diseases: 301, docs: 492, regions: 187 })
+const kbStat = ref({ crops: 30, diseases: 301, verifiedDiseases: 74, docs: 492, regions: 187 })
 /** 7 天处置计划的今日待办（到期提醒），未登录/无计划时静默不展示 */
 const careToday = ref<CareTodayItem[]>([])
 /** 地图选中的地区/作物：与预防建议共用同一份状态，避免两处地名不一致 */
@@ -91,7 +91,7 @@ onMounted(async () => {
     /* 首页不阻断 */
   }
   // 知识库统计（静默失败，保持默认展示）
-  api.kbStats().then((r) => { kbStat.value = { crops: r.crops, diseases: r.diseases, docs: r.docs, regions: r.regions } }).catch(() => {})
+  api.kbStats().then((r) => { kbStat.value = { crops: r.crops, diseases: r.diseases, verifiedDiseases: r.verifiedDiseases, docs: r.docs, regions: r.regions } }).catch(() => {})
   api.careToday().then((r) => { careToday.value = r.items || [] }).catch(() => {})
   try {
     // 6 秒超时兜底：后端未就绪/网络挂起时不再让骨架屏一直转
@@ -393,6 +393,7 @@ const hueOf = (name: string) => {
             <AppIcon name="alert" :size="12" />
             区域预警 · {{ alertTone.text }}
           </span>
+          <span v-if="alert.stats.simulated" class="alert-card__simtag">模拟演练</span>
           <span class="alert-card__days">近 {{ alert.stats.days }} 天</span>
         </div>
         <h3 class="alert-card__headline">{{ alert.headline }}</h3>
@@ -403,8 +404,9 @@ const hueOf = (name: string) => {
           </li>
         </ul>
         <div class="alert-card__basis">
-          <span>{{ alert.stats.rated ? '已评级' : '数据积累中 · 暂未评级' }} · 近 {{ alert.stats.days }} 天真实样本 {{ alert.stats.total }} 次<template v-if="alert.stats.rated"> · 首位病害 {{ alert.stats.cases }} 例（样本中占比 {{ alert.stats.sharePct }}%）</template></span>
+          <span>{{ alert.stats.rated ? '已评级' : '数据积累中 · 暂未评级' }} · 近 {{ alert.stats.days }} 天{{ alert.stats.simulated ? '模拟样本' : '真实样本' }} {{ alert.stats.total }} 次<template v-if="alert.stats.rated"> · 首位病害 {{ alert.stats.cases }} 例（样本中占比 {{ alert.stats.sharePct }}%）</template></span>
           <span>依据：{{ alert.stats.source || '真实诊断统计' }} · 规则 {{ alert.stats.ruleVersion || '2026.12-r1' }} · {{ fmtAlertTime(alert.stats.updatedAt) }}</span>
+          <span v-if="alert.stats.simulated" class="alert-card__simnote">模拟演练模式：样本为演示库内置业务模拟病例，非田间实时上报，不代表真实疫情；规则与正式运行一致。</span>
         </div>
         <span class="alert-card__more">
           <AppIcon name="chart" :size="11" />
@@ -527,7 +529,7 @@ const hueOf = (name: string) => {
             <button class="atlas-card atlas-card--add" @click="router.push('/knowledge')">
               <span class="atlas-card__plus"><AppIcon name="book" :size="18" /></span>
               <span class="atlas-card__name">查看完整作物图谱</span>
-              <span class="atlas-card__desc">{{ tabCount.local }} 种在地作物 · {{ kbStat.crops }} 种作物 / {{ kbStat.diseases }} 种病害 / {{ kbStat.regions }} 份州市农情档案</span>
+              <span class="atlas-card__desc">{{ tabCount.local }} 种在地作物 · {{ kbStat.crops }} 种作物 / {{ kbStat.diseases }} 种图文条目（{{ kbStat.verifiedDiseases }} 条经核验用于诊断）/ {{ kbStat.regions }} 份州市农情档案</span>
             </button>
           </div>
         </div>
@@ -617,7 +619,7 @@ const hueOf = (name: string) => {
           </span>
           <span class="feature__body">
             <strong>病害图谱</strong>
-            <small>{{ kbStat.diseases }} 种病害图谱，覆盖 {{ kbStat.crops }} 种山地作物与 {{ kbStat.docs }} 篇检索文档，图文对照</small>
+            <small>{{ kbStat.diseases }} 种病害图文条目，覆盖 {{ kbStat.crops }} 种山地作物与 {{ kbStat.docs }} 篇检索文档；其中 {{ kbStat.verifiedDiseases }} 条经核验用于诊断与处方</small>
           </span>
           <AppIcon name="arrow-right" :size="16" class="feature__arrow" />
         </button>
@@ -1196,6 +1198,25 @@ const hueOf = (name: string) => {
 .alert-card__days {
   font-size: 12.5px;
   color: var(--c-text-4);
+  margin-left: auto;
+}
+
+/* 模拟演练显著标识：避免把演示库样例说成真实田间上报 */
+.alert-card__simtag {
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #8a5a16;
+  background: #fdf3e0;
+  border: 1px solid #f0dcb6;
+}
+
+.alert-card__simnote {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #8a5a16;
 }
 
 .alert-card__headline {

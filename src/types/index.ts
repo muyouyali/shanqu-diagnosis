@@ -187,6 +187,8 @@ export interface Disease {
   prevention: string[]
   safetyNote: string
   references: string[]
+  /** 待专家审定的图谱扩充条目标记，不进入诊断与处方链路 */
+  reviewStatus?: 'pending_review' | 'verified'
 }
 
 export interface DiagnosisResultItem {
@@ -306,6 +308,8 @@ export interface Treatment {
   evidenceNote?: string
   /** 命中检索但本方案未采用的药剂：鉴别警示，不混入本方案依据 */
   notApplicable?: { chemical: string; reason: string; note?: string }[]
+  /** 越证用药硬拒绝拦截明细（适应对象不含本次诊断结论，触发失败关闭） */
+  targetMismatchBlocked?: { chemical: string; reason: string }[]
 }
 
 export interface TraceItem {
@@ -439,6 +443,8 @@ export interface StatsResponse {
   demoLayerCount?: number
   /** 演示集时间轴已对齐到最近 29 天，仅用于展示 */
   demoTimeRemapped?: boolean
+  /** 三层计数关系：真实上报 / 业务模拟 / 独立演示集 / 其它示例 / KPI 合计 */
+  breakdown?: { real: number; simulation: number; demoLayer: number; otherDemo: number; kpiTotal: number }
 }
 
 export interface AlertResponse {
@@ -460,6 +466,9 @@ export interface AlertResponse {
     ruleVersion?: string
     source?: string
     updatedAt?: string
+    /** 模拟演练口径标识与样本来源说明 */
+    simulated?: boolean
+    sampleNote?: string
   }
   evidence?: Record<string, unknown>
   scope?: string
@@ -484,7 +493,7 @@ export interface KbSearchResponse {
     id: string; region: string; province: string; title: string;
     cropNames: string[]; excerpt: string; score: number
   }[]
-  total: { docs: number; diseases: number; crops: number; regions?: number; agronomyDocs?: number }
+  total: { docs: number; diseases: number; crops: number; verifiedDiseases?: number; pendingReviewDiseases?: number; regions?: number; agronomyDocs?: number }
 }
 
 export interface ReviewResponse {
@@ -629,6 +638,8 @@ export interface CareDay {
   windowTag?: string
   status: 'pending' | 'done' | 'delayed' | 'question'
   note: string
+  /** 日期已过且仍未执行（服务端按北京时间派生，不改写状态枚举） */
+  overdue?: boolean
 }
 
 export interface CarePlan {
@@ -640,7 +651,8 @@ export interface CarePlan {
   diagnosedAt?: string
   startDate: string
   weatherSource: string
-  sprayWindow: { day: number; date: string; rainProb: number; tight: boolean; afterDay?: number; reason?: string } | null
+  sprayWindow: { day: number; date: string; rainProb: number; tight: boolean; afterDay?: number; reason?: string; expired?: boolean; simulated?: boolean } | null
+  windowExpired?: boolean
   ruleVersion: string
   items: CareDay[]
   userId?: string

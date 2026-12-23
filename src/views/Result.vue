@@ -44,6 +44,25 @@ const urgencyMap: Record<string, { text: string; color: string; bg: string }> = 
   observe: { text: '可继续观察', color: 'var(--c-primary-600)', bg: 'var(--c-primary-50)' }
 }
 
+/**
+ * 第三轮复评 P1-4：恐慌级别与置信度/鉴别不确定联动。
+ * 结论可能错误（低把握度、库外病名、明确的鉴别提示、次候选紧追）时，
+ * 把「需立即处置」降为「建议尽快复核处置」，避免错误诊断叠加冲动用药。
+ */
+const urgencyDisplay = computed(() => {
+  const t = top.value
+  if (!t) return null
+  const base = urgencyMap[t.urgency] || urgencyMap.within3days
+  const second = result.value?.diagnosis?.results?.[1]
+  const closeRunnerUp = Boolean(second && Number(t.confidence) - Number(second.confidence) < 0.15)
+  const uncertain = Number(t.confidence) < 0.8 || !t.inKnowledgeBase ||
+    /疑似|鉴别|不确定|需.*确认/.test(String(t.differential || '')) || closeRunnerUp
+  if (t.urgency === 'immediate' && uncertain) {
+    return { text: '建议尽快复核处置', color: 'var(--c-accent-600)', bg: 'var(--c-accent-100)', uncertain: true }
+  }
+  return { ...base, uncertain: false }
+})
+
 const gateTone = computed(() => {
   if (!gate.value) return null
   if (gate.value.decision === 'escalate') return { color: 'var(--c-danger)', bg: 'var(--c-danger-bg)' }
@@ -213,10 +232,13 @@ const submitReview = async () => {
               <span class="summary__time">{{ fmtDateTime(record?.createdAt) }}</span>
             </div>
           </div>
-          <span v-if="top" class="summary__urgency" :style="{ color: urgencyMap[top.urgency].color, background: urgencyMap[top.urgency].bg }">
-            {{ urgencyMap[top.urgency].text }}
+          <span v-if="urgencyDisplay" class="summary__urgency" :style="{ color: urgencyDisplay.color, background: urgencyDisplay.bg }">
+            {{ urgencyDisplay.text }}
           </span>
         </div>
+        <p v-if="urgencyDisplay?.uncertain" class="summary__caution">
+          <AppIcon name="shield" :size="13" /> 结论存在鉴别不确定（把握度不足、库外病名或次候选接近），建议先人工复核或联系农技员，再决定是否用药。
+        </p>
 
         <div class="summary__main">
           <button v-if="imageSrc" class="summary__photo" type="button" :aria-label="'放大查看我上传的病叶原图'" @click="imageZoom = true">
@@ -482,6 +504,10 @@ const submitReview = async () => {
             </div>
           </div>
           <p class="treat-evidence__disclaimer"><AppIcon name="info" :size="13" /> {{ treatment?.evidenceNote }}</p>
+          <div v-if="treatment?.targetMismatchBlocked?.length" class="treat-guard">
+            <AppIcon name="shield" :size="14" />
+            <span>安全护栏已拦截 {{ treatment.targetMismatchBlocked.length }} 条越证用药（适应对象不含本次诊断结论），未进入本次处方；请按下方鉴别提示与农药标签核对。</span>
+          </div>
           <div v-if="treatment?.notApplicable?.length" class="treat-na">
             <h4>不适用于本次诊断（鉴别提示）</h4>
             <p v-for="n in treatment.notApplicable" :key="n.chemical">
@@ -823,6 +849,21 @@ const submitReview = async () => {
   color: var(--c-text-4);
   font-variant-numeric: tabular-nums;
 }
+
+.summary__caution {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8a5a16;
+  background: #fdf3e0;
+  border: 1px solid #f0dcb6;
+}
+.summary__caution svg { flex: 0 0 auto; margin-top: 2px; }
 
 .summary__urgency {
   padding: 4px 10px;
@@ -1569,6 +1610,22 @@ const submitReview = async () => {
   background: var(--c-bg-muted, #f9fbfa);
   border: 1px solid var(--c-line);
 }
+.treat-guard {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #8a5a16;
+  background: #fdf3e0;
+  border: 1px solid #f0dcb6;
+}
+
+.treat-guard svg { flex: 0 0 auto; margin-top: 2px; }
+
 .treat-na h4 { margin: 0 0 6px; font-size: 12.5px; color: var(--c-text-2); }
 .treat-na p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--c-text-3); }
 .treat-na b { color: var(--c-text-2); }

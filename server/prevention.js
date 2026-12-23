@@ -5,7 +5,7 @@
  * 每条建议都带「触发因子 + 具体数值 + 来源」，评委可逐条核对为什么给出这条建议。
  * 与 /api/alerts 的区别：这里只给预防性农事动作，不做区域疫情评级，也不冒充 AI 生成。
  */
-import { CROPS, getDiseasesByCrop } from './kb/diseases.js'
+import { CROPS, getVerifiedDiseasesByCrop } from './kb/diseases.js'
 
 export const PREVENTION_RULE_VERSION = '2026.12-prev-r1'
 
@@ -168,7 +168,8 @@ export const buildPreventionAdvice = ({ crop, region, altitude, weather }) => {
 
   // 知识库已有预防措施：按病害严重度取前 2 条，逐条标注出处
   if (crop?.id) {
-    const diseases = getDiseasesByCrop(crop.id)
+    // 首页常驻建议属于可执行农事指导：只用经核验条目，待审扩充包的模板句不进入建议
+    const diseases = getVerifiedDiseasesByCrop(crop.id)
     const picks = diseases
       .slice()
       .sort((a, b) => ({ high: 0, medium: 1, low: 2 }[a.severity] ?? 1) - ({ high: 0, medium: 1, low: 2 }[b.severity] ?? 1))

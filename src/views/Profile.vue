@@ -166,6 +166,8 @@ const logoutOnly = async () => {
 
 // ===== 数据概览 =====
 const records = ref<RecordItem[]>([])
+/** 服务端返回的该用户全部记录数：不能拿 limit=60 的 items.length 当累计数 */
+const recordTotal = ref(0)
 const consults = ref<Consult[]>([])
 const statsLoading = ref(true)
 
@@ -178,6 +180,7 @@ const loadStats = async () => {
       store.isExpert ? api.consults().catch(() => ({ items: [] as Consult[] })) : Promise.resolve({ items: [] as Consult[] })
     ])
     records.value = r.items || []
+    recordTotal.value = Number(r.total) || records.value.length
     consults.value = c.items || []
   } finally {
     statsLoading.value = false
@@ -193,7 +196,7 @@ const pendingCount = computed(() =>
 
 /** 概览四项指标 */
 const overview = computed(() => {
-  const total = records.value.length
+  const total = recordTotal.value
   const days = new Set(records.value.map((r) => fmtDateOnly(r.createdAt))).size
   const crops = new Set(records.value.map((r) => r.cropId)).size
   const high = records.value.filter((r) => r.gate?.needHumanReview).length

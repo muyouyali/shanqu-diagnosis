@@ -20,8 +20,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
 
 const cropNameOf = (id) => CROPS.find((c) => c.id === id)?.name || id
-const existingNames = new Set(DISEASES.map((d) => d.name))
-const existingIds = new Set(DISEASES.map((d) => d.id))
+// 与「既有经核验条目」查重；本生成器自己的扩充包由事实表全量覆盖重生成，
+// 不把上一版输出当作外部条目，否则重复运行会把自己的 227 条判为重复。
+const baseline = DISEASES.filter((d) => !String(d.id).startsWith('kb4-'))
+const existingNames = new Set(baseline.map((d) => d.name))
+const existingIds = new Set(baseline.map((d) => d.id))
 const VALID_TYPES = new Set([
   '真菌病害', '细菌病害', '病毒病害', '卵菌病害', '生理性病害',
   '虫害', '螨类虫害', '鳞翅目虫害', '线虫病害'
@@ -285,6 +288,8 @@ const parse = () => {
 
     out.push({
       id, cropId, name, alias, type, severity, pathogen,
+      // 第三轮复评：新增条目未经植保专家逐条审定，标记待审，不进入诊断候选与处方链路
+      reviewStatus: 'pending_review',
       symptomKeywords: k,
       symptoms,
       causes,
@@ -332,4 +337,4 @@ console.log('按作物补充：', Object.entries(perCrop).map(([c, n]) => `${cro
 const sev = {}
 for (const e of entries) sev[e.severity] = (sev[e.severity] || 0) + 1
 console.log('严重度分布：', sev)
-console.log('全库病害数（含原有）：', DISEASES.length + entries.length)
+console.log('全库病害数（含既有经核验条目）：', baseline.length + entries.length)

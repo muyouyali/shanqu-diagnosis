@@ -440,12 +440,12 @@ const pseudoQr = (n: number) => {
 }
 
 /* ================= 知识库统计：后端接口动态拉取，失败展示兜底文案 ================= */
-const kbStat = ref<{ crops: number; diseases: number } | null>(null)
+const kbStat = ref<{ crops: number; diseases: number; verifiedDiseases: number } | null>(null)
 const kbFail = ref(false)
 const kbLoading = ref(false)
 const kbText = computed(() =>
   kbStat.value
-    ? `知识库已收录 ${kbStat.value.crops} 种山地作物 · ${kbStat.value.diseases} 种常见病虫害`
+    ? `知识库已收录 ${kbStat.value.crops} 种山地作物 · ${kbStat.value.diseases} 种图文病害条目（其中 ${kbStat.value.verifiedDiseases} 条经核验用于诊断）`
     : kbLoading.value
       ? '知识库数据加载中…'
       : '知识库数据暂时无法获取',
@@ -457,7 +457,7 @@ const refreshKb = async () => {
   kbLoading.value = true
   try {
     const r = await api.kbStats()
-    kbStat.value = { crops: r.crops, diseases: r.diseases }
+    kbStat.value = { crops: r.crops, diseases: r.diseases, verifiedDiseases: r.verifiedDiseases }
     kbFail.value = false
   } catch {
     kbStat.value = null
@@ -516,7 +516,7 @@ onMounted(() => {
   api
     .kbStats()
     .then((r) => {
-      kbStat.value = { crops: r.crops, diseases: r.diseases }
+      kbStat.value = { crops: r.crops, diseases: r.diseases, verifiedDiseases: r.verifiedDiseases }
     })
     .catch(() => {
       kbFail.value = true

@@ -57,6 +57,8 @@ export const buildCarePlan = ({ record, forecast }) => {
     if (!w) return null
     return Number(w.rainProb) >= 50 || /雨|雷|阵水/.test(String(w.cond || ''))
   }
+  // 模拟气象不得产出「可执行」施药窗口：只保留规则演示语义
+  const simulatedForecast = /模拟|降级|演示气象样例|不可用/.test(String(forecast?.source || ''))
   const hasRainInForecast = days.some((_, i) => isRainy(i))
   const rainBefore = (i) => days.slice(0, i).some((_, k) => isRainy(k))
   /** 只引用当天真实气象的一句话，避免模板句与天气打架 */
@@ -136,9 +138,11 @@ export const buildCarePlan = ({ record, forecast }) => {
     detail: (i) => chemical
       ? `${chemical.dosage || '按标签剂量'}；${chemical.method || '按标签标明的施用部位与方法'}。${chemical.safeInterval || ''}${chemical.avoidMix ? ' 注意：' + chemical.avoidMix : ''} ${weatherHint(i)}本日已排在 D1 清园之后。`
       : `本次方案未推荐化学药剂，按营养调控与非化学措施处理，避免无效用药。${weatherHint(i)}`,
-    window: window
-      ? `本日即推荐施药窗口（降水 ${window.rainProb}%）${window.tight ? '，属雨歇抢晴窗口，请避开降雨时段' : '，为清园后 4 天内降水概率最低的一天'}；施药任务已排在这一天。`
-      : '暂无气象窗口判断，请以当地实际天气为准；施药任务按 D3 兜底排布。',
+    window: simulatedForecast
+      ? '气象源为模拟数据，本窗口仅用于演示规则排布，不作为实际施药依据；请以实时天气、作物生育期与农药标签重新确认时机。'
+      : window
+        ? `本日即推荐施药窗口（降水 ${window.rainProb}%）${window.tight ? '，属雨歇抢晴窗口，请避开降雨时段' : '，为清园后 4 天内降水概率最低的一天'}；施药任务已排在这一天。`
+        : '暂无气象窗口判断，请以当地实际天气为准；施药任务按 D3 兜底排布。',
     windowTag: '适宜施药窗口',
     reason: '窗口由未来 7 天降水概率确定性选出、从 D2 起算以避开 D1 清园；登记作物与剂量以现行农药标签为准'
   }
@@ -169,7 +173,10 @@ export const buildCarePlan = ({ record, forecast }) => {
           rainProb: window.rainProb,
           tight: window.tight,
           afterDay: 1,
-          reason: 'D1 先清园/摘叶，从次日开始的 4 天内选降水概率最低的一天；施药任务已排在该日'
+          simulated: simulatedForecast,
+          reason: simulatedForecast
+            ? '气象源为模拟数据；窗口按演示气象推演，仅用于演示规则，不作为实际施药依据'
+            : 'D1 先清园/摘叶，从次日开始的 4 天内选降水概率最低的一天；施药任务已排在该日'
         }
       : null,
     ruleVersion: CARE_RULE_VERSION,

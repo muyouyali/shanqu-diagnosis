@@ -10,7 +10,7 @@
  * 上层 Agent 无需改动（见 docs 中的"检索层可替换设计"说明）。
  */
 
-import { DISEASES, PESTICIDE_SAFETY, getDiseaseById } from './diseases.js'
+import { DISEASES, VERIFIED_DISEASES, PESTICIDE_SAFETY, getDiseaseById } from './diseases.js'
 
 // ============ 中文分词：二元切分 + 单字兜底 ============
 // 面向农业短查询，二元切分的召回率优于依赖词典的分词器，
@@ -112,6 +112,7 @@ const buildDocs = () => {
       id: d.id,
       cropId: d.cropId,
       disease: d,
+      verified: d.reviewStatus !== 'pending_review',
       tokens,
       len: tokens.length,
       fullText
@@ -154,14 +155,16 @@ const idf = (term) => {
  * @returns {Array} 命中结果，含 score 与 scoreNormalized
  */
 export const retrieve = (query, opts = {}) => {
-  const { cropId = null, topK = 5, minScore = 0.01 } = opts
+  const { cropId = null, topK = 5, minScore = 0.01, verifiedOnly = false } = opts
   const expanded = expandQuery(query)
   const qTokens = tokenize(`${query} ${expanded}`)
 
   if (!qTokens.length) return []
 
   // 候选集：若指定作物则只在作物范围内检索（提升精确率）
-  const candidates = cropId ? DOCS.filter((d) => d.cropId === cropId) : DOCS
+  // 诊断链可要求只检索经核验条目：未审扩充包仍留在图谱/问答语料，但不影响诊断结论
+  let candidates = cropId ? DOCS.filter((d) => d.cropId === cropId) : DOCS
+  if (verifiedOnly) candidates = candidates.filter((d) => d.verified !== false)
   const candStats = cropId ? buildStats(candidates) : stats
 
   const scored = candidates.map((doc) => {
@@ -263,7 +266,7 @@ export const retrievePesticide = (query, cropId) => {
  */
 export const ruleBasedDiagnose = (cropId, textFeatures) => {
   // auto/空：不限单一作物，规则引擎遍历全库
-  const pool = cropId && cropId !== 'auto' ? DISEASES.filter((d) => d.cropId === cropId) : DISEASES
+  const pool = cropId && cropId !== 'auto' ? VERIFIED_DISEASES.filter((d) => d.cropId === cropId) : VERIFIED_DISEASES
   const tokens = new Set(tokenize(textFeatures || ''))
 
   const scored = pool.map((d) => {
@@ -375,7 +378,8 @@ export const registerCommunityDiseases = (entries) => {
     ]
     const fullText = fields.map((f) => f.text).join(' ')
     const tokens = tokenize(fullText)
-    DOCS.push({ id: d.id, cropId: d.cropId, disease: d, tokens, len: tokens.length, fullText })
+    // 社区共建样本经专家审核通过后才注册，视为经核验条目
+    DOCS.push({ id: d.id, cropId: d.cropId, disease: d, verified: true, tokens, len: tokens.length, fullText })
     added++
   }
   if (added) stats = buildStats(DOCS)

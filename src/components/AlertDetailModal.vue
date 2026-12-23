@@ -18,7 +18,7 @@ const props = defineProps<{
     analysis: string
     actions: string[]
     stats?: { total: number; days: number; escalatedRate: number }
-    evidence?: { sampleNote?: string }
+    evidence?: { sampleNote?: string; simulated?: boolean }
   } | null
 }>()
 
@@ -155,8 +155,9 @@ const maxCount = () => Math.max(1, ...(stats.value?.topDiseases || []).map((d) =
             </div>
           </div>
 
+          <p v-if="alert.evidence?.simulated" class="amodal__sim">模拟演练模式 · 样本为演示库内置业务模拟病例，非田间实时上报，不代表真实疫情</p>
           <p class="amodal__foot">
-            预警由多 Agent 诊断数据聚合分析生成，AI 模式下包含模型研判结论
+            预警由确定性规则引擎依据诊断样本聚合生成，AI 不参与评级
           </p>
           <p v-if="alert.evidence?.sampleNote" class="amodal__sample">{{ alert.evidence.sampleNote }}</p>
         </div>
@@ -395,6 +396,17 @@ const maxCount = () => Math.max(1, ...(stats.value?.topDiseases || []).map((d) =
 .kpi__k {
   font-size: 12.5px;
   color: var(--c-text-4);
+}
+
+.amodal__sim {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #8a5a16;
+  background: #fdf3e0;
+  border: 1px solid #f0dcb6;
 }
 
 .amodal__foot {

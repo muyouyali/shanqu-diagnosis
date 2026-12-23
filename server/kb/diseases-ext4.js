@@ -20,6 +20,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Guignardia camelliae / Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶尖枯斑",
       "云纹轮纹",
@@ -65,6 +66,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Pseudopestalotiopsis theae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "同心轮纹",
       "灰白病斑",
@@ -110,6 +112,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Phyllosticta theaefolia",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "灰白小斑",
       "暗褐边缘",
@@ -155,6 +158,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Meliola / Capnodium 属多种真菌",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黑色煤粉层",
       "叶面覆盖",
@@ -200,6 +204,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Armillaria / Fusarium 等复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根系褐变",
       "根皮脱落",
@@ -245,6 +250,7 @@ export const DISEASES_EXT4 = [
     "type": "螨类虫害",
     "severity": "medium",
     "pathogen": "Oligonychus / Tetranychus 属叶螨",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶面失绿",
       "黄白小点",
@@ -290,6 +296,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Toxoptera aurantii / Myzus persicae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩梢聚集",
       "卷叶",
@@ -335,6 +342,7 @@ export const DISEASES_EXT4 = [
     "type": "鳞翅目虫害",
     "severity": "medium",
     "pathogen": "Ectropis obliqua",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片缺刻",
       "暴食孔洞",
@@ -380,6 +388,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Fusarium / Cylindrocarpon 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "块茎锈斑",
       "褐色凹陷",
@@ -425,6 +434,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Sclerotium rolfsii",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色绢丝菌丝",
       "油菜籽状菌核",
@@ -470,6 +480,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "medium",
     "pathogen": "非侵染性（共生菌活力衰退）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "块茎瘦小",
       "无菌索",
@@ -515,6 +526,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "medium",
     "pathogen": "金龟子科幼虫",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "块茎虫孔",
       "啃食坑道",
@@ -560,6 +572,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（越冬低温冻伤）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "块茎水渍状",
       "组织变软",
@@ -605,6 +618,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Trichoderma / Penicillium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "绿色霉层",
       "菌材变色",
@@ -650,6 +664,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Microsphaera / Phyllactinia 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色粉层",
       "叶面白粉",
@@ -695,6 +710,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Melanconium / Phomopsis 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枝条枯死",
       "褐色凹陷",
@@ -740,6 +756,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Cytospora 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "树皮溃疡",
       "褐色湿腐",
@@ -785,6 +802,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Marssonina / Gnomonia 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色圆斑",
       "灰白中心",
@@ -830,6 +848,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Septobasidium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枝干菌膜",
       "灰白膏药状",
@@ -875,6 +894,7 @@ export const DISEASES_EXT4 = [
     "type": "鳞翅目虫害",
     "severity": "medium",
     "pathogen": "Cossidae 科幼虫",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "蛀孔",
       "木屑虫粪",
@@ -920,6 +940,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（土壤偏碱缺铁）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "新叶黄化",
       "叶脉仍绿",
@@ -965,6 +986,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum gloeosporioides",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果实黑斑",
       "凹陷病斑",
@@ -1010,6 +1032,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Alternaria / Pseudocercospora 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黑褐叶斑",
       "同心轮纹",
@@ -1055,6 +1078,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "medium",
     "pathogen": "非侵染性为主（冻伤、虫伤与机械伤诱发）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枝干流胶",
       "透明胶块",
@@ -1100,6 +1124,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Fusarium / Phytophthora 复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根系褐腐",
       "根皮脱落",
@@ -1145,6 +1170,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "medium",
     "pathogen": "Coccidae / Diaspididae 科",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枝干白蚧",
       "蜜露",
@@ -1190,6 +1216,7 @@ export const DISEASES_EXT4 = [
     "type": "螨类虫害",
     "severity": "low",
     "pathogen": "Tetranychus 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黄白失绿点",
       "细丝结网",
@@ -1235,6 +1262,7 @@ export const DISEASES_EXT4 = [
     "type": "鳞翅目虫害",
     "severity": "low",
     "pathogen": "Papilio xuthus",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片缺刻",
       "嫩叶被食",
@@ -1280,6 +1308,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色叶斑",
       "同心轮纹",
@@ -1325,6 +1354,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Fusarium / Pythium 复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根系褐腐",
       "球茎腐烂",
@@ -1370,6 +1400,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Erysiphe / Oidium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色粉层",
       "叶面白粉",
@@ -1415,6 +1446,7 @@ export const DISEASES_EXT4 = [
     "type": "病毒病害",
     "severity": "high",
     "pathogen": "Potyvirus 等复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "花叶皱缩",
       "叶片畸形",
@@ -1460,6 +1492,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（强光高温灼伤）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶面白化",
       "褐色焦斑",
@@ -1505,6 +1538,7 @@ export const DISEASES_EXT4 = [
     "type": "线虫病害",
     "severity": "medium",
     "pathogen": "Meloidogyne 属根结线虫",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根部根结",
       "球茎疙瘩",
@@ -1550,6 +1584,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（缺镁）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶脉间失绿",
       "网状黄化",
@@ -1595,6 +1630,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Cercospora / Pseudocercospora 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色叶斑",
       "灰白中心",
@@ -1640,6 +1676,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum gloeosporioides",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果实凹陷斑",
       "同心轮纹",
@@ -1685,6 +1722,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Capnodium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黑色煤粉层",
       "果面发黑",
@@ -1730,6 +1768,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Fusarium / Phytophthora 复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根系褐变",
       "根皮脱落",
@@ -1775,6 +1814,7 @@ export const DISEASES_EXT4 = [
     "type": "鳞翅目虫害",
     "severity": "high",
     "pathogen": "Conogethes punctiferalis",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果面蛀孔",
       "虫粪外溢",
@@ -1820,6 +1860,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Aphis gossypii",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩梢聚集",
       "卷叶",
@@ -1865,6 +1906,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "medium",
     "pathogen": "非侵染性（水分骤变）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果皮开裂",
       "露籽",
@@ -1910,6 +1952,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果实凹陷斑",
       "黑色小点",
@@ -1955,6 +1998,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Cercospora coffeicola",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色圆斑",
       "灰白中心",
@@ -2000,6 +2044,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Fusarium / Rhizoctonia 复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根系褐腐",
       "根皮脱落",
@@ -2045,6 +2090,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum / Phoma 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枝条枯死",
       "褐色凹陷",
@@ -2090,6 +2136,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "high",
     "pathogen": "Hypothenemus hampei",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果面蛀孔",
       "果内蛀道",
@@ -2135,6 +2182,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Coccidae 科",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枝干蚧壳",
       "蜜露",
@@ -2180,6 +2228,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（土壤养分失衡）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片黄化",
       "叶脉仍绿",
@@ -2225,6 +2274,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Rhizoctonia solani / Pythium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎基缢缩",
       "幼苗倒伏",
@@ -2270,6 +2320,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Ustilaginoidea virens",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "稻穗绿球",
       "墨绿色粉块",
@@ -2315,6 +2366,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "high",
     "pathogen": "Xanthomonas oryzae pv. oryzae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶缘黄褐条斑",
       "灰白枯卷",
@@ -2360,6 +2412,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "high",
     "pathogen": "Nilaparvata lugens / Sogatella furcifera",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "稻丛基部聚集",
       "植株黄化",
@@ -2405,6 +2458,7 @@ export const DISEASES_EXT4 = [
     "type": "鳞翅目虫害",
     "severity": "medium",
     "pathogen": "Cnaphalocrocis medinalis",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片纵卷",
       "白色条斑",
@@ -2450,6 +2504,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Rhizoctonia / Fusarium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "苗基褐变",
       "秧苗枯黄",
@@ -2495,6 +2550,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Bipolaris oryzae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "芝麻状褐斑",
       "黄晕",
@@ -2540,6 +2596,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Gibberella fujikuroi",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "秧苗徒长",
       "细长淡黄",
@@ -2585,6 +2642,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（土壤缺锌）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片褐斑",
       "新叶短小",
@@ -2630,6 +2688,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Bipolaris maydis",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "椭圆形褐斑",
       "同心轮纹",
@@ -2675,6 +2734,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Sporisorium reilianum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果穗黑粉",
       "灰白包膜",
@@ -2720,6 +2780,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Fusarium / Pythium 复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎基软腐",
       "叶片青枯",
@@ -2765,6 +2826,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Rhizoctonia solani",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶鞘云纹斑",
       "褐色不规则斑",
@@ -2810,6 +2872,7 @@ export const DISEASES_EXT4 = [
     "type": "鳞翅目虫害",
     "severity": "high",
     "pathogen": "Ostrinia furnacalis",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "心叶排孔",
       "茎秆蛀孔",
@@ -2855,6 +2918,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Rhopalosiphum maidis",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "心叶聚集",
       "叶片发黄",
@@ -2900,6 +2964,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Cercospora zeae-maydis",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "灰色长条斑",
       "褐色边缘",
@@ -2945,6 +3010,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（土壤缺锌）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "新叶白化",
       "黄白条纹",
@@ -2990,6 +3056,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "high",
     "pathogen": "Clavibacter michiganensis subsp. sepedonicus",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "维管束褐变",
       "块茎环腐",
@@ -3035,6 +3102,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Rhizoctonia solani",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "块茎黑痣",
       "黑色菌核",
@@ -3080,6 +3148,7 @@ export const DISEASES_EXT4 = [
     "type": "病毒病害",
     "severity": "high",
     "pathogen": "Potato leafroll virus",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片上卷",
       "叶质变脆",
@@ -3125,6 +3194,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "high",
     "pathogen": "Ralstonia solanacearum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "青枯萎蔫",
       "维管束褐变",
@@ -3170,6 +3240,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "low",
     "pathogen": "Streptomyces scabies",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "块茎木栓斑",
       "网纹状裂口",
@@ -3215,6 +3286,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Fusarium 属多种",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "块茎干腐",
       "内部空洞",
@@ -3260,6 +3332,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Myzus persicae 等",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩叶聚集",
       "卷叶",
@@ -3305,6 +3378,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Alternaria alternata",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色圆斑",
       "同心轮纹",
@@ -3350,6 +3424,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "high",
     "pathogen": "Ralstonia solanacearum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "青枯萎蔫",
       "维管束褐变",
@@ -3395,6 +3470,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Erysiphe cichoracearum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色粉层",
       "叶面白粉",
@@ -3440,6 +3516,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum destructivum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "苗叶褐斑",
       "同心轮纹",
@@ -3485,6 +3562,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "medium",
     "pathogen": "Pseudomonas syringae pv. tabaci",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色小斑",
       "黄色宽晕",
@@ -3530,6 +3608,7 @@ export const DISEASES_EXT4 = [
     "type": "线虫病害",
     "severity": "medium",
     "pathogen": "Meloidogyne 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根部根结",
       "须根畸形",
@@ -3575,6 +3654,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Myzus persicae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩叶聚集",
       "卷叶",
@@ -3620,6 +3700,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（臭氧与低温胁迫）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶面白褐斑点",
       "沿叶脉分布",
@@ -3665,6 +3746,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum falcatum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎内红色",
       "白色横斑",
@@ -3710,6 +3792,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Ceratocystis paradoxa",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "种茎切口变黑",
       "菠萝香味",
@@ -3755,6 +3838,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Puccinia melanocephala",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶面橙褐粉疱",
       "条形排列",
@@ -3800,6 +3884,7 @@ export const DISEASES_EXT4 = [
     "type": "病毒病害",
     "severity": "high",
     "pathogen": "Sugarcane mosaic virus",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黄绿斑驳",
       "花叶条纹",
@@ -3845,6 +3930,7 @@ export const DISEASES_EXT4 = [
     "type": "鳞翅目虫害",
     "severity": "high",
     "pathogen": "Chilo / Sesamia 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枯心苗",
       "心叶排孔",
@@ -3890,6 +3976,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Ceratovacuna lanigera",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶背白绵絮",
       "蜜露",
@@ -3935,6 +4022,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "medium",
     "pathogen": "Leifsonia xyli subsp. xyli",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "宿根矮化",
       "节间缩短",
@@ -3980,6 +4068,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "medium",
     "pathogen": "植原体（Phytoplasma）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片白化",
       "全叶黄白",
@@ -4025,6 +4114,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Lasiodiplodia / Phomopsis 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果蒂褐变",
       "果肩黑斑",
@@ -4070,6 +4160,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "high",
     "pathogen": "Xanthomonas campestris pv. mangiferaeindicae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片黑斑",
       "黄色晕圈",
@@ -4115,6 +4206,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "medium",
     "pathogen": "非侵染性为主（伤口、冻害与病菌复合）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枝干流胶",
       "皮层褐变",
@@ -4160,6 +4252,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Capnodium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黑色煤粉层",
       "叶面发黑",
@@ -4205,6 +4298,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "medium",
     "pathogen": "Scirtothrips / Thrips 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩叶卷曲",
       "叶面锉吸痕",
@@ -4250,6 +4344,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "high",
     "pathogen": "Bactrocera dorsalis",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果面产卵孔",
       "果内蛆虫",
@@ -4295,6 +4390,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（中微量元素不足）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "新叶变小",
       "叶脉间黄化",
@@ -4340,6 +4436,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Fusarium mangiferae 复合",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "花序畸形",
       "花穗密集",
@@ -4385,6 +4482,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Phyllosticta musicola",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片黑点",
       "果实黑斑",
@@ -4430,6 +4528,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum musae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果皮黑褐斑",
       "凹陷病斑",
@@ -4475,6 +4574,7 @@ export const DISEASES_EXT4 = [
     "type": "病毒病害",
     "severity": "high",
     "pathogen": "Banana bunchy top virus",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片束顶",
       "新叶窄短",
@@ -4520,6 +4620,7 @@ export const DISEASES_EXT4 = [
     "type": "病毒病害",
     "severity": "high",
     "pathogen": "Cucumber mosaic virus",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "花叶斑驳",
       "心叶坏死",
@@ -4565,6 +4666,7 @@ export const DISEASES_EXT4 = [
     "type": "线虫病害",
     "severity": "medium",
     "pathogen": "Meloidogyne / Radopholus 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根部根结",
       "球茎腐烂",
@@ -4610,6 +4712,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "medium",
     "pathogen": "Cosmopolites sordidus",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "球茎蛀道",
       "虫孔虫粪",
@@ -4655,6 +4758,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（缺钾）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "老叶黄化",
       "叶缘焦枯",
@@ -4700,6 +4804,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎面褐斑",
       "果实凹陷斑",
@@ -4745,6 +4850,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "medium",
     "pathogen": "Erwinia / Pectobacterium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果实水渍状",
       "组织软烂",
@@ -4790,6 +4896,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Capnodium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黑色煤粉层",
       "茎面发黑",
@@ -4835,6 +4942,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "medium",
     "pathogen": "Diaspididae / Coccidae 科",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎面白蚧",
       "蚧壳密集",
@@ -4880,6 +4988,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Thrips 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "花器受害",
       "幼果锈斑",
@@ -4925,6 +5034,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（土壤偏碱缺铁）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "新茎黄化",
       "棱边仍绿",
@@ -4970,6 +5080,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（强光高温）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎面黄白",
       "褐色焦斑",
@@ -5015,6 +5126,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Colletotrichum fragariae 复合",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根茎褐变",
       "叶片黑斑",
@@ -5060,6 +5172,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Phytophthora fragariae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根系变褐",
       "中柱红变",
@@ -5105,6 +5218,7 @@ export const DISEASES_EXT4 = [
     "type": "卵菌病害",
     "severity": "medium",
     "pathogen": "Phytophthora cactorum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果实褐变",
       "皮革状硬",
@@ -5150,6 +5264,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Mycosphaerella fragariae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "圆形紫褐斑",
       "灰白中心",
@@ -5195,6 +5310,7 @@ export const DISEASES_EXT4 = [
     "type": "螨类虫害",
     "severity": "medium",
     "pathogen": "Tetranychus urticae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶面黄白点",
       "细丝结网",
@@ -5240,6 +5356,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Chaetosiphon fragaefolii",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩叶聚集",
       "卷叶",
@@ -5285,6 +5402,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（钙运输不足）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "新叶皱缩",
       "叶缘焦枯",
@@ -5330,6 +5448,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（授粉不良与温光胁迫）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果形不正",
       "瘦果凸起",
@@ -5375,6 +5494,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片褐斑",
       "果实凹陷斑",
@@ -5420,6 +5540,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Botryosphaeria / Phomopsis 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果面褐斑",
       "果肉软烂",
@@ -5465,6 +5586,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Phytophthora / Fusarium 复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根系褐腐",
       "根皮脱落",
@@ -5510,6 +5632,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Erysiphe 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色粉层",
       "叶面白粉",
@@ -5555,6 +5678,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Botrytis cinerea",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "灰色霉层",
       "花器褐腐",
@@ -5600,6 +5724,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Coccidae / Diaspididae 科",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枝蔓蚧壳",
       "蜜露",
@@ -5645,6 +5770,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（土壤偏碱缺铁）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "新叶黄化",
       "叶脉仍绿",
@@ -5690,6 +5816,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（强光高温）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果面褐斑",
       "向阳面焦枯",
@@ -5735,6 +5862,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Alternaria solani",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色圆斑",
       "同心轮纹",
@@ -5780,6 +5908,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Botrytis cinerea",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "灰色霉层",
       "花器腐烂",
@@ -5825,6 +5954,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Fulvia fulva",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶面黄斑",
       "叶背橄榄霉层",
@@ -5870,6 +6000,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "high",
     "pathogen": "Ralstonia solanacearum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "青枯萎蔫",
       "维管束褐变",
@@ -5915,6 +6046,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Erysiphe / Oidium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色粉层",
       "叶面白粉",
@@ -5960,6 +6092,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "medium",
     "pathogen": "非侵染性（钙吸收与供水失衡）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果脐褐斑",
       "水渍状凹陷",
@@ -6005,6 +6138,7 @@ export const DISEASES_EXT4 = [
     "type": "鳞翅目虫害",
     "severity": "high",
     "pathogen": "Tuta absoluta",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片潜道",
       "白色虫道",
@@ -6050,6 +6184,7 @@ export const DISEASES_EXT4 = [
     "type": "线虫病害",
     "severity": "medium",
     "pathogen": "Meloidogyne 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根部根结",
       "串珠状根瘤",
@@ -6095,6 +6230,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "high",
     "pathogen": "Ralstonia solanacearum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "青枯萎蔫",
       "维管束褐变",
@@ -6140,6 +6276,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Leveillula taurica",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色粉层",
       "叶背白粉",
@@ -6185,6 +6322,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Botrytis cinerea",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "灰色霉层",
       "花器腐烂",
@@ -6230,6 +6368,7 @@ export const DISEASES_EXT4 = [
     "type": "病毒病害",
     "severity": "high",
     "pathogen": "CMV / TMV / Potyvirus 复合",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "花叶斑驳",
       "叶片皱缩",
@@ -6275,6 +6414,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "medium",
     "pathogen": "Xanthomonas vesicatoria",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色小斑",
       "黄色晕圈",
@@ -6320,6 +6460,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "medium",
     "pathogen": "非侵染性（钙吸收与供水失衡）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果脐水渍斑",
       "褐色凹陷",
@@ -6365,6 +6506,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "medium",
     "pathogen": "Thrips 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩叶卷曲",
       "银白取食痕",
@@ -6410,6 +6552,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Myzus persicae / Lipaphis erysimi",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩叶聚集",
       "卷叶",
@@ -6455,6 +6598,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Fusarium oxysporum f.sp. cucumerinum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "维管束褐变",
       "整株萎蔫",
@@ -6500,6 +6644,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "medium",
     "pathogen": "Pseudomonas syringae pv. lachrymans",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "多角形水渍斑",
       "叶脉限制",
@@ -6545,6 +6690,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Botrytis cinerea",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "灰色霉层",
       "残花腐烂",
@@ -6590,6 +6736,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum orbiculare",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "圆形褐斑",
       "黄色晕圈",
@@ -6635,6 +6782,7 @@ export const DISEASES_EXT4 = [
     "type": "卵菌病害",
     "severity": "high",
     "pathogen": "Phytophthora melonis",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎基水渍状",
       "缢缩软腐",
@@ -6680,6 +6828,7 @@ export const DISEASES_EXT4 = [
     "type": "线虫病害",
     "severity": "medium",
     "pathogen": "Meloidogyne 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根部根结",
       "串珠根瘤",
@@ -6725,6 +6874,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Aphis gossypii",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩叶聚集",
       "卷叶",
@@ -6770,6 +6920,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Erysiphe necator",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色粉层",
       "叶面白粉",
@@ -6815,6 +6966,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum / Greeneria 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果粒褐斑",
       "同心轮纹",
@@ -6860,6 +7012,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Botrytis cinerea",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "灰色霉层",
       "花穗褐腐",
@@ -6905,6 +7058,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Elsinoe ampelina",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "鸟眼状病斑",
       "灰白中心",
@@ -6950,6 +7104,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "high",
     "pathogen": "Daktulosphaira vitifoliae",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根部根瘤",
       "叶面虫瘿",
@@ -6995,6 +7150,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（缺镁）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "老叶脉间黄化",
       "叶脉仍绿",
@@ -7040,6 +7196,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（强光高温）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果粒褐斑",
       "向阳面凹陷",
@@ -7085,6 +7242,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Thrips 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "幼果锈斑",
       "银白取食痕",
@@ -7130,6 +7288,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果实凹陷斑",
       "同心轮纹",
@@ -7175,6 +7334,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "medium",
     "pathogen": "非侵染性为主（伤口、冻害与土壤胁迫）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枝干流胶",
       "透明胶块",
@@ -7220,6 +7380,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Podosphaera tridactyla",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色粉层",
       "叶面白粉",
@@ -7265,6 +7426,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Taphrina deformans",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶片皱缩",
       "叶肉增厚",
@@ -7310,6 +7472,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Venturia carpophila",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果面黑点",
       "圆形褐斑",
@@ -7355,6 +7518,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Myzus persicae / Hyalopterus arundinis",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩叶卷曲",
       "蜜露",
@@ -7400,6 +7564,7 @@ export const DISEASES_EXT4 = [
     "type": "鳞翅目虫害",
     "severity": "medium",
     "pathogen": "Conogethes punctiferalis",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果面蛀孔",
       "虫粪外溢",
@@ -7445,6 +7610,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（土壤偏碱缺铁）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "新叶黄化",
       "叶脉仍绿",
@@ -7490,6 +7656,7 @@ export const DISEASES_EXT4 = [
     "type": "卵菌病害",
     "severity": "high",
     "pathogen": "Pythium / Phytophthora 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎基水渍状",
       "叶片黄化",
@@ -7535,6 +7702,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Mycosphaerella / Alternaria 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶尖枯斑",
       "灰白中心",
@@ -7580,6 +7748,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Phyllosticta zingiberi",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色小斑",
       "黄晕",
@@ -7625,6 +7794,7 @@ export const DISEASES_EXT4 = [
     "type": "线虫病害",
     "severity": "medium",
     "pathogen": "Meloidogyne 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根茎瘤状凸起",
       "根系根结",
@@ -7670,6 +7840,7 @@ export const DISEASES_EXT4 = [
     "type": "鳞翅目虫害",
     "severity": "low",
     "pathogen": "Pyralidae 科幼虫",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "心叶虫孔",
       "茎秆蛀孔",
@@ -7715,6 +7886,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（缺镁）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶脉间黄化",
       "叶脉仍绿",
@@ -7760,6 +7932,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（强光高温）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶尖焦枯",
       "叶缘黄白",
@@ -7805,6 +7978,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Penicillium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "青绿色霉层",
       "菌袋斑块",
@@ -7850,6 +8024,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Aspergillus 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黑色粉状霉层",
       "黄绿霉斑",
@@ -7895,6 +8070,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Neurospora 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "橙红色霉层",
       "粉状孢子团",
@@ -7940,6 +8116,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "low",
     "pathogen": "Pseudomonas 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "菇面褐斑",
       "水渍状小点",
@@ -7985,6 +8162,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（温湿光气失调）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "菌盖畸形",
       "菌柄细长",
@@ -8030,6 +8208,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "medium",
     "pathogen": "Sciaridae 科幼虫",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "菌袋蛀道",
       "菇蕾被食",
@@ -8075,6 +8254,7 @@ export const DISEASES_EXT4 = [
     "type": "螨类虫害",
     "severity": "low",
     "pathogen": "Acarina 目多种",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "菌丝被啃",
       "料面细孔",
@@ -8120,6 +8300,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（菌龄过长与温差胁迫）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黄色液滴",
       "袋内积水",
@@ -8165,6 +8346,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Botrytis cinerea",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "灰色霉层",
       "花器褐腐",
@@ -8210,6 +8392,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Sclerotium rolfsii",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色绢丝菌丝",
       "褐色菌核",
@@ -8255,6 +8438,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色叶斑",
       "同心轮纹",
@@ -8300,6 +8484,7 @@ export const DISEASES_EXT4 = [
     "type": "病毒病害",
     "severity": "medium",
     "pathogen": "Potyvirus 等",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "花叶斑驳",
       "叶片皱缩",
@@ -8345,6 +8530,7 @@ export const DISEASES_EXT4 = [
     "type": "线虫病害",
     "severity": "medium",
     "pathogen": "Meloidogyne 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根茎根结",
       "须根畸形",
@@ -8390,6 +8576,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（林下土壤养分不足）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶脉间黄化",
       "叶片变薄",
@@ -8435,6 +8622,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（遮阴不足）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶面黄白斑",
       "褐色焦斑",
@@ -8480,6 +8668,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Fusarium / Rhizoctonia 复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎基褐变",
       "缢缩软腐",
@@ -8525,6 +8714,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色叶斑",
       "轮纹",
@@ -8570,6 +8760,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Sclerotium rolfsii",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色绢丝菌丝",
       "褐色菌核",
@@ -8615,6 +8806,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Botrytis cinerea",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "灰色霉层",
       "花器腐烂",
@@ -8660,6 +8852,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Puccinia 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "橙黄粉疱",
       "叶背疱斑",
@@ -8705,6 +8898,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Fusarium / Pythium 复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎基褐变",
       "缢缩软腐",
@@ -8750,6 +8944,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "medium",
     "pathogen": "金龟子科幼虫",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根茎虫孔",
       "啃食坑道",
@@ -8795,6 +8990,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（养分失衡）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶脉间黄化",
       "叶片变薄",
@@ -8840,6 +9036,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（遮阴不足）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶面黄白斑",
       "褐色焦斑",
@@ -8885,6 +9082,7 @@ export const DISEASES_EXT4 = [
     "type": "细菌病害",
     "severity": "high",
     "pathogen": "Ralstonia solanacearum",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "青枯萎蔫",
       "维管束褐变",
@@ -8930,6 +9128,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Sclerotium rolfsii",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色绢丝菌丝",
       "褐色菌核",
@@ -8975,6 +9174,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Fusarium / Rhizoctonia 复合侵染",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根系褐变",
       "根皮脱落",
@@ -9020,6 +9220,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色叶斑",
       "轮纹",
@@ -9065,6 +9266,7 @@ export const DISEASES_EXT4 = [
     "type": "病毒病害",
     "severity": "medium",
     "pathogen": "Peanut stripe / CMV 等",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黄绿条纹",
       "花叶斑驳",
@@ -9110,6 +9312,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Aphis craccivora",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩梢聚集",
       "卷叶",
@@ -9155,6 +9358,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "high",
     "pathogen": "金龟子科幼虫",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "荚果虫孔",
       "啃食果仁",
@@ -9200,6 +9404,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（荚果层缺钙）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "空壳秕果",
       "果壳黑斑",
@@ -9245,6 +9450,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Sclerotium rolfsii",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色绢丝菌丝",
       "褐色菌核",
@@ -9290,6 +9496,7 @@ export const DISEASES_EXT4 = [
     "type": "线虫病害",
     "severity": "medium",
     "pathogen": "Meloidogyne 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根部根结",
       "须根畸形",
@@ -9335,6 +9542,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "褐色叶斑",
       "同心轮纹",
@@ -9380,6 +9588,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Puccinia 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "橙黄粉疱",
       "叶背疱斑",
@@ -9425,6 +9634,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Rhizoctonia solani",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "茎基缢缩",
       "幼苗倒伏",
@@ -9470,6 +9680,7 @@ export const DISEASES_EXT4 = [
     "type": "病毒病害",
     "severity": "medium",
     "pathogen": "Potyvirus 等",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "花叶斑驳",
       "叶片皱缩",
@@ -9515,6 +9726,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Colletotrichum 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果实凹陷斑",
       "粉红孢子团",
@@ -9560,6 +9772,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "high",
     "pathogen": "Phytophthora cinnamomi",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根系褐腐",
       "细根脱落",
@@ -9605,6 +9818,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Erysiphe / Podosphaera 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "白色粉层",
       "叶面白粉",
@@ -9650,6 +9864,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Phomopsis / Botryosphaeria 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "新梢枯死",
       "褐色凹陷",
@@ -9695,6 +9910,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Aphidoidea 多种",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩梢聚集",
       "卷叶",
@@ -9740,6 +9956,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "low",
     "pathogen": "Thrips 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "花器受害",
       "幼果锈斑",
@@ -9785,6 +10002,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（缺镁）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "老叶脉间黄化",
       "叶脉仍绿",
@@ -9830,6 +10048,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（强光高温）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "果面褐斑",
       "向阳面凹陷",
@@ -9875,6 +10094,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Elsinoe fawcettii",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶面木栓凸起",
       "圆锥形疣斑",
@@ -9920,6 +10140,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Capnodium 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "黑色煤粉层",
       "叶面发黑",
@@ -9965,6 +10186,7 @@ export const DISEASES_EXT4 = [
     "type": "生理性病害",
     "severity": "low",
     "pathogen": "非侵染性（养分失衡）",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "叶脉间黄化",
       "叶脉仍绿",
@@ -10010,6 +10232,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "medium",
     "pathogen": "Diaporthe / Phytophthora 复合",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "主干流胶",
       "皮层褐变",
@@ -10055,6 +10278,7 @@ export const DISEASES_EXT4 = [
     "type": "卵菌病害",
     "severity": "high",
     "pathogen": "Phytophthora 属",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "根颈褐腐",
       "树皮开裂",
@@ -10100,6 +10324,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "medium",
     "pathogen": "Diaspididae / Coccidae 科",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "枝干蚧壳",
       "叶面白蚧",
@@ -10145,6 +10370,7 @@ export const DISEASES_EXT4 = [
     "type": "虫害",
     "severity": "high",
     "pathogen": "Diaphorina citri",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "嫩梢聚集",
       "白色蜡丝",
@@ -10190,6 +10416,7 @@ export const DISEASES_EXT4 = [
     "type": "真菌病害",
     "severity": "low",
     "pathogen": "Botrytis cinerea",
+    "reviewStatus": "pending_review",
     "symptomKeywords": [
       "灰色霉层",
       "花瓣褐腐",

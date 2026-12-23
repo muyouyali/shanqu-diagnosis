@@ -11,7 +11,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-import { CROPS, DISEASES, PESTICIDE_SAFETY, getDiseasesByCrop } from './kb/diseases.js'
+import { CROPS, DISEASES, VERIFIED_DISEASES, PESTICIDE_SAFETY, getDiseasesByCrop } from './kb/diseases.js'
 import { ATLAS, ATLAS_CITY } from './kb/crops-atlas.js'
 import { CITY_CROPS, CITY_CROPS_PROVINCE } from './kb/city-crops.js'
 import { provinceOf } from './kb/regions.js'
@@ -278,6 +278,7 @@ app.get('/api/kb/search', (req, res) => {
   const q = String(req.query.q || '').trim()
   const total = {
     docs: getDocCount(), diseases: DISEASES.length, crops: CROPS.length,
+    verifiedDiseases: VERIFIED_DISEASES.length, pendingReviewDiseases: DISEASES.length - VERIFIED_DISEASES.length,
     regions: getAgronomyDocCount(), agronomyDocs: getAgronomyDocCount()
   }
   if (!q) return res.json({ hits: [], agronomy: [], total })
@@ -2141,6 +2142,9 @@ app.get('/api/kb/stats', (req, res) => {
     ok: true,
     crops: CROPS.length,
     diseases: DISEASES.length,
+    /** 第三轮复评：区分经核验（进入诊断/处方链路）与待专家审定的图文条目 */
+    verifiedDiseases: VERIFIED_DISEASES.length,
+    pendingReviewDiseases: DISEASES.length - VERIFIED_DISEASES.length,
     docs: getDocCount(),
     pesticides: PESTICIDE_SAFETY.length,
     /** 州市级农情档案与可检索文档，覆盖全部白名单州市 */
@@ -2813,6 +2817,7 @@ app.get('/api/stats', (req, res) => {
   const region = req.query.region || undefined
   // 统计口径可切换：默认真实口径（live），scope=all 才把演示/示例数据一并计入，且返回值带 scope 供前端标注
   const scope = req.query.scope === 'all' ? 'all' : 'live'
+  // 第三轮复评 P1-3：breakdown 由 store 在最终记录集上分组得到，保证与 KPI 合计严格可加
   const stats = store.getStats({ days, cropId, region, scope })
   res.json({ ...stats, cropNames: CROP_NAME })
 })
@@ -2928,7 +2933,7 @@ app.get('/api/regional-profile', (req, res) => {
     topDiseases: (stats.topDiseases || []).slice(0, 5),
     days: 30,
     updatedAt: new Date().toISOString(),
-    source: '诊断量来自演示库内置模拟真实诊断样例（live 口径），知识库字段来自本地作物/病害/农药安全资料',
+    source: '诊断量来自演示库内置业务模拟病例（模拟演练口径，非田间实时上报），知识库字段来自本地作物/病害/农药安全资料',
     demoNotice: '诊断量为演示环境内置样例，不代表当地真实疫情；物候与农时为分气候带的通用栽培参考，不是实时田间观测'
   })
 })
@@ -2947,6 +2952,15 @@ const ALERT_CACHE_MS = 60 * 1000
 let alertCache = { at: 0, key: '', data: null }
 
 const computeAlert = (stats, days, region) => {
+  // 第三轮复评 P0-3：模拟演练样本与真实上报严格分层，措辞由口径驱动，绝不混称
+  const simulated = Boolean(stats.simulated)
+  const sampleLabel = simulated ? '模拟演练样本' : '真实上报诊断'
+  const sourceLabel = simulated
+    ? '演示库内置业务模拟病例（模拟演练模式，非田间实时上报）'
+    : '真实诊断记录（已排除示例/演示数据）'
+  const sampleNote = simulated
+    ? '模拟演练模式：样本来自演示库内置业务模拟病例（批次 2026.12-realcase-r1），非田间实时上报、不计入真实业务统计；预警规则与正式运行一致，结论仅用于演示规则触发，不代表真实疫情。'
+    : '样本来自经授权的真实上报诊断，示例病叶与演示数据已按口径排除。'
   const total = Number(stats.total) || 0
   const escalatedRate = Number(stats.escalatedRate) || 0
   const top = stats.topDiseases[0] || null
@@ -2967,16 +2981,17 @@ const computeAlert = (stats, days, region) => {
     region: scope,
     demoExcluded: stats.demoCount || 0,
     ruleVersion: ALERT_RULE_VERSION,
-    source: '真实诊断记录（已排除示例/演示数据）',
-    // 赛事演示环境口径透明：说明样本来源，不把演示库样例说成田间实时上报
-    sampleNote: '演示环境说明：样本来自演示库内置的模拟真实诊断数据（批次 2026.12-realcase-r1），非田间实时上报；示例病叶与演示数据已按口径排除，预警规则与正式运行一致。',
+    source: sourceLabel,
+    simulated,
+    /** 口径透明：说明样本来源，不把演示库样例说成田间实时上报 */
+    sampleNote,
     updatedAt: new Date().toISOString()
   }
 
   const baseStats = {
     total, days, escalatedRate, region: scope,
     rated, cases, sharePct, demoExcluded: stats.demoCount || 0,
-    ruleVersion: ALERT_RULE_VERSION, source: evidence.source, updatedAt: evidence.updatedAt
+    ruleVersion: ALERT_RULE_VERSION, source: evidence.source, simulated, sampleNote, updatedAt: evidence.updatedAt
   }
 
   if (!rated) {
@@ -2984,7 +2999,7 @@ const computeAlert = (stats, days, region) => {
       level: 'green',
       rated: false,
       headline: '持续监测中 · 样本积累阶段',
-      analysis: `近 ${days} 天「${scope}」累计真实诊断 ${total} 次，单一病害最多 ${cases} 例。当前处于数据积累阶段，暂不发布分级预警；当总诊断达到 ${ALERT_MIN_TOTAL} 次且单一病害达到 ${ALERT_MIN_CASES} 例后，系统将自动评级并给出判定依据。示例病叶与演示数据不计入统计，避免 1 条样本被解读为「占比 100%」，让每一条预警都真实可信。`,
+      analysis: `近 ${days} 天「${scope}」累计${sampleLabel} ${total} 次，单一病害最多 ${cases} 例。当前处于数据积累阶段，暂不发布分级预警；当总诊断达到 ${ALERT_MIN_TOTAL} 次且单一病害达到 ${ALERT_MIN_CASES} 例后，系统将自动评级并给出判定依据。示例病叶与演示数据不计入统计，避免 1 条样本被解读为「占比 100%」，模拟演练结论不代表真实疫情，仅用于验证规则触发。`,
       actions: [
         '继续保持田间巡查，发现异常可拍照诊断',
         '诊断样本积累到阈值后，系统会自动给出分级结论',
@@ -3010,7 +3025,7 @@ const computeAlert = (stats, days, region) => {
     level,
     rated: true,
     headline,
-    analysis: `近 ${days} 天「${scope}」共 ${total} 次真实诊断，其中「${top.name}」${cases} 例，样本中占比 ${sharePct}%（注：这是病例构成比，不是诊断置信度或检索相关度）；转人工复核率 ${escalatedRate}%。判定规则 ${ALERT_RULE_VERSION}，同区域同病害同等级合并更新并设 24 小时冷却期。`,
+    analysis: `近 ${days} 天「${scope}」共 ${total} 次${sampleLabel}，其中「${top.name}」${cases} 例，样本中占比 ${sharePct}%（注：这是病例构成比，不是诊断置信度或检索相关度）；转人工复核率 ${escalatedRate}%。判定规则 ${ALERT_RULE_VERSION}，同区域同病害同等级合并更新并设 24 小时冷却期。`,
     actions: [
       `针对「${top.name}」开展田间核查，重点覆盖${stats.regions[0]?.name || '高发区域'}`,
       '雨季前完成排水沟疏通，降低根腐类病害风险',
@@ -3028,8 +3043,9 @@ app.get('/api/alerts', (req, res) => {
   if (alertCache.data && alertCache.key === key && Date.now() - alertCache.at < ALERT_CACHE_MS) {
     return res.json(alertCache.data)
   }
-  const stats = store.getStats({ days, region, excludeDemo: true })
-  const payload = { ...computeAlert(stats, days, region), scope: region }
+  // 演示环境显式使用模拟演练口径：真实上报不足阈值时仍可演示规则，但不会把模拟样本说成真实诊断
+  const stats = store.getStats({ days, region, scope: 'simulation' })
+  const payload = { ...computeAlert(stats, days, region), scope: region, mode: stats.simulated ? 'simulation' : 'live' }
   alertCache = { at: Date.now(), key, data: payload }
   res.json(payload)
 })
@@ -3138,7 +3154,17 @@ app.get('/api/care-plans/:recordId', async (req, res) => {
     }
     plan = store.saveCarePlan(fresh, user.id)
   }
-  res.json({ plan })
+  // 第三轮复评 P1-2：按北京时间派生「已逾期 / 窗口已过」，不改写持久化状态枚举
+  const todayBj = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+  const view = {
+    ...plan,
+    items: (plan.items || []).map((it) => ({ ...it, overdue: it.date < todayBj && it.status === 'pending' })),
+    sprayWindow: plan.sprayWindow
+      ? { ...plan.sprayWindow, expired: plan.sprayWindow.date < todayBj }
+      : null,
+    windowExpired: Boolean(plan.sprayWindow && plan.sprayWindow.date < todayBj)
+  }
+  res.json({ plan: view })
 })
 
 /** 每日状态：已完成 / 推迟 / 有疑问；有疑问可一键转问专家 */

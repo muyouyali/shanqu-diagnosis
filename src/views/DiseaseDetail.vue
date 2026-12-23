@@ -158,6 +158,9 @@ const broadcast = () => {
         </div>
         <h2 class="hero__name">{{ disease.name }}</h2>
         <p v-if="disease.alias" class="hero__alias">俗称：{{ disease.alias }}</p>
+        <p v-if="disease.reviewStatus === 'pending_review'" class="hero__review">
+          该条目为图谱扩充的待审定资料，仅作图文参考，不参与 AI 诊断候选与用药处方；实际处置请以当地农技部门指导与农药标签为准。
+        </p>
         <div class="hero__meta">
           <span class="hero__tag">{{ disease.type }}</span>
           <span class="hero__pathogen">{{ disease.pathogen }}</span>
@@ -558,6 +561,17 @@ const broadcast = () => {
   display: grid;
   place-items: center;
   min-height: 230px;
+}
+
+.hero__review {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #7b5c1e;
+  background: rgba(251, 241, 216, 0.92);
+  border: 1px solid rgba(237, 217, 168, 0.9);
 }
 
 .photo-card__img {
@@ -1057,7 +1071,18 @@ const broadcast = () => {
     height: 18px;
   }
 
-  .photo-card__img {
+  .hero__review {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #7b5c1e;
+  background: rgba(251, 241, 216, 0.92);
+  border: 1px solid rgba(237, 217, 168, 0.9);
+}
+
+.photo-card__img {
     aspect-ratio: 3 / 2;
   }
 

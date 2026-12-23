@@ -954,6 +954,32 @@ const ensureDemoCarePlans = (db, seed) => {
   }
 }
 
+/**
+ * 演示人物整理（第三轮复评 P0-3）：
+ * 李农户（9002，文山市，加入日期 2026-10-01）只保留文山市、且不早于加入日期的记录；
+ * 跨州市的旧演示记录改归虚构角色，避免「一个文山农户有 19 个地区、9 月就有记录」。
+ * 只处理非模拟批次的旧演示记录，按条件判定因此可重复执行。
+ */
+const REMOTE_PERSONAS = ['u_2003', 'u_3001', 'u_3003', 'u_1013', 'u_1007', 'u_3002']
+const tidyDemoPersona = (db) => {
+  const joined = Date.parse('2026-10-02T00:00:00Z')
+  let changed = 0
+  for (const r of db.records || []) {
+    if (r.seedBatch === DEMO_SAMPLE_BATCH || String(r.userId) !== '9002') continue
+    if (r.region && r.region !== '文山市') {
+      r.userId = REMOTE_PERSONAS[Number(r.id) % REMOTE_PERSONAS.length]
+      changed++
+    } else {
+      const t = Date.parse(r.createdAt)
+      if (Number.isFinite(t) && t < joined) {
+        r.createdAt = new Date(joined + (Number(r.id) % 20) * 86400000).toISOString()
+        changed++
+      }
+    }
+  }
+  return changed
+}
+
 /** 幂等注入：每次进程启动/演示重置后调用，重复执行不会叠加 */
 export const ensureDemoSamples = (db) => {
   const seed = readSampleSeed()
@@ -962,7 +988,8 @@ export const ensureDemoSamples = (db) => {
   let injected = 0
   if (samples.length) {
     const rest = (db.records || []).filter((r) => r.seedBatch !== DEMO_SAMPLE_BATCH)
-    db.records = [...rest, ...samples.map((r) => ({ ...r, source: 'live', seedBatch: DEMO_SAMPLE_BATCH }))]
+    // 业务模拟病例统一标 demo：真实口径（live）只认经授权的真实上报
+    db.records = [...rest, ...samples.map((r) => ({ ...r, source: 'demo', isDemo: true, seedBatch: DEMO_SAMPLE_BATCH }))]
     injected = samples.length
   }
   for (const [seedKey, dbKey] of Object.entries(SAMPLE_SEED_KEYS)) {
@@ -974,10 +1001,11 @@ export const ensureDemoSamples = (db) => {
       ...rest
     ]
   }
+  const tidied = tidyDemoPersona(db)
   ensureDemoCarePlans(db, seed)
   const shiftedHours = alignDemoSamples(db)
-  if (injected || shiftedHours) persist(true)
-  return { injected, shiftedHours }
+  if (injected || shiftedHours || tidied) persist(true)
+  return { injected, shiftedHours, tidied }
 }
 
 // ==================== 统计聚合 ====================
@@ -993,6 +1021,8 @@ export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope 
   // 真实口径只认 live / expert_verified；示例病叶与演示种子不产生疫情信号
   const demoCount = records.filter((r) => !isRealRecord(r)).length
   if (effectiveScope === 'live') records = records.filter(isRealRecord)
+  // 模拟演练口径：只看演示库内置的业务模拟病例，用于演示规则触发，绝不计入真实业务
+  else if (effectiveScope === 'simulation') records = records.filter((r) => r.seedBatch === DEMO_SAMPLE_BATCH && r.source === 'demo')
   // 区域过滤：州市 → 同省（时段内）→ 同省（全量）→ 全局
   records = inRegion(records, region, all)
 
@@ -1047,11 +1077,26 @@ export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope 
   // 需人工复核占比
   const escalated = records.filter((r) => r.gate?.needHumanReview).length
 
+  // 第三轮复评 P1-3：在同一份最终记录集上按来源分组，保证 real+simulation+demoLayer+otherDemo=total。
+  // 不能分多次 getStats 再相加 —— 各口径会走不同的区域分层回退路径，数字不可加。
+  const isSimulation = (r) => r.seedBatch === DEMO_SAMPLE_BATCH && r.source === 'demo'
+  const isDemoLayer = (r) => r.__demoLayer === true
+  const breakdown = {
+    real: records.filter(isRealRecord).length,
+    simulation: records.filter(isSimulation).length,
+    demoLayer: records.filter(isDemoLayer).length,
+    otherDemo: records.filter((r) => !isRealRecord(r) && !isSimulation(r) && !isDemoLayer(r)).length,
+    kpiTotal: records.length
+  }
+
   return {
     total: records.length,
     days,
+    breakdown,
     demoCount,
     scope: effectiveScope,
+    /** 该口径为模拟演练，前端必须显著标识，不得称「真实诊断」 */
+    simulated: effectiveScope === 'simulation',
     /** 独立演示数据集条数（只读、不落库） */
     demoLayerCount: demoLayer.length,
     /** 演示集时间轴已对齐到最近 29 天，仅用于展示，不代表历史真实发生时间 */

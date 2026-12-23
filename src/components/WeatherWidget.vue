@@ -13,6 +13,8 @@ const loadFail = ref(false)
 const showDetail = ref(false)
 /** 真实气象源标记（徽标展示用） */
 const live = ref(false)
+/** 气象源降级为模拟数据：不能标「实时」，也不能把模拟预警当强预警 */
+const simulated = ref(false)
 
 const SEV_TONE: Record<string, { color: string; bg: string }> = {
   red: { color: '#dc2626', bg: '#fee2e2' },
@@ -61,9 +63,9 @@ const fmtDay = (day: string, i: number) => {
 
 // 有非"平稳"级预警时在卡片上显示警示点
 const hasWarnings = computed(
-  () => weather.value?.warnings.some((w) => w.severity !== 'green') || false
+  () => !simulated.value && (weather.value?.warnings.some((w) => w.severity !== 'green') || false)
 )
-const topWarning = computed(() => weather.value?.warnings.find((w) => w.severity !== 'green') || null)
+const topWarning = computed(() => simulated.value ? null : (weather.value?.warnings.find((w) => w.severity !== 'green') || null))
 
 const riskTone = computed(() => {
   const level = riskLevelOf(weather.value?.riskPeak ?? 0)
@@ -81,7 +83,11 @@ const load = async () => {
     const res = await api.weather(region, cropId)
     if (region !== props.region) return
     weather.value = res
-    live.value = /open-meteo|真实/i.test((res as any).source || '')
+    // 第三轮复评 P1-1：降级 source 含「真实气象源不可用」，旧正则 /真实/ 会误判为实时；
+    // 改为先判模拟/降级，再判真实源，二者互斥
+    const src = String((res as any).source || '')
+    simulated.value = /模拟|降级|不可用/.test(src)
+    live.value = !simulated.value && /open-meteo|真实气象|real/i.test(src)
   } catch {
     /* 天气失败不阻断 */
   } finally {
@@ -116,9 +122,10 @@ onMounted(load)
             <AppIcon name="map-pin" :size="13" />
             {{ weather.region }} · 天气与风险
             <i v-if="live" class="weather__live"><b></b>实时</i>
+            <i v-else-if="simulated" class="weather__sim"><b></b>模拟示意 · 非实时</i>
             <i v-if="hasWarnings" class="weather__warn-dot"></i>
           </span>
-          <span class="weather__risk" :style="{ color: riskTone.color, background: riskTone.bg }">
+          <span class="weather__risk" :class="{ 'is-simulated': simulated }" :title="simulated ? '气象源已降级为模拟数据，风险指数仅作示意，不作为实时研判或施药依据' : ''" :style="{ color: riskTone.color, background: riskTone.bg }">
             病害风险：{{ riskTone.text.replace('风险', '') }} · 指数 {{ weather.riskPeak }}/100
           </span>
         </div>
@@ -149,6 +156,7 @@ onMounted(load)
             <AppIcon name="alert" :size="11" />
             {{ topWarning.type }} · 点击查看预警详情
           </template>
+          <template v-else-if="simulated">模拟气象样例（非实时）· 查看 7 天详情</template>
           <template v-else>查看 7 天详情与灾害预警</template>
           <AppIcon name="arrow-right" :size="11" />
         </span>
@@ -835,6 +843,33 @@ onMounted(load)
   height: 6px;
   border-radius: 50%;
   background: var(--c-primary-action);
+}
+
+/* 模拟气象：橙色徽标 + 斜纹风险卡，与「实时」严格区分 */
+.weather__sim {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: #a35a12;
+  background: #fdf1dd;
+  border: 1px solid #f0d7aa;
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin-left: 4px;
+}
+.weather__sim b {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d98a2b;
+}
+.weather__risk.is-simulated {
+  background-image: repeating-linear-gradient(45deg, rgba(217, 138, 43, .10) 0 5px, transparent 5px 10px);
+  outline: 1px dashed #e3b877;
 }
 
 </style>

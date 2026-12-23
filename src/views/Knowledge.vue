@@ -255,6 +255,7 @@ watch(() => store.selectedCropId, load)
               >
                 {{ severityMeta[d.severity].label }}
               </span>
+              <span v-if="d.reviewStatus === 'pending_review'" class="disease-card__review" title="图谱扩充条目，待植保专家逐条审定，不参与诊断与处方">待审定</span>
             </div>
             <span class="disease-card__type">{{ d.type }}</span>
           </div>
@@ -771,6 +772,16 @@ watch(() => store.selectedCropId, load)
   border-radius: 6px;
   font-size: 12.5px;
   font-weight: 700;
+}
+
+.disease-card__review {
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #8a6a24;
+  background: #fbf1d8;
+  border: 1px solid #edd9a8;
 }
 
 .disease-card__type {

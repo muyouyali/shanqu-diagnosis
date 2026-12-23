@@ -345,13 +345,13 @@ const ragQuery = ref('')
 const ragHits = ref<RagHit[]>([])
 const ragBusy = ref(false)
 const ragDone = ref(false)
-const ragTotal = ref({ docs: 0, diseases: 0, crops: 0, regions: 0 })
+const ragTotal = ref({ docs: 0, diseases: 0, verifiedDiseases: 0, crops: 0, regions: 0 })
 const ragAgronomy = ref<Array<{ id: string; title: string; cropNames: string[]; excerpt: string; score: number }>>([])
 /** 面板一打开就展示真实知识库规模（不能等用户检索后才从 0 变成真实值） */
 const loadRagTotal = async () => {
   try {
     const r = await api.kbStats()
-    ragTotal.value = { docs: r.docs, diseases: r.diseases, crops: r.crops, regions: r.regions }
+    ragTotal.value = { docs: r.docs, diseases: r.diseases, verifiedDiseases: r.verifiedDiseases, crops: r.crops, regions: r.regions }
   } catch { /* 静默失败 */ }
 }
 loadRagTotal()
@@ -365,7 +365,7 @@ const ragDemo = async (q?: string) => {
     const r = await api.kbSearch(text, store.selectedCropId || null)
     ragHits.value = r.hits as RagHit[]
     ragAgronomy.value = r.agronomy || []
-    ragTotal.value = { ...r.total, regions: r.total.regions ?? ragTotal.value.regions }
+    ragTotal.value = { ...r.total, verifiedDiseases: r.total.verifiedDiseases ?? 0, regions: r.total.regions ?? ragTotal.value.regions }
   } catch {
     store.showToast('检索失败，请重试', 'error')
   } finally {
@@ -444,7 +444,7 @@ const RAG_STEPS = [
         <div class="rag-demo">
           <div class="rag-demo__head">
             <strong>实时检索演示</strong>
-            <small>知识库规模：{{ ragTotal.diseases }} 种病害 · {{ ragTotal.crops }} 种作物 · {{ ragTotal.docs }} 篇文档（含 {{ ragTotal.regions }} 份州市农情档案）</small>
+            <small>知识库规模：{{ ragTotal.diseases }} 种图文条目（{{ ragTotal.verifiedDiseases }} 条经核验用于诊断）· {{ ragTotal.crops }} 种作物 · {{ ragTotal.docs }} 篇文档（含 {{ ragTotal.regions }} 份州市农情档案）</small>
           </div>
           <div class="rag-demo__bar">
             <AppIcon name="search" :size="15" class="rag-demo__icon" />

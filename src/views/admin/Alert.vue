@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
           近 {{ d }} 天
         </button>
       </div>
-      <span class="toolbar__hint">基于真实诊断样本的确定性规则引擎 · 示例数据不参与评级 · 规则 {{ alert?.stats?.ruleVersion || '2026.12-r1' }}</span>
+      <span class="toolbar__hint">模拟演练模式 · 基于演示库内置业务模拟病例的确定性规则引擎 · 不代表真实疫情 · 规则 {{ alert?.stats?.ruleVersion || '2026.12-r1' }}</span>
     </div>
 
     <div v-if="loading" class="loading-state">
@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
           <strong>预警等级说明</strong>
           <p>
             红色：疫情爆发需紧急处置 · 橙色：快速上升需重点防控 · 黄色：需持续关注 · 绿色：发生平稳。
-            预警结论由确定性规则引擎依据真实诊断量、病害集中度、转人工率与最小样本阈值计算，AI 不参与评级；
+            预警结论由确定性规则引擎依据模拟演练样本量、病害集中度、转人工率与最小样本阈值计算，AI 不参与评级；样本非田间实时上报，不代表真实疫情；
             未达阈值时只显示「持续监测中」，示例病叶与演示数据不计入统计。
           </p>
         </div>

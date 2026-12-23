@@ -149,7 +149,7 @@ export const api = {
   /** 知识库统计（登录页动态渲染；失败时展示兜底文案） */
   kbStats: () =>
     http.get<{
-      ok: boolean; crops: number; diseases: number; docs: number; pesticides: number;
+      ok: boolean; crops: number; diseases: number; verifiedDiseases: number; pendingReviewDiseases: number; docs: number; pesticides: number;
       regions: number; agronomyDocs: number; agronomyVersion: string
     }>('/kb/stats').then((r) => r.data),
 

@@ -31,10 +31,11 @@
 import { chatVision, chatText, extractJSON, isConfigured, AIServiceError, metrics } from '../ai/adapter.js'
 import { buildDiagnosisPrompt, buildPersonalizePrompt, CROP_NAME } from '../ai/prompts.js'
 import { buildContext, retrievePesticide, ruleBasedDiagnose, getById } from '../kb/retriever.js'
-import { getDiseasesByCrop, DISEASES } from '../kb/diseases.js'
+import { getVerifiedDiseasesByCrop, VERIFIED_DISEASES } from '../kb/diseases.js'
 import { MIN_RELEVANCE, MIN_CANDIDATE_CONFIDENCE, MIN_RELATIVE_CONFIDENCE } from '../kb/thresholds.js'
 import { getWeatherForecast } from '../ai/tools.js'
 import { pickSprayWindow } from '../care-plan.js'
+import { pesticideTargetsDisease, filterChemicalPlanByTarget } from '../kb/pesticide-match.js'
 
 /**
  * 评估消融开关（仅本地评估使用，线上默认 none）：
@@ -59,8 +60,8 @@ const normalizeDiagnosis = (raw, cropId, customCrop) => {
   // auto / 自定义作物模式：不限定单一作物，校验范围放宽到全知识库（避免蓝莓照片被硬套成三七病害）
   const validNames = new Set(
     cropId === 'auto' || customCrop
-      ? DISEASES.map((d) => d.name)
-      : getDiseasesByCrop(cropId).map((d) => d.name)
+      ? VERIFIED_DISEASES.map((d) => d.name)
+      : getVerifiedDiseasesByCrop(cropId).map((d) => d.name)
   )
 
   let results = Array.isArray(raw.results) ? raw.results : []
@@ -197,11 +198,24 @@ const safetyGate = (diagnosis) => {
  * 农药安全硬校验：在模型输出之后再过一遍规则
  * 防止模型推荐了不在安全数据中的药剂或漏掉安全间隔期
  */
-export const validateChemicalPlan = (plan, cropId) => {
-  if (!Array.isArray(plan)) return { plan: [], violations: [] }
+export const validateChemicalPlan = (plan, cropId, options = {}) => {
+  if (!Array.isArray(plan)) return { plan: [], violations: [], targetRejected: [] }
 
+  const { pool = [], topDisease = '' } = options
   const violations = []
-  const validated = plan.map((item) => {
+  let targetRejected = []
+  let input = plan
+  // 越证用药硬拒绝：药表适应对象不含 Top1 病名时，移除药剂并产生违规，触发失败关闭
+  if (topDisease) {
+    const filtered = filterChemicalPlanByTarget(plan, pool, topDisease)
+    input = filtered.plan
+    targetRejected = filtered.rejected
+    for (const r of filtered.rejected) {
+      violations.push(`「${r.chemical}」越证用药已阻断：${r.reason}，未进入本次处方`)
+    }
+  }
+
+  const validated = input.map((item) => {
     const out = { ...item }
 
     if (!out.safeInterval || !/天|间隔|停用/.test(String(out.safeInterval))) {
@@ -224,7 +238,7 @@ export const validateChemicalPlan = (plan, cropId) => {
     return out
   })
 
-  return { plan: validated.filter(Boolean), violations }
+  return { plan: validated.filter(Boolean), violations, targetRejected }
 }
 
 // ==================== Agent 1：初诊 ====================
@@ -347,7 +361,7 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
   // 证据门槛：低于 MIN_RELEVANCE 的弱相关片段既不进模型上下文，也不进引用区（评审报告七-2）。
   // no-rag 是评估消融开关：关闭后返回空召回，用于对比 RAG 开启/关闭的方案与耗时。
   const ragStart = Date.now()
-  const rawKb = EVAL_ABLATION === 'no-rag' ? { hits: [], context: '', hasEvidence: false } : buildContext(topDiseases, { cropId, topK: 2 })
+  const rawKb = EVAL_ABLATION === 'no-rag' ? { hits: [], context: '', hasEvidence: false } : buildContext(topDiseases, { cropId, topK: 2, verifiedOnly: true })
   const kbHits = rawKb.hits.filter(
     (h) => h.score >= 10 && (h.scoreNormalized ?? 0) >= MIN_RELEVANCE
   )
@@ -373,8 +387,10 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
   // ===== 结构化方案骨架：本地植保知识库 + 农药安全数据表确定性生成，不经 LLM =====
   // 对应评审报告七-4：高频病害先走结构化方案，模型只做个体化解释与复诊建议，
   // 避免每次都等模型逐字产出整套方案（实测约 24~28 秒）。骨架不宣称"专家审核过模板"。
-  const topDisease = kb.hits[0]?.disease || getDiseasesByCrop(cropId).find((d) => d.name === diagnosis.results[0].name) || null
-  const matchPest = pestHits.slice(0, 2)
+  const topDisease = kb.hits[0]?.disease || getVerifiedDiseasesByCrop(cropId).find((d) => d.name === diagnosis.results[0].name) || null
+  // 药表命中先按「适应对象包含 Top1 病名」过滤，越证药剂不进入方案骨架
+  const topDiagnosisName = diagnosis.results[0].name
+  const matchPest = pestHits.filter((p) => pesticideTargetsDisease(p.target, topDiagnosisName)).slice(0, 2)
   const skeleton = {
     summary: '基于知识库标准防治方案，建议先改善环境再针对性用药',
     immediateActions: [
@@ -438,7 +454,7 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
   }
 
   // 安全硬校验
-  const { plan: safePlan, violations } = validateChemicalPlan(raw.chemicalPlan, cropId)
+  const { plan: safePlan, violations, targetRejected } = validateChemicalPlan(raw.chemicalPlan, cropId, { pool: matchPest, topDisease: topDiagnosisName })
 
   // ===== 用药依据编号化 =====
   // 只使用本地真实存在的知识库条目与农药安全数据表字段，不编造农药登记证号；
@@ -504,10 +520,12 @@ const runTreatmentAgent = async ({ cropId, diagnosis, altitude, weather, stage }
       evidence,
       evidenceLinks,
       notApplicable,
+      /** 越证用药拦截明细：供前端与审计确认「失败关闭」确实生效 */
+      targetMismatchBlocked: targetRejected,
       evidenceNote: '依据来自本地植保知识库与本地整理的农药安全数据表，不是官方实时农药登记数据库；逐条"参考依据"不等于逐字引用，通用处置与模型个体化提醒不挂编号。数据表未收录农药登记证号、登记作物、登记防治对象与数据日期，登记信息、剂量、施用方法与安全间隔期请以现行农药标签及当地植保站审核为准。',
       safetyWarnings: Array.isArray(raw.safetyWarnings) ? raw.safetyWarnings : [],
       followUp: raw.followUp || '',
-      needExpert: Boolean(raw.needExpert)
+      needExpert: Boolean(raw.needExpert || targetRejected.length)
     },
     usedFallback,
     validationViolations: violations,
@@ -696,7 +714,7 @@ export const runDiagnosisWorkflow = async (input) => {
   let resolvedCropId = input.cropId
   if (input.cropId === 'auto') {
     const topName = triage.diagnosis.results[0]?.name
-    const hit = DISEASES.find((d) => d.name === topName)
+    const hit = VERIFIED_DISEASES.find((d) => d.name === topName)
     resolvedCropId = hit?.cropId || 'auto'
   }
 

@@ -3,7 +3,7 @@
  *
  * 设计要点：
  *  - 样例不写进 seed.records，避免被 getDemoLayerRecords() 当成演示层再次叠加（口径重复计数）；
- *  - 由 store.ensureDemoSamples() 注入业务库，source=live（真实口径），带 seedBatch 便于识别/对齐/清理；
+ *  - 由 store.ensureDemoSamples() 注入业务库，source=demo（业务模拟层，非真实上报），带 seedBatch 便于识别/对齐/清理；
  *  - 时间用相对当前时间的偏移生成，服务端启动时会再次平移对齐，保证赛事期间始终落在近 14 天窗口；
  *  - 所有字段来自 seed 模板（真实图片、症状、防治方案、trace），不编造药剂与剂量。
  *
@@ -55,7 +55,9 @@ const GROUPS = [
 ]
 const TOTAL_COUNT = GROUPS.reduce((s, g) => s + g.total, 0)
 
-const USER_POOL = ['9002', '9002', '9001', '9001', 'u_2003', 'u_3001', 'u_3003', 'u_1013', 'u_1007', 'u_3002']
+// 演示人物一人一产区：李农户（9002，文山市）只保留文山当地记录；
+// 其它州市的模拟病例分给虚构角色，不冒充同一农户的跨省档案
+const REMOTE_USER_POOL = ['u_2003', 'u_3001', 'u_3003', 'u_1013', 'u_1007', 'u_3002']
 const now = Date.now()
 const SPAN_DAYS = 13.5
 let idx = 0
@@ -71,16 +73,42 @@ const normalizeTrace = (trace = []) =>
       .replace(/用药(指导|生成) Agent/, '个体化处置解释与复诊 Agent')
   }))
 
+/**
+ * 第三轮复评 P1-2：演示种子处置字段完整性护栏
+ *  - 任务标题不按字符数截半句：measure 用完整 detail（前端换行即可）
+ *  - D1「清除发病中心」只保留清园动作，化学用药内容不混装进非施药任务
+ *  - caution 补句号，避免字段在词中间中断
+ */
+const CHEM_RE = /按标签|药剂|喷|施药|杀菌剂|杀虫剂|戊唑醇|茚虫威|联苯菊酯|白僵菌|连防|倍液/
+const sanitizeTreatment = (rec) => {
+  const t = rec.treatment || {}
+  for (const m of t.nonChemical || []) {
+    if (m.detail) m.measure = String(m.detail).replace(/[，。；、]$/g, '')
+  }
+  for (const a of t.immediateActions || []) {
+    if (CHEM_RE.test(String(a.detail || ''))) {
+      a.action = '清园并摘除病残体'
+      a.detail = '及时摘除病叶、病株并带出田外集中处理，压低发病中心；具体用药只在后续施药窗口按农药标签执行。'
+    }
+  }
+  for (const c of t.chemicalPlan || []) {
+    const ca = String(c.caution || '')
+    if (ca && !/[。！？]$/.test(ca)) c.caution = ca + '。'
+  }
+}
+
 const makeOne = (tpl, region, at, i, reviewRate = 0.36) => {
   const conf = Number((0.55 + rnd() * 0.38).toFixed(2))
   const needReview = rnd() < reviewRate
   const totalMs = 8500 + Math.floor(rnd() * 9000)
   const r = JSON.parse(JSON.stringify(tpl))
+  sanitizeTreatment(r)
   r.id = idSeq++
   r.createdAt = new Date(at).toISOString()
-  r.userId = i % 5 === 0 ? '9002' : pick(USER_POOL)
+  r.userId = region === '文山市' ? '9002' : pick(REMOTE_USER_POOL)
   r.region = region
-  r.source = 'live'
+  // 业务模拟病例不是真实上报，标注 demo 并由「模拟演练模式」单独统计
+  r.source = 'demo'
   r.seedBatch = SAMPLE_BATCH
   delete r.isDemo
   delete r.__demoLayer

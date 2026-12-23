@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
  * 农情地图（按地区自适应）
- * - 云南 16 州市：叠加近 30 天真实诊断量，颜色只表示诊断量，不表示风险等级。
+ * - 云南 16 州市：叠加近 30 天模拟演练样本量，颜色只表示样本量，不表示风险等级。
  * - 其它省份：加载该省真实行政区划 GeoJSON 并高亮当前地区，可下钻到县区；
  *   同名地区叠加同一份 live 口径诊断量，并挂载州市农情知识库档案。
  * - 详情卡由 /api/regional-profile 统一供数：作物、物候、农时、病害、知识库条目来自
- *   本地知识库，诊断量来自实时统计，二者都不伪造当地疫情。
+ *   本地知识库，诊断量来自演示库内置模拟病例，二者都不伪造当地疫情。
  * 行政区划边界来自阿里云 DataV 公开 GeoJSON，气象来自 Open-Meteo。
  */
 import { ref, onMounted, onBeforeUnmount, computed, nextTick, watch } from 'vue'
@@ -163,7 +163,7 @@ const detailRows = computed(() => {
   const updated = fmtTime(meta.value.updatedAt)
   const p = profile.value
   return [
-    { label: '真实诊断', value: p ? `${regionCount.value} 次 / 近 ${p.days || meta.value.days} 天` : '正在读取农情档案…' },
+    { label: '模拟演练样本量', value: p ? `${regionCount.value} 次 / 近 ${p.days || meta.value.days} 天` : '正在读取农情档案…' },
     {
       label: isYunnan.value ? '主栽作物' : '代表作物',
       value: p?.crops.join('、') || selected.value?.crops.join('、') || CITY_TAG_NAME[activeArea.value] || '—'
@@ -257,7 +257,7 @@ const renderChart = () => {
         if (yunnan) {
           const c = cities.value.find((x) => x.geoName === p.name)
           if (!c) return p.name
-          return `<strong>${c.short}</strong><br/>近 ${meta.value.days} 天真实诊断 ${c.diagnosisCount} 次<br/>主栽：${c.crops.join('、') || '暂无白名单数据'}<br/><span style="color:#6b7873">点击查看天气与农情</span>`
+          return `<strong>${c.short}</strong><br/>近 ${meta.value.days} 天模拟演练样本 ${c.diagnosisCount} 次<br/>主栽：${c.crops.join('、') || '暂无白名单数据'}<br/><span style="color:#6b7873">点击查看天气与农情</span>`
         }
         const card = cardOf(p.name)
         const crops = card?.crops?.length ? `<br/>代表作物：${card.crops.join('、')}` : ''

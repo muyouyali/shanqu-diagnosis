@@ -456,7 +456,7 @@ const submitSample = async () => {
     <PageHero
       variant="plain"
       title="我的种植档案"
-      desc="记录每次诊断，AI 复盘帮您找出病害规律、给出下季种植建议"
+      desc="记录每次诊断，种植数据复盘帮您找出病害规律、给出下季种植建议"
       :badge="`${records.length} 条诊断记录`"
       badge-icon="camera"
       image="/media/banners/b39686331_wide.jpg"
@@ -505,7 +505,7 @@ const submitSample = async () => {
         :class="{ 'is-active': activeTab === 'review' }"
         @click="activeTab = 'review'; !review && runReview(); loadSavedReports()"
       >
-        <AppIcon name="sparkle" :size="15" /> AI 复盘
+        <AppIcon name="sparkle" :size="15" /> 种植数据复盘
       </button>
       <button class="tabs__item" :class="{ 'is-active': activeTab === 'expert' }" @click="openTicketsTab">
         <AppIcon name="shield" :size="15" /> 复核记录
@@ -625,7 +625,7 @@ const submitSample = async () => {
       </div>
     </template>
 
-    <!-- ===== AI 复盘 ===== -->
+    <!-- ===== 种植数据复盘（确定性规则统计，非生成式 AI） ===== -->
     <template v-else-if="activeTab === 'review'">
       <div v-if="reviewLoading" class="review-loading">
         <div class="review-loading__spark"><AppIcon name="sparkle" :size="22" /></div>
@@ -950,7 +950,7 @@ const submitSample = async () => {
     </template>
 
     <p class="foot-note">
-      AI 复盘基于您的历史诊断记录生成，仅供参考
+      种植数据复盘基于历史诊断记录的确定性规则统计生成，仅供参考，不含生成式 AI 研判
     </p>
 
     <!-- ===== 🌱 提交病害样本表单弹窗 ===== -->

@@ -691,6 +691,16 @@ export const PESTICIDE_SAFETY = [
   }
 ]
 
+/**
+ * 第三轮复评整改：诊断链路（候选列表 / 病名合法性 / 诊断 RAG / 规则兜底 / 处方证据）
+ * 只使用经核验的条目。图谱扩充包 kb4-* 共 227 条标记 pending_review，
+ * 仍完整参与图谱展示、示意图与检索文档，但不进入任何影响诊断结论与用药的环节，
+ * 直到逐条补齐审定专家、来源页码/链接与鉴别要点后再放行。
+ */
+export const VERIFIED_DISEASES = DISEASES.filter((d) => d.reviewStatus !== 'pending_review')
+export const getVerifiedDiseasesByCrop = (cropId) =>
+  VERIFIED_DISEASES.filter((d) => d.cropId === cropId)
+
 export const getCropById = (id) => CROPS.find((c) => c.id === id)
 export const getDiseaseById = (id) => DISEASES.find((d) => d.id === id)
 export const getDiseasesByCrop = (cropId) => DISEASES.filter((d) => d.cropId === cropId)

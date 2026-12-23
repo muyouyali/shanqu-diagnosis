@@ -562,3 +562,186 @@ describe('病害配图：全部唯一 + 诚信标注', () => {
     assert.match(read('../../src/components/AssetNotice.vue'), /不冒充实拍照片/)
   })
 })
+
+// ==================== 第三轮复评 P0-1：核验集隔离与示例金标准 ====================
+describe('诊断链路只用经核验条目（站内三七黑斑病示例回归）', () => {
+  const SAMPLE = '近圆形褐色病斑、同心轮纹、潮湿时黑色霉层'
+
+  test('扩充包 227 条标记待审，经核验集仍为 74 条且三七候选不含新增炭疽病', async () => {
+    const { DISEASES, VERIFIED_DISEASES, getVerifiedDiseasesByCrop } = await import('../kb/diseases.js')
+    const pending = DISEASES.filter((d) => d.reviewStatus === 'pending_review')
+    assert.equal(pending.length, 227)
+    assert.equal(VERIFIED_DISEASES.length, 74)
+    assert.equal(DISEASES.length, 301)
+    const names = getVerifiedDiseasesByCrop('sanqi').map((d) => d.name)
+    assert.ok(names.includes('三七黑斑病'))
+    assert.ok(!names.includes('三七炭疽病'), '新增炭疽病不得进入诊断候选')
+  })
+
+  test('初诊提示词候选列表与规则兜底均以三七黑斑病为首，无未审条目', async () => {
+    const { buildDiagnosisPrompt } = await import('../ai/prompts.js')
+    const { user } = buildDiagnosisPrompt({ cropId: 'sanqi', symptomsText: SAMPLE })
+    assert.match(user, /三七黑斑病/)
+    assert.ok(!user.includes('三七炭疽病'), '候选列表出现待审条目会污染模型输出空间')
+    const rules = ruleBasedDiagnose('sanqi', SAMPLE)
+    assert.equal(rules[0].name, '三七黑斑病')
+    assert.ok(rules.every((r) => !String(r.diseaseId).startsWith('kb4-')))
+  })
+
+  test('诊断链 RAG 开启 verifiedOnly 后首位为三七黑斑病，全量检索仍可查到待审图文条目', async () => {
+    const { retrieve } = await import('../kb/retriever.js')
+    const verified = retrieve(SAMPLE, { cropId: 'sanqi', topK: 5, verifiedOnly: true })
+    assert.equal(verified[0].disease.name, '三七黑斑病')
+    assert.ok(verified.every((h) => h.disease.reviewStatus !== 'pending_review'))
+    const all = retrieve('辣椒青枯病 维管束褐变 细菌溢脓', { cropId: 'pepper', topK: 5 })
+    assert.ok(all.some((h) => h.disease.id === 'kb4-pepper-01'), '待审条目仍保留在图谱/问答检索语料中')
+  })
+})
+
+// ==================== 第三轮复评 P0-1：越证用药硬拒绝 ====================
+describe('农药—诊断结论适应对象一致性（失败关闭）', () => {
+  test('同物异名规范化：三七黑斑病↔黑斑病，炭疽病不被黑斑病药表覆盖', async () => {
+    const { pesticideTargetsDisease, normalizeDiseaseKey } = await import('../kb/pesticide-match.js')
+    assert.equal(normalizeDiseaseKey('三七黑斑病'), '黑斑')
+    assert.equal(normalizeDiseaseKey('炭疽病'), '炭疽')
+    assert.equal(pesticideTargetsDisease(['黑斑病'], '三七黑斑病'), true)
+    assert.equal(pesticideTargetsDisease(['黑斑病'], '三七炭疽病'), false)
+    assert.equal(pesticideTargetsDisease(['黑斑病', '炭疽病'], '三七炭疽病'), true)
+    assert.equal(pesticideTargetsDisease(['疫病'], '三七疫病'), true)
+    assert.equal(pesticideTargetsDisease(['黑斑病、炭疽病'], '三七炭疽病'), true)
+  })
+
+  test('P2 代森锰锌只标黑斑病，用于炭疽病必须被拦截并产生 violation', async () => {
+    const { PESTICIDE_SAFETY } = await import('../kb/diseases.js')
+    const pool = PESTICIDE_SAFETY.filter((p) => p.cropId === 'sanqi')
+    const p2 = pool.find((p) => p.chemical === '代森锰锌')
+    const plan = [{ chemical: '代森锰锌', dosage: p2.dosage, safeInterval: p2.interval, targetDisease: '三七炭疽病' }]
+    const { plan: kept, violations, targetRejected } = validateChemicalPlan(plan, 'sanqi', { pool, topDisease: '三七炭疽病' })
+    assert.equal(kept.length, 0, '越证药剂不得出现在处方中')
+    assert.equal(targetRejected.length, 1)
+    assert.ok(violations.some((v) => v.includes('越证用药')))
+    // 同一药用于黑斑病（正确结论）应放行
+    const ok = validateChemicalPlan([{ ...plan[0], targetDisease: '三七黑斑病' }], 'sanqi', { pool, topDisease: '三七黑斑病' })
+    assert.equal(ok.plan.length, 1)
+    assert.equal(ok.violations.length, 0)
+  })
+
+  test('报告场景：三七候选三药命中、Top1 为炭疽病时只保留苯醚甲环唑', async () => {
+    const { PESTICIDE_SAFETY } = await import('../kb/diseases.js')
+    const { filterChemicalPlanByTarget } = await import('../kb/pesticide-match.js')
+    const pool = PESTICIDE_SAFETY.filter((p) => p.cropId === 'sanqi')
+    const plan = pool.map((p) => ({ chemical: p.chemical, dosage: p.dosage, safeInterval: p.interval }))
+    const { plan: kept, rejected } = filterChemicalPlanByTarget(plan, pool, '三七炭疽病')
+    assert.deepEqual(kept.map((c) => c.chemical), ['苯醚甲环唑'])
+    assert.equal(rejected.length, 2)
+  })
+})
+
+// ==================== 第三轮复评 P0-3：合成病例与真实上报分层 ====================
+describe('模拟演练口径与演示人物诚信', () => {
+  test('业务模拟病例不得标 live，李农户只保留文山市记录', async () => {
+    const fs = await import('node:fs')
+    const seed = JSON.parse(fs.readFileSync(new URL('../demo-seed.json', import.meta.url), 'utf8'))
+    const samples = seed.demoSampleRecords || []
+    assert.equal(samples.length, 322)
+    assert.ok(samples.every((r) => r.source === 'demo'), '模拟病例不得冒充 live 真实上报')
+    const mine = samples.filter((r) => String(r.userId) === '9002')
+    assert.ok(mine.length > 0)
+    assert.ok(mine.every((r) => r.region === '文山市'), '文山农户不得出现跨州市模拟病例')
+    assert.equal(isRealRecord({ source: 'demo' }), false)
+  })
+
+  test('getStats 支持 simulation 口径并显式标记，live 口径仍排除 demo/example', async () => {
+    const sim = getStats({ days: 30, scope: 'simulation' })
+    assert.equal(sim.simulated, true, '模拟演练口径必须可被前端识别')
+    assert.equal(sim.scope, 'simulation')
+    assert.equal(normalizeSource('demo'), 'demo')
+    assert.equal(isRealRecord({ source: 'live' }), true)
+    assert.equal(isRealRecord({ source: 'example' }), false)
+    assert.equal(isRealRecord({ source: 'expert_verified' }), true)
+  })
+})
+
+// ==================== 第三轮复评 P1-2：处置计划种子与任务结构 ====================
+describe('处置计划种子完整性与 D1 清园动作', () => {
+  test('模拟样例与旧演示记录的任务标题不截断、caution 完整', async () => {
+    const fs = await import('node:fs')
+    const seed = JSON.parse(fs.readFileSync(new URL('../demo-seed.json', import.meta.url), 'utf8'))
+    const recs = [...(seed.records || []), ...(seed.demoSampleRecords || [])]
+    let checked = 0
+    for (const r of recs) {
+      const t = r.treatment || {}
+      for (const m of t.nonChemical || []) {
+        const measure = String(m.measure || '')
+        const detail = String(m.detail || '')
+        assert.ok(measure.length >= 4, `${r.id} 任务标题过短：${measure}`)
+        assert.ok(!/(破坏|减少广谱|间作芒果、|降雨前 1–2|喷保护性)$/.test(measure), `${r.id} 任务标题是半句：${measure}`)
+        if (detail) assert.equal(measure, detail.replace(/[，。；、]$/g, ''), `${r.id} 任务标题被截断：${measure}`)
+        checked++
+      }
+      for (const c of t.chemicalPlan || []) {
+        const ca = String(c.caution || '')
+        if (ca) assert.match(ca, /[。！？]$/, `${r.id} caution 中断：${ca}`)
+      }
+    }
+    assert.ok(checked > 300)
+  })
+
+  test('D1 立即行动只写清园，化学用药不混进非施药任务', async () => {
+    const fs = await import('node:fs')
+    const { buildCarePlan } = await import('../care-plan.js')
+    const seed = JSON.parse(fs.readFileSync(new URL('../demo-seed.json', import.meta.url), 'utf8'))
+    const rec = seed.demoSampleRecords.find((r) => r.cropName === '茶树') || seed.demoSampleRecords[0]
+    const forecast = {
+      source: '演示气象样例（与 Open-Meteo 字段口径一致）',
+      days: [10, 20, 35, 15, 45, 25, 10].map((rainProb, i) => ({
+        day: `D${i}`, cond: rainProb >= 50 ? '小雨' : '多云', rainProb,
+        tempLow: 12, tempHigh: 22, humidity: 60
+      }))
+    }
+    const plan = buildCarePlan({ record: rec, forecast })
+    const d1 = plan.items.find((x) => x.day === 1)
+    assert.equal(d1.kind, 'action')
+    assert.ok(!/药剂|按标签|喷施|杀菌剂|杀虫剂|倍液/.test(d1.detail), `D1 混入化学内容：${d1.detail}`)
+    assert.ok(plan.items.every((x) => !/^(冬季清除茶园及周边杂草，破坏|营造多层荫蔽生态（间作芒果、|关注天气预报，降雨前 1–2)$/.test(x.title)))
+  })
+})
+
+// ==================== 第三轮复评 P1-1：模拟气象不产出可执行施药窗口 ====================
+describe('气象降级护栏', () => {
+  const forecastOf = (source) => ({
+    source,
+    days: [10, 20, 35, 15, 45, 25, 10].map((rainProb, i) => ({
+      day: `D${i}`, cond: rainProb >= 50 ? '小雨' : '多云', rainProb,
+      tempLow: 12, tempHigh: 22, humidity: 60
+    }))
+  })
+
+  test('模拟气象源标记 simulated，窗口文案声明不作为实际施药依据', async () => {
+    const fs = await import('node:fs')
+    const { buildCarePlan } = await import('../care-plan.js')
+    const seed = JSON.parse(fs.readFileSync(new URL('../demo-seed.json', import.meta.url), 'utf8'))
+    const rec = seed.demoSampleRecords[0]
+    const plan = buildCarePlan({ record: rec, forecast: forecastOf('模拟气象数据（真实气象源不可用，已自动降级）') })
+    assert.equal(plan.sprayWindow?.simulated, true)
+    assert.match(plan.sprayWindow.reason, /不作为实际施药依据/)
+    const spray = plan.items.find((x) => x.kind === 'spray')
+    assert.match(spray.window, /不作为实际施药依据/)
+  })
+
+  test('真实 Open-Meteo 源保持常规可执行窗口措辞', async () => {
+    const fs = await import('node:fs')
+    const { buildCarePlan } = await import('../care-plan.js')
+    const seed = JSON.parse(fs.readFileSync(new URL('../demo-seed.json', import.meta.url), 'utf8'))
+    const plan = buildCarePlan({ record: seed.demoSampleRecords[0], forecast: forecastOf('Open-Meteo 真实气象 API（open-meteo.com）') })
+    assert.equal(plan.sprayWindow?.simulated, false)
+    assert.match(plan.sprayWindow.reason, /降水概率最低的一天/)
+  })
+
+  test('前端实时徽标判定不再被「真实气象源不可用」误导', async () => {
+    const fs = await import('node:fs')
+    const src = fs.readFileSync(new URL('../../src/components/WeatherWidget.vue', import.meta.url), 'utf8')
+    assert.match(src, /simulated\.value = \/模拟\|降级\|不可用\/\.test\(src\)/)
+    assert.match(src, /模拟示意 · 非实时/)
+  })
+})

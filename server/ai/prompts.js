@@ -7,7 +7,7 @@
  * 3. 所有 Prompt 内置安全边界与免责要求（对齐"AI 安全与可控性"评分项）
  */
 
-import { CROPS, getDiseasesByCrop } from '../kb/diseases.js'
+import { CROPS, getVerifiedDiseasesByCrop } from '../kb/diseases.js'
 
 // 作物名称映射：从知识库动态生成（新增作物无需改这里）
 const CROP_NAME = Object.fromEntries(CROPS.map((c) => [c.id, c.name]))
@@ -19,11 +19,11 @@ const buildCandidateList = (cropId) => {
   // auto 模式：不限单一作物，给出全库概览（按作物分组），由模型先判断作物种类
   if (cropId === 'auto') {
     return CROPS.map((c) => {
-      const ds = getDiseasesByCrop(c.id)
+      const ds = getVerifiedDiseasesByCrop(c.id)
       return `- ${c.name}：${ds.map((d) => d.name).join('、') || '（暂无收录病害）'}`
     }).join('\n')
   }
-  const list = getDiseasesByCrop(cropId)
+  const list = getVerifiedDiseasesByCrop(cropId)
   return list
     .map((d) => `- ${d.name}（${d.type}）：典型症状 ${(d.symptomKeywords || []).slice(0, 5).join('、')}`)
     .join('\n')
