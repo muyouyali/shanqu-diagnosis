@@ -27,7 +27,7 @@ const store = useAppStore()
 const alert = ref<AlertResponse | null>(null)
 const loadingAlert = ref(true)
 /** 知识库规模（与登录页、病害图谱共用后端统计，避免各处数字对不上） */
-const kbStat = ref({ crops: 30, diseases: 74 })
+const kbStat = ref({ crops: 30, diseases: 74, docs: 265, regions: 187 })
 /** 7 天处置计划的今日待办（到期提醒），未登录/无计划时静默不展示 */
 const careToday = ref<CareTodayItem[]>([])
 /** 地图选中的地区/作物：与预防建议共用同一份状态，避免两处地名不一致 */
@@ -91,7 +91,7 @@ onMounted(async () => {
     /* 首页不阻断 */
   }
   // 知识库统计（静默失败，保持默认展示）
-  api.kbStats().then((r) => { kbStat.value = { crops: r.crops, diseases: r.diseases } }).catch(() => {})
+  api.kbStats().then((r) => { kbStat.value = { crops: r.crops, diseases: r.diseases, docs: r.docs, regions: r.regions } }).catch(() => {})
   api.careToday().then((r) => { careToday.value = r.items || [] }).catch(() => {})
   try {
     // 6 秒超时兜底：后端未就绪/网络挂起时不再让骨架屏一直转
@@ -527,7 +527,7 @@ const hueOf = (name: string) => {
             <button class="atlas-card atlas-card--add" @click="router.push('/knowledge')">
               <span class="atlas-card__plus"><AppIcon name="book" :size="18" /></span>
               <span class="atlas-card__name">查看完整作物图谱</span>
-              <span class="atlas-card__desc">{{ tabCount.local }} 种在地作物 · 30 种作物 / 74 种病害</span>
+              <span class="atlas-card__desc">{{ tabCount.local }} 种在地作物 · {{ kbStat.crops }} 种作物 / {{ kbStat.diseases }} 种病害 / {{ kbStat.regions }} 份州市农情档案</span>
             </button>
           </div>
         </div>
@@ -617,7 +617,7 @@ const hueOf = (name: string) => {
           </span>
           <span class="feature__body">
             <strong>病害图谱</strong>
-            <small>{{ kbStat.diseases }} 种病害图谱，覆盖 {{ kbStat.crops }} 种山地作物，图文对照</small>
+            <small>{{ kbStat.diseases }} 种病害图谱，覆盖 {{ kbStat.crops }} 种山地作物与 {{ kbStat.docs }} 篇检索文档，图文对照</small>
           </span>
           <AppIcon name="arrow-right" :size="16" class="feature__arrow" />
         </button>

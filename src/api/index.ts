@@ -15,7 +15,7 @@ import type {
   ReviewResponse,
   HealthResponse,
   MetricsResponse
-, Expert, Consult, ReviewRequest, QAHistoryItem, DiseaseSample, CarePlan, CareDay, CareTodayItem, FarmMapResponse, WeatherData, LesionBox, VerifiedCase, FollowUpItem, PreventionResponse, OutcomeFeedbackItem } from '@/types'
+, Expert, Consult, ReviewRequest, QAHistoryItem, DiseaseSample, CarePlan, CareDay, CareTodayItem, FarmMapResponse, RegionalProfile, WeatherData, LesionBox, VerifiedCase, FollowUpItem, PreventionResponse, OutcomeFeedbackItem } from '@/types'
 
 const http = axios.create({
   baseURL: '/api',
@@ -148,7 +148,10 @@ export const api = {
 
   /** 知识库统计（登录页动态渲染；失败时展示兜底文案） */
   kbStats: () =>
-    http.get<{ ok: boolean; crops: number; diseases: number; docs: number }>('/kb/stats').then((r) => r.data),
+    http.get<{
+      ok: boolean; crops: number; diseases: number; docs: number; pesticides: number;
+      regions: number; agronomyDocs: number; agronomyVersion: string
+    }>('/kb/stats').then((r) => r.data),
 
   /** 获取验证码（配置 SMTP 后真实发邮件；未注册邮箱自动建档） */
   smsCode: (target: string) =>
@@ -346,6 +349,10 @@ export const api = {
 
   /** 云南农情地图：16 州市真实诊断量、主栽作物与更新时刻 */
   farmMap: () => http.get<FarmMapResponse>('/farm-map').then((r) => r.data),
+
+  /** 地区农情档案：知识库作物/病害/物候/农时 + 近 30 天真实诊断量 */
+  regionalProfile: (region: string) =>
+    http.get<RegionalProfile>('/regional-profile', { params: { region } }).then((r) => r.data),
 
   /** 县区级行政区边界：下钻地图时按需加载 */
   cityGeo: (adcode: number) =>

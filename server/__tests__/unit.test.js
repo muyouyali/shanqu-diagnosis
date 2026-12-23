@@ -417,3 +417,45 @@ describe('区域统计分层回退', () => {
     assert.equal(inRegion(list, '不存在的地区', list).length, 3, '无匹配时回退全局')
   })
 })
+
+// ==================== 州市农情知识库：跨省地区详情卡不空态 ====================
+describe('州市农情知识库', () => {
+  test('覆盖全部白名单州市，作物/病害/物候字段都来自知识库', async () => {
+    const { listRegionalProfiles, buildAgronomyDocs, PHENO_BANDS } = await import('../kb/regional-agronomy.js')
+    const profiles = listRegionalProfiles()
+    assert.ok(profiles.length >= 180, `应覆盖全部州市白名单，实际 ${profiles.length}`)
+    const zy = profiles.find((p) => p.region === '遵义市')
+    assert.ok(zy, '应有遵义市档案')
+    assert.equal(zy.province, '贵州')
+    assert.ok(zy.crops.includes('辣椒'), '代表作物应取州市白名单')
+    assert.ok(zy.keyDiseases.length > 0 && zy.keyDiseases.every((d) => d.name))
+    assert.ok(zy.kbEntries >= zy.keyDiseases.length)
+    assert.match(zy.phenology, /^\d{1,2} 月 · /)
+    assert.ok(Object.values(PHENO_BANDS).every((b) => b.months.length === 12))
+    const docs = buildAgronomyDocs()
+    assert.equal(docs.length, profiles.length, '每个州市各一份可检索农情文档')
+    assert.ok(docs.find((d) => d.region === '遵义市').text.includes('辣椒'))
+  })
+
+  test('未单独收录的县区按省级通用资料兜底，不返回空态', async () => {
+    const { getRegionalProfile } = await import('../kb/regional-agronomy.js')
+    const p = getRegionalProfile('红花岗区')
+    assert.ok(p && p.crops.length > 0 && p.keyDiseases.length > 0)
+    assert.equal(p.matched, false)
+    assert.equal(getRegionalProfile(''), null)
+  })
+
+  test('农情文档注册幂等，地区型提问可召回', async () => {
+    const { registerAgronomyDocs, getDocCount, getAgronomyDocCount, searchAgronomyDocs } = await import('../kb/retriever.js')
+    const { buildAgronomyDocs } = await import('../kb/regional-agronomy.js')
+    const before = getDocCount()
+    const added = registerAgronomyDocs(buildAgronomyDocs())
+    assert.ok(added >= 180)
+    assert.equal(registerAgronomyDocs(buildAgronomyDocs()), 0, '重复注册应幂等')
+    assert.equal(getDocCount(), before + added)
+    assert.equal(getAgronomyDocCount(), added)
+    const hits = searchAgronomyDocs('遵义 12月 物候')
+    assert.equal(hits[0]?.region, '遵义市')
+    assert.ok(hits[0].excerpt.includes('辣椒'))
+  })
+})

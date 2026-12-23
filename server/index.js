@@ -15,7 +15,8 @@ import { CROPS, DISEASES, PESTICIDE_SAFETY, getDiseasesByCrop } from './kb/disea
 import { ATLAS, ATLAS_CITY } from './kb/crops-atlas.js'
 import { CITY_CROPS, CITY_CROPS_PROVINCE } from './kb/city-crops.js'
 import { provinceOf } from './kb/regions.js'
-import { retrieve, buildContext, getDocCount, registerCommunityDiseases } from './kb/retriever.js'
+import { retrieve, buildContext, getDocCount, getAgronomyDocCount, registerCommunityDiseases, registerAgronomyDocs, searchAgronomyDocs } from './kb/retriever.js'
+import { getRegionalProfile, buildAgronomyDocs, AGRONOMY_VERSION, normAgronomyRegion } from './kb/regional-agronomy.js'
 import { MIN_VALID_SCORE, MIN_RELEVANCE } from './kb/thresholds.js'
 import { isConfigured, getConfigSummary, metrics, chatText, chatStream, chatRaw, extractJSON, recordBusinessCall } from './ai/adapter.js'
 import { getWeatherForecast, executeTool, runWithTools, TOOL_DEFINITIONS } from './ai/tools.js'
@@ -275,10 +276,19 @@ app.use('/api', (req, res, next) => {
 // 知识库检索演示（RAG 面板用）：返回 top-K 命中与匹配度
 app.get('/api/kb/search', (req, res) => {
   const q = String(req.query.q || '').trim()
-  if (!q) return res.json({ hits: [], total: { docs: getDocCount(), diseases: DISEASES.length, crops: CROPS.length } })
+  const total = {
+    docs: getDocCount(), diseases: DISEASES.length, crops: CROPS.length,
+    regions: getAgronomyDocCount(), agronomyDocs: getAgronomyDocCount()
+  }
+  if (!q) return res.json({ hits: [], agronomy: [], total })
   const cropId = String(req.query.cropId || '').trim() || null
   const kb = resolveKbContext(q, cropId, 5)
+  // 只在地区/栽培型提问时展示农情档案命中，避免普通病害问答里混入无关档案
+  const wantsAgronomy = /物候|农时|栽培|气候带|产区|种植|海拔|州市|主栽|代表作物/.test(q)
+    || /[\u4e00-\u9fa5]{2,5}(市|州|区|县)/.test(q)
   res.json({
+    /** 地区型提问（如「遵义 12 月物候」）命中州市农情档案，与病害检索并列展示 */
+    agronomy: wantsAgronomy ? searchAgronomyDocs(q, 3) : [],
     hits: kb.hits.map((h) => ({
       id: h.id,
       name: h.disease.name,
@@ -290,7 +300,7 @@ app.get('/api/kb/search', (req, res) => {
       treatment: (h.disease.treatment || []).slice(0, 2),
       alias: h.disease.alias || ''
     })),
-    total: { docs: getDocCount(), diseases: DISEASES.length, crops: CROPS.length }
+    total
   })
 })
 
@@ -391,7 +401,11 @@ app.get('/api/health', (req, res) => {
         : '(未配置)',
       keyStatus: cfg.keyStatus
     },
-    kb: { crops: CROPS.length, diseases: DISEASES.length, docs: getDocCount(), pesticides: PESTICIDE_SAFETY.length },
+    kb: {
+      crops: CROPS.length, diseases: DISEASES.length, docs: getDocCount(),
+      pesticides: PESTICIDE_SAFETY.length, regions: getAgronomyDocCount(),
+      agronomyDocs: getAgronomyDocCount(), agronomyVersion: AGRONOMY_VERSION
+    },
     /** 评估消融开关如实暴露：none 为线上默认，no-rag/no-gate 仅本地评估用 */
     ablation: EVAL_ABLATION,
     uptime: Math.round(process.uptime()),
@@ -1891,6 +1905,15 @@ try {
   console.warn('[kb] 社区条目注册失败:', e.message)
 }
 
+/** 州市农情档案并入检索语料（独立池，不改变病害诊断 RAG 的既有排序） */
+let agronomyRegistered = 0
+try {
+  agronomyRegistered = registerAgronomyDocs(buildAgronomyDocs())
+  console.log(`[kb] 已并入 ${agronomyRegistered} 份州市农情文档（${AGRONOMY_VERSION}）`)
+} catch (e) {
+  console.warn('[kb] 农情文档注册失败:', e.message)
+}
+
 /** 农户提交病害样本（1–3 张图片 + 描述）→ 生成待审核记录并通知全部专家 */
 app.post('/api/samples', (req, res) => {
   const user = requireUser(req, res)
@@ -2114,7 +2137,17 @@ app.post('/api/auth/login', (req, res) => {
 
 // 知识库统计（登录页动态渲染用；请求失败时前端展示兜底文案）
 app.get('/api/kb/stats', (req, res) => {
-  res.json({ ok: true, crops: CROPS.length, diseases: DISEASES.length, docs: getDocCount() })
+  res.json({
+    ok: true,
+    crops: CROPS.length,
+    diseases: DISEASES.length,
+    docs: getDocCount(),
+    pesticides: PESTICIDE_SAFETY.length,
+    /** 州市级农情档案与可检索文档，覆盖全部白名单州市 */
+    regions: getAgronomyDocCount(),
+    agronomyDocs: getAgronomyDocCount(),
+    agronomyVersion: AGRONOMY_VERSION
+  })
 })
 
 // ==================== AI 动态补全：知识库没有的作物由大模型生成病害知识并入库 ====================
@@ -2844,11 +2877,59 @@ const cities = YUNNAN_CITIES.map((c) => {
   })
   res.json({
     cities,
+    /** 全平台地区诊断量分布：跨省行政区划图按同名地区着色，不再只用于定位 */
+    regions,
+    /** 有诊断量地区的农情摘要：跨省地图 tooltip 展示代表作物与知识库条目 */
+    regionCards: regions.map((r) => {
+      const p = getRegionalProfile(r.name)
+      return p ? {
+        name: r.name, count: r.count, crops: p.crops.slice(0, 3),
+        bandLabel: p.bandLabel, kbEntries: p.kbEntries, phenology: p.phenology
+      } : { name: r.name, count: r.count, crops: [], bandLabel: '', kbEntries: 0, phenology: '' }
+    }),
     total: stats.total,
     days: 30,
     updatedAt: new Date().toISOString(),
+    agronomyVersion: AGRONOMY_VERSION,
     source: '诊断量来自真实诊断记录（live 口径）；主栽作物来自本地州市作物白名单与知识库',
     note: '颜色仅表示诊断量，不表示风险等级；样本不足的产区显示「监测中」'
+  })
+})
+
+/**
+ * 地区农情档案：把知识库（作物/病害/农药安全/物候/农时）与真实诊断量组装成一份详情数据。
+ * 云南 16 州市与跨省行政区划图共用同一接口，消除「知识库未收录」空态；
+ * 诊断量实时取 live 口径统计，口径分层回退情况如实写进 scopeNote，不伪造当地疫情。
+ */
+app.get('/api/regional-profile', (req, res) => {
+  const region = String(req.query.region || '').trim()
+  const profile = getRegionalProfile(region)
+  if (!profile) return res.status(404).json({ error: '该地区暂无农情档案' })
+  const globalStats = store.getStats({ days: 30, scope: 'live' })
+  const exactCount = (globalStats.regions || [])
+    .filter((r) => normAgronomyRegion(r.name) === normAgronomyRegion(region))
+    .reduce((sum, r) => sum + Number(r.count || 0), 0)
+  const stats = store.getStats({ days: 30, scope: 'live', region })
+  const sameProvinceCount = (stats.regions || [])
+    .filter((r) => provinceOf(r.name) === profile.province)
+    .reduce((sum, r) => sum + Number(r.count || 0), 0)
+  const scopeNote = exactCount >= store.REGION_MIN_SAMPLES
+    ? `近 30 天精确统计 ${region} 的 live 口径诊断`
+    : exactCount > 0
+      ? `该州市样本不足 ${store.REGION_MIN_SAMPLES} 条，按${profile.province || '同省'}产区合并统计（其中 ${region} 自身 ${exactCount} 条）`
+      : `该州市近 30 天暂无诊断记录，按${profile.province || '同省'}产区回退统计`
+
+  res.json({
+    ...profile,
+    diagnosisCount: stats.total,
+    exactCount,
+    sameProvinceCount,
+    scopeNote,
+    topDiseases: (stats.topDiseases || []).slice(0, 5),
+    days: 30,
+    updatedAt: new Date().toISOString(),
+    source: '诊断量来自演示库内置模拟真实诊断样例（live 口径），知识库字段来自本地作物/病害/农药安全资料',
+    demoNotice: '诊断量为演示环境内置样例，不代表当地真实疫情；物候与农时为分气候带的通用栽培参考，不是实时田间观测'
   })
 })
 

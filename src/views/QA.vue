@@ -345,12 +345,13 @@ const ragQuery = ref('')
 const ragHits = ref<RagHit[]>([])
 const ragBusy = ref(false)
 const ragDone = ref(false)
-const ragTotal = ref({ docs: 0, diseases: 0, crops: 0 })
+const ragTotal = ref({ docs: 0, diseases: 0, crops: 0, regions: 0 })
+const ragAgronomy = ref<Array<{ id: string; title: string; cropNames: string[]; excerpt: string; score: number }>>([])
 /** 面板一打开就展示真实知识库规模（不能等用户检索后才从 0 变成真实值） */
 const loadRagTotal = async () => {
   try {
     const r = await api.kbStats()
-    ragTotal.value = { docs: r.docs, diseases: r.diseases, crops: r.crops }
+    ragTotal.value = { docs: r.docs, diseases: r.diseases, crops: r.crops, regions: r.regions }
   } catch { /* 静默失败 */ }
 }
 loadRagTotal()
@@ -363,7 +364,8 @@ const ragDemo = async (q?: string) => {
   try {
     const r = await api.kbSearch(text, store.selectedCropId || null)
     ragHits.value = r.hits as RagHit[]
-    ragTotal.value = r.total
+    ragAgronomy.value = r.agronomy || []
+    ragTotal.value = { ...r.total, regions: r.total.regions ?? ragTotal.value.regions }
   } catch {
     store.showToast('检索失败，请重试', 'error')
   } finally {
@@ -442,7 +444,7 @@ const RAG_STEPS = [
         <div class="rag-demo">
           <div class="rag-demo__head">
             <strong>实时检索演示</strong>
-            <small>知识库规模：{{ ragTotal.diseases }} 种病害 · {{ ragTotal.crops }} 种作物 · {{ ragTotal.docs }} 篇文档</small>
+            <small>知识库规模：{{ ragTotal.diseases }} 种病害 · {{ ragTotal.crops }} 种作物 · {{ ragTotal.docs }} 篇文档（含 {{ ragTotal.regions }} 份州市农情档案）</small>
           </div>
           <div class="rag-demo__bar">
             <AppIcon name="search" :size="15" class="rag-demo__icon" />
@@ -475,6 +477,14 @@ const RAG_STEPS = [
               <div class="rag-hit__score">
                 <span class="rag-hit__pct">{{ Math.round(h.score * 100) }}%</span>
                 <span class="rag-hit__bar"><i :style="{ width: Math.round(h.score * 100) + '%' }"></i></span>
+              </div>
+            </div>
+            <div v-if="ragAgronomy.length" class="rag-agronomy">
+              <p class="rag-agronomy__title">命中的州市农情档案（{{ ragTotal.regions }} 份中召回 {{ ragAgronomy.length }} 份）</p>
+              <div v-for="a in ragAgronomy" :key="a.id" class="rag-agronomy__item">
+                <strong>{{ a.title }}</strong>
+                <span>{{ Math.round(a.score * 100) }}%</span>
+                <p>{{ a.excerpt }}</p>
               </div>
             </div>
             <p class="rag-demo__note">
@@ -1979,6 +1989,16 @@ const RAG_STEPS = [
   transition: width 0.5s var(--ease-out);
 }
 
+.rag-agronomy {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px; border-radius: var(--r-sm);
+  background: var(--c-primary-50); border: 1px solid var(--c-primary-100);
+}
+.rag-agronomy__title { margin: 0; font-size: 12px; font-weight: 700; color: var(--c-primary-700); }
+.rag-agronomy__item { font-size: 12px; color: var(--c-text-2); }
+.rag-agronomy__item strong { color: var(--c-text-1); }
+.rag-agronomy__item span { margin-left: 6px; font-size: 11px; color: var(--c-primary-700); }
+.rag-agronomy__item p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--c-text-3); }
 .rag-demo__note {
   display: flex;
   align-items: center;

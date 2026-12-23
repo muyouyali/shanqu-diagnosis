@@ -290,7 +290,65 @@ export const ruleBasedDiagnose = (cropId, textFeatures) => {
     }))
 }
 
-export const getDocCount = () => DOCS.length
+/**
+ * 区域农情文档独立语料池：
+ * 与病害条目分开存放，避免 188 条州市档案改变诊断 RAG 的既有排序，
+ * 但同样计入知识库文档总数、可被 /api/kb/search 的地区型提问检索到。
+ */
+const AGRONOMY_DOCS = []
+
+export const registerAgronomyDocs = (docs) => {
+  let added = 0
+  for (const d of docs || []) {
+    if (!d || !d.id || !d.text) continue
+    if (AGRONOMY_DOCS.some((x) => x.id === d.id)) continue // 幂等
+    const text = `${d.title || ''} ${d.text}`
+    AGRONOMY_DOCS.push({ ...d, tokens: tokenize(text), len: tokenize(text).length })
+    added++
+  }
+  return added
+}
+
+export const getAgronomyDocCount = () => AGRONOMY_DOCS.length
+
+/** 农情文档检索：地区名/作物名直接命中加权，其余按二元切分交集计分 */
+export const searchAgronomyDocs = (query, topK = 3) => {
+  const q = String(query || '')
+  if (!q) return []
+  const qTokens = new Set(tokenize(q))
+  // 明确点名某个州市时只召回该州市档案（兼容「遵义」与「遵义市」两种写法），
+  // 避免结构相似的其它州市文档挤进 TOP3
+  const shortRegion = (s) => String(s).replace(/(特别行政区|自治区|自治州|自治县|地区|盟|市|省|州|县|区)$/, '')
+  const named = AGRONOMY_DOCS.find((d) => q.includes(d.region) || q.includes(shortRegion(d.region)))
+  const pool = named ? [named] : AGRONOMY_DOCS
+  const scored = pool.map((d) => {
+    let score = 0
+    const tf = new Map()
+    for (const t of d.tokens) tf.set(t, (tf.get(t) || 0) + 1)
+    for (const t of qTokens) if (tf.has(t)) score += 1 + Math.log(1 + tf.get(t))
+    if (q.includes(d.region) || q.includes(shortRegion(d.region))) score += 12
+    if (d.province && q.includes(d.province)) score += 4
+    for (const n of d.cropNames || []) if (q.includes(n)) score += 5
+    if (/物候|农时|栽培|气候|产区|种植/.test(q)) score += 0.5
+    return { ...d, score }
+  })
+  const max = Math.max(...scored.map((s) => s.score), 0.0001)
+  return scored
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topK)
+    .map((s) => ({
+      id: s.id,
+      region: s.region,
+      province: s.province,
+      title: s.title,
+      cropNames: s.cropNames,
+      excerpt: s.text.split('\n').slice(0, 8).join(' · '),
+      score: Number((s.score / max).toFixed(4))
+    }))
+}
+
+export const getDocCount = () => DOCS.length + AGRONOMY_DOCS.length
 export const getById = (id) => getDiseaseById(id)
 export { tokenize, expandQuery }
 

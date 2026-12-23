@@ -479,7 +479,12 @@ export interface KbHit {
 
 export interface KbSearchResponse {
   hits: KbHit[]
-  total: { docs: number; diseases: number; crops: number }
+  /** 地区型提问命中的州市农情档案（独立语料池，不与病害条目混排） */
+  agronomy?: {
+    id: string; region: string; province: string; title: string;
+    cropNames: string[]; excerpt: string; score: number
+  }[]
+  total: { docs: number; diseases: number; crops: number; regions?: number; agronomyDocs?: number }
 }
 
 export interface ReviewResponse {
@@ -666,11 +671,54 @@ export interface FarmMapCity {
 
 export interface FarmMapResponse {
   cities: FarmMapCity[]
+  /** 全平台地区诊断量分布：跨省行政区划图按同名地区着色 */
+  regions: { name: string; count: number }[]
+  /** 有诊断量地区的农情摘要 */
+  regionCards: {
+    name: string; count: number; crops: string[]; bandLabel: string;
+    kbEntries: number; phenology: string
+  }[]
   total: number
   days: number
   updatedAt: string
   source: string
   note: string
+  agronomyVersion?: string
+}
+
+/** 州市级农情档案：知识库字段 + 实时诊断量，云南与跨省地区共用 */
+export interface RegionalProfile {
+  version: string
+  region: string
+  province: string
+  matched: boolean
+  band: string
+  bandLabel: string
+  month: number
+  cropIds: string[]
+  crops: string[]
+  leadCropId: string
+  leadCrop: string
+  season: string
+  altitude: string
+  phenology: string
+  phenologyNote: string
+  keyPoints: string[]
+  keyDiseases: { id: string; name: string; cropId: string; cropName: string; type: string }[]
+  kbDiseases: number
+  kbPesticides: number
+  kbDocs: number
+  kbEntries: number
+  note: string
+  source: string
+  diagnosisCount: number
+  exactCount: number
+  sameProvinceCount: number
+  scopeNote: string
+  topDiseases: { name: string; count: number }[]
+  days: number
+  updatedAt: string
+  demoNotice: string
 }
 
 // ==================== 专家复核案例 / 复诊照片对比 ====================
