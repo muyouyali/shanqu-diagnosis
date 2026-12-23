@@ -7,7 +7,7 @@ import CropEmoji from '@/components/CropEmoji.vue'
 import PageHero from '@/components/PageHero.vue'
 import QuickLookup from '@/components/QuickLookup.vue'
 import AssetNotice from '@/components/AssetNotice.vue'
-import { diseaseImageOf } from '@/data/diseaseImages'
+import { diseasePhotoOf } from '@/data/diseaseImages'
 import api from '@/api'
 import type { Disease } from '@/types'
 
@@ -24,6 +24,12 @@ const community = ref<(Disease & { submitter?: string })[]>([])
 const severityFilter = ref('')
 /** 跨区作物展开状态 */
 const showRemote = ref(false)
+
+/** 当前作物信息：用于给「暂无症状实拍图」的病害回退作物实拍图 */
+const currentCrop = computed(() => store.selectedCrop)
+/** 卡片配图：有症状实拍图优先，否则回退作物实拍图并如实标注 */
+const photoOf = (diseaseId: string) =>
+  diseasePhotoOf(diseaseId, currentCrop.value?.emoji || '', currentCrop.value?.name || '')
 
 /** 当前地区可查的作物（知识库本地作物），跨区作物单独折叠 */
 const regionCrops = computed(() => store.localCrops.filter((c) => c.diagnosable !== false))
@@ -222,16 +228,18 @@ watch(() => store.selectedCropId, load)
         v-for="d in filtered"
         :key="d.id"
         class="disease-card"
-        :class="{ 'has-thumb': !!diseaseImageOf(d.id) }"
+        :class="{ 'has-thumb': !!photoOf(d.id) }"
         @click="router.push(`/knowledge/${d.id}`)"
       >
-        <img
-          v-if="diseaseImageOf(d.id)"
-          :src="diseaseImageOf(d.id)!"
-          :alt="`${d.name}典型症状`"
-          class="disease-card__thumb"
-          loading="lazy"
-        />
+        <div v-if="photoOf(d.id)" class="disease-card__media">
+          <img
+            :src="photoOf(d.id)!.url"
+            :alt="photoOf(d.id)!.isSymptom ? `${d.name}典型症状实拍` : `${currentCrop?.name || '该作物'}作物实拍（暂无${d.name}症状实拍图）`"
+            class="disease-card__thumb"
+            loading="lazy"
+          />
+          <span v-if="!photoOf(d.id)!.isSymptom" class="disease-card__thumb-tag">作物实拍</span>
+        </div>
         <div class="disease-card__body">
           <div class="disease-card__top">
             <div class="disease-card__name-row">
@@ -694,14 +702,36 @@ watch(() => store.selectedCropId, load)
   transition: all var(--dur-base) var(--ease-out);
 }
 
-.disease-card__thumb {
+.disease-card__media {
+  position: relative;
   flex: 0 0 auto;
   width: 84px;
   height: 84px;
+}
+
+.disease-card__thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   border-radius: 10px;
   border: 1px solid var(--c-line-soft);
   background: var(--c-bg-muted);
+}
+
+/* 回退到作物实拍图时如实标注，避免被误认为症状对照图 */
+.disease-card__thumb-tag {
+  position: absolute;
+  left: 4px;
+  bottom: 5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(24, 45, 38, 0.72);
+  letter-spacing: 0.2px;
 }
 
 .disease-card__body {

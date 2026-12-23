@@ -3,8 +3,10 @@
  * 图片存放于 /diseases/img/{id}.jpg，全 73 张统一 720×540（4:3）与色调/锐化规范。
  * 本轮已清除可见的第三方叠加字与站名水印，但这只解决显示质量，不代表取得授权；
  * 来源类型、许可状态与待补授权项见 docs/ASSET_CREDITS.md 与 docs/ASSET_MANIFEST.csv。
- * 未收录的病害（如 sq-nutrient 三七缺素症）自动回退到作物实拍图，不伪造症状图。
+ * 未收录的病害自动回退到作物实拍图，不伪造症状图；回退图的展示位置必须标注「作物实拍」。
  */
+import { cropImageOf } from './cropImages'
+
 const SET = new Set([
   'tea-blister-blight', 'tea-anthracnose', 'tea-green-leafhopper', 'tea-tea-moth',
   'tm-tuber-rot', 'tm-black-spot', 'tm-soft-rot', 'wn-bacterial-blight', 'wn-anthracnose',
@@ -27,3 +29,21 @@ const SET = new Set([
 /** 获取病害症状实拍图地址（无则返回 null） */
 export const diseaseImageOf = (diseaseId: string): string | null =>
   SET.has(diseaseId) ? `/diseases/img/${diseaseId}.jpg` : null
+
+export type DiseasePhoto = { url: string; isSymptom: boolean }
+
+/**
+ * 列表/卡片配图：优先症状实拍图；图谱扩充后新增的病害暂无症状实拍图，
+ * 回退到该作物实拍图并用 isSymptom=false 标记，供界面标注「作物实拍」，
+ * 避免整列卡片缺图、也避免把作物照片冒充症状图。
+ */
+export const diseasePhotoOf = (
+  diseaseId: string,
+  cropEmoji?: string,
+  cropName?: string
+): DiseasePhoto | null => {
+  const symptom = diseaseImageOf(diseaseId)
+  if (symptom) return { url: symptom, isSymptom: true }
+  const crop = cropImageOf(cropEmoji, cropName)
+  return crop ? { url: crop, isSymptom: false } : null
+}
