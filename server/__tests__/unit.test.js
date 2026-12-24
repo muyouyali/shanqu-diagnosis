@@ -812,3 +812,17 @@ describe('待审图谱条目的农学适配与审定留痕', () => {
     assert.equal(pkg.scripts['verify:golden'], 'node scripts/verify-golden.mjs')
   })
 })
+
+// ==================== 阶段十六：登录页封面改回图一深色玻璃风格 ====================
+describe('登录页封面深色主题', () => {
+  test('卡片为深墨绿磨砂玻璃，背景压暗，顶部双图标与细绿书脊齐全', async () => {
+    const fs = await import('node:fs')
+    const src = fs.readFileSync(new URL('../../src/views/Login.vue', import.meta.url), 'utf8')
+    assert.match(src, /blur\(14px\) saturate\(120%\)/)
+    assert.match(src, /linear-gradient\(160deg, rgba\(28, 60, 44, 0\.93\)/)
+    assert.match(src, /lg-card__ico--agent/)
+    assert.match(src, /lg-card :deep\(\.abtn--primary:disabled\)/)
+    assert.match(src, /saturate\(70%\) brightness\(0\.86\)/)
+    assert.ok(!src.includes('linear-gradient(158deg, #dff2e6'), '不应回退到浅青绿→暖米卡片')
+  })
+})

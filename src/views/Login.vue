@@ -573,6 +573,10 @@ const LEGAL = {
     <!-- 登录卡 -->
     <div class="lg__wrap">
       <div class="lg-card">
+        <div class="lg-card__icons">
+          <span class="lg-card__ico lg-card__ico--leaf"><AppIcon name="leaf" :size="22" /></span>
+          <span class="lg-card__ico lg-card__ico--agent"><AppIcon name="cpu" :size="17" /></span>
+        </div>
         <h1 class="lg-card__title">云岭农诊</h1>
         <p class="lg-card__subtitle">山地特色作物 · 多 Agent AI 病虫害诊断</p>
 
@@ -1000,6 +1004,8 @@ const LEGAL = {
   inset: -3%;
   z-index: 0;
   background: url('/media/bg-yunling.jpg') center 30% / cover no-repeat;
+  /* 图一封面：晨雾群山压低饱和度与亮度，形成灰青绿的朦胧远景 */
+  filter: saturate(70%) brightness(0.86) blur(0.6px);
 }
 
 .lg__kenburns {
@@ -1022,17 +1028,17 @@ const LEGAL = {
   }
 }
 
-/* 通透的高原晨光蒙版：保留山野层次，让清晨的青绿与暖阳透出，白卡依然突出 */
+/* 封面蒙版：晨雾青灰绿 + 深墨绿压暗，让深玻璃卡片与远山层次分开 */
 .lg__shade {
   position: fixed;
   inset: 0;
   z-index: 1;
   background:
-    radial-gradient(72% 58% at 16% 10%, rgba(122, 205, 164, 0.24), transparent 62%),
-    radial-gradient(60% 52% at 86% 84%, rgba(244, 202, 140, 0.18), transparent 64%),
-    linear-gradient(176deg, rgba(11, 48, 33, 0.44), rgba(8, 36, 25, 0.42) 46%, rgba(6, 22, 15, 0.68));
-  backdrop-filter: saturate(108%) blur(0.5px);
-  -webkit-backdrop-filter: saturate(108%) blur(0.5px);
+    radial-gradient(80% 64% at 18% 12%, rgba(168, 196, 178, 0.2), transparent 66%),
+    radial-gradient(68% 56% at 86% 86%, rgba(120, 158, 140, 0.12), transparent 70%),
+    linear-gradient(176deg, rgba(12, 38, 29, 0.6), rgba(10, 32, 24, 0.64) 46%, rgba(5, 18, 13, 0.8));
+  backdrop-filter: saturate(82%) blur(1px);
+  -webkit-backdrop-filter: saturate(82%) blur(1px);
 }
 
 .lg__grain {
@@ -1103,38 +1109,37 @@ const LEGAL = {
   width: min(432px, 100%);
   max-height: calc(100dvh - 96px);
   overflow-y: auto;
-  /* 高原晨雾青绿 → 暖阳米绿：与山景同色系，明显区别于纯白，且有柔和光泽层次 */
+  /* 图一封面：深墨绿磨砂玻璃卡片，透出雾山层次，白色文字与亮绿按钮形成对比 */
   background:
-    radial-gradient(95% 60% at 6% 0%, rgba(88, 190, 138, 0.42), transparent 64%),
-    radial-gradient(85% 62% at 100% 100%, rgba(232, 180, 104, 0.26), transparent 68%),
-    linear-gradient(158deg, #dff2e6 0%, #d3ead9 48%, #eae8ce 100%);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+    radial-gradient(95% 60% at 6% 0%, rgba(86, 158, 116, 0.28), transparent 66%),
+    linear-gradient(160deg, rgba(28, 60, 44, 0.93) 0%, rgba(20, 46, 34, 0.95) 52%, rgba(15, 38, 28, 0.96) 100%);
+  border: 1px solid rgba(178, 224, 190, 0.28);
   border-radius: 20px;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
   box-shadow:
-    0 34px 90px rgba(3, 18, 9, 0.6),
-    0 6px 20px rgba(3, 18, 9, 0.26),
-    0 0 0 6px rgba(178, 229, 196, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.82),
-    inset 0 -1px 0 rgba(31, 107, 74, 0.06);
+    0 34px 90px rgba(2, 12, 7, 0.72),
+    0 6px 20px rgba(2, 12, 7, 0.42),
+    0 0 0 6px rgba(150, 210, 170, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.24);
   padding: 25px 30px 18px;
-  color: #163b28;
+  color: #eaf5ec;
   text-align: center;
   scrollbar-width: thin;
-  scrollbar-color: #b9d3c2 transparent;
+  scrollbar-color: rgba(180, 220, 190, 0.4) transparent;
 }
 
-/* 顶部品牌绿书脊：浅卡与深背景之间的一眼识别线 */
+/* 顶部品牌绿书脊：图一为一条细绿线，两端渐隐 */
 .lg-card::before {
   content: '';
   position: absolute;
   top: 0;
   left: 26px;
   right: 26px;
-  height: 3px;
+  height: 2px;
   border-radius: 0 0 4px 4px;
-  background: linear-gradient(90deg, #1f6b4a, #58c878 34%, #d9a23a 50%, #58c878 66%, #1f6b4a);
+  background: linear-gradient(90deg, transparent, #58c878 22%, #8be0a8 50%, #58c878 78%, transparent);
 }
 .lg-card {
   position: relative;
@@ -1143,21 +1148,37 @@ const LEGAL = {
 .lg-card__icons {
   display: flex;
   justify-content: center;
-  gap: 12px;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 6px;
 }
 
 .lg-card__ico {
-  font-size: 26px;
-  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.35));
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+
+.lg-card__ico--leaf {
+  color: #8be0a8;
+  filter: drop-shadow(0 2px 8px rgba(88, 200, 120, 0.45));
+}
+
+/* 图一封面右上角的紫色 AI 徽标 */
+.lg-card__ico--agent {
+  background: linear-gradient(140deg, #8a76e0, #5b4bb4);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(50, 34, 130, 0.45);
 }
 
 .lg-card__title {
   font-size: 30px;
   font-weight: 900;
   letter-spacing: 4px;
-  color: #123b28;
-  text-shadow: none;
+  color: #f2fbf3;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
 }
 
 /* 副标题：突出 AI 核心定位 */
@@ -1165,7 +1186,7 @@ const LEGAL = {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 1.5px;
-  color: #3f5448;
+  color: rgba(226, 242, 228, 0.82);
   margin: 7px 0 18px;
 }
 
@@ -1180,17 +1201,17 @@ const LEGAL = {
 .lg-role {
   padding: 10px;
   border-radius: 12px;
-  border: 1px solid rgba(31, 107, 74, 0.14);
-  background: rgba(255, 255, 255, 0.56);
-  color: #3d5247;
+  border: 1px solid rgba(178, 224, 190, 0.22);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(226, 242, 228, 0.82);
   font-size: 13px;
   font-weight: 700;
   transition: all 0.15s;
 }
 
 .lg-role:hover {
-  background: rgba(255, 255, 255, 0.88);
-  border-color: #9ac8a9;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(120, 216, 160, 0.5);
 }
 
 .lg-role:active {
@@ -1198,10 +1219,10 @@ const LEGAL = {
 }
 
 .lg-role.is-on {
-  background: #e7f4ea;
-  border-color: #1f6b4a;
-  color: #174f37;
-  box-shadow: inset 0 0 0 1px rgba(31, 107, 74, 0.15);
+  background: rgba(88, 200, 120, 0.18);
+  border-color: #58c878;
+  color: #eaffef;
+  box-shadow: inset 0 0 0 1px rgba(120, 216, 160, 0.28);
 }
 
 .lg-chips {
@@ -1214,15 +1235,15 @@ const LEGAL = {
   font-size: 12.5px;
   padding: 5px 11px;
   border-radius: 999px;
-  border: 1px solid rgba(31, 107, 74, 0.14);
-  background: rgba(255, 255, 255, 0.56);
-  color: #3d5247;
+  border: 1px solid rgba(178, 224, 190, 0.22);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(226, 242, 228, 0.82);
   transition: all 0.15s;
 }
 
 .lg-chip:hover {
-  background: rgba(255, 255, 255, 0.88);
-  border-color: #9ac8a9;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(120, 216, 160, 0.5);
 }
 
 .lg-chip:active {
@@ -1230,9 +1251,9 @@ const LEGAL = {
 }
 
 .lg-chip.is-on {
-  background: #e7f4ea;
-  border-color: #1f6b4a;
-  color: #174f37;
+  background: rgba(88, 200, 120, 0.18);
+  border-color: #58c878;
+  color: #eaffef;
   font-weight: 700;
 }
 
@@ -1246,7 +1267,7 @@ const LEGAL = {
   display: block;
   font-size: 12.5px;
   font-weight: 700;
-  color: #3d5247;
+  color: rgba(226, 242, 228, 0.82);
   margin-bottom: 6px;
   letter-spacing: 0.5px;
 }
@@ -1255,29 +1276,29 @@ const LEGAL = {
   width: 100%;
   padding: 12px 15px;
   border-radius: 13px;
-  border: 1px solid rgba(31, 107, 74, 0.16);
-  background: rgba(255, 255, 255, 0.66);
-  color: #163b28;
+  border: 1px solid rgba(178, 224, 190, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f2fbf3;
   font-size: 15px;
   transition: border-color 0.15s, background 0.15s;
 }
 
 .lg-field__input::placeholder {
-  color: #93a49a;
+  color: rgba(206, 228, 212, 0.46);
 }
 
 .lg-field__input:focus {
   outline: none;
-  border-color: #1f6b4a;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 0 0 3px rgba(31, 107, 74, 0.13);
+  border-color: #58c878;
+  background: rgba(255, 255, 255, 0.13);
+  box-shadow: 0 0 0 3px rgba(88, 200, 120, 0.18);
 }
 
 .lreg__err {
   font-size: 12px;
-  color: #a3302a;
-  background: #fdf0ee;
-  border: 1px solid #f0cdc8;
+  color: #ffd9d2;
+  background: rgba(180, 70, 60, 0.2);
+  border: 1px solid rgba(217, 138, 128, 0.5);
   border-radius: 10px;
   padding: 8px 11px;
   margin-bottom: 12px;
@@ -1288,9 +1309,9 @@ const LEGAL = {
 .lforgot__tip {
   font-size: 12.5px;
   line-height: 1.7;
-  color: #4e5d54;
-  background: rgba(255, 255, 255, 0.58);
-  border: 1px solid rgba(31, 107, 74, 0.12);
+  color: rgba(226, 242, 228, 0.78);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(178, 224, 190, 0.18);
   border-radius: 10px;
   padding: 9px 12px;
   margin-bottom: 14px;
@@ -1303,24 +1324,24 @@ const LEGAL = {
   height: 34px;
   font-size: 12.5px;
   font-weight: 700;
-  color: #5e6b63;
+  color: rgba(206, 228, 212, 0.72);
   background: transparent;
   border: none;
   cursor: pointer;
 }
 
 .lforgot__back:hover {
-  color: #1f6b4a;
+  color: #8ee0a8;
 }
 
 .lg-switch {
   margin: 11px 0 2px;
   font-size: 12.5px;
-  color: #3f5448;
+  color: rgba(226, 242, 228, 0.78);
 }
 
 .lg-switch__link {
-  color: #1f6b4a;
+  color: #8ee0a8;
   font-weight: 800;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1339,7 +1360,7 @@ const LEGAL = {
 .lg-demo {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(31, 107, 74, 0.12);
+  border-top: 1px solid rgba(178, 224, 190, 0.16);
 }
 
 .lg-demo small {
@@ -1347,7 +1368,7 @@ const LEGAL = {
   align-items: center;
   gap: 10px;
   font-size: 12.5px;
-  color: #455a4d;
+  color: rgba(206, 228, 212, 0.72);
   letter-spacing: 1px;
   white-space: nowrap;
 }
@@ -1356,7 +1377,7 @@ const LEGAL = {
   content: '';
   flex: 1;
   height: 1px;
-  background: rgba(31, 107, 74, 0.12);
+  background: rgba(178, 224, 190, 0.16);
 }
 
 .lg-demo__btns {
@@ -1384,10 +1405,10 @@ const LEGAL = {
   opacity: 0;
 }
 
-/* 浅色次要按钮上的 loading 环改主绿，白底同样可见 */
+/* 深玻璃次要按钮上的 loading 环用浅绿，保持可见 */
 .lg-demo__btn--soft .lg-demo__spin {
-  border-color: rgba(31, 107, 74, 0.22);
-  border-top-color: #1f6b4a;
+  border-color: rgba(232, 245, 235, 0.28);
+  border-top-color: #eaffef;
 }
 
 .lg-demo__spin {
@@ -1403,31 +1424,31 @@ const LEGAL = {
   animation: abtnSpin 0.7s linear infinite;
 }
 
-/* 主按钮：农户体验（品牌绿） */
+/* 主按钮：农户体验（图一亮绿渐变） */
 .lg-demo__btn--primary {
   color: #fff;
-  background: #1f6b4a;
-  border: 1px solid #1f6b4a;
-  box-shadow: 0 6px 16px -6px rgba(31, 107, 74, 0.6);
+  background: linear-gradient(100deg, #2f9a5f, #56c47c);
+  border: 1px solid #56c47c;
+  box-shadow: 0 6px 18px -6px rgba(88, 200, 120, 0.7);
 }
 
 .lg-demo__btn--primary:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 10px 22px -8px rgba(31, 107, 74, 0.7);
-  background: #185c3f;
+  box-shadow: 0 10px 24px -8px rgba(88, 200, 120, 0.8);
+  background: linear-gradient(100deg, #2b8f57, #4bb872);
 }
 
-/* 次要按钮：专家体验（浅色玻璃） */
+/* 次要按钮：专家体验（深墨绿玻璃） */
 .lg-demo__btn--soft {
-  color: #1f6b4a;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid #a9cfb5;
+  color: #eaffef;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(178, 224, 190, 0.34);
 }
 
 .lg-demo__btn--soft:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.98);
+  background: rgba(255, 255, 255, 0.18);
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px -8px rgba(31, 107, 74, 0.35);
+  box-shadow: 0 6px 16px -8px rgba(88, 200, 120, 0.35);
 }
 
 .lg-demo__btn:active:not(:disabled) {
@@ -1443,18 +1464,18 @@ const LEGAL = {
   width: 100%;
   margin-top: 9px;
   padding: 9px;
-  color: #4b5f54;
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px dashed #a9cfb5;
+  color: rgba(226, 242, 228, 0.82);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(178, 224, 190, 0.42);
   border-radius: 12px;
   font-size: 12.5px;
   font-weight: 600;
 }
 
 .lg-demo__btn--review:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.88);
-  border-color: #8fbaa0;
-  color: #1f6b4a;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: #8ee0a8;
+  color: #eaffef;
 }
 
 .lg-review-code {
@@ -1467,14 +1488,16 @@ const LEGAL = {
   flex: 1;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid #cbdcd0;
+  border: 1px solid rgba(178, 224, 190, 0.3);
   border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f2fbf3;
   font-size: 13px;
   outline: none;
 }
 
 .lg-review-code__input:focus-visible {
-  border-color: #1f6b4a;
+  border-color: #58c878;
 }
 
 .lg-review-code__btn {
@@ -1565,7 +1588,7 @@ const LEGAL = {
   align-items: center;
   gap: 10px;
   font-size: 12.5px;
-  color: #6e7c73;
+  color: rgba(206, 228, 212, 0.7);
   letter-spacing: 1px;
   white-space: nowrap;
 }
@@ -1574,7 +1597,7 @@ const LEGAL = {
   content: '';
   flex: 1;
   height: 1px;
-  background: #e8eee8;
+  background: rgba(178, 224, 190, 0.16);
 }
 
 .lg-other__btns {
@@ -1600,17 +1623,17 @@ const LEGAL = {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: #1f6b4a;
-  border: 1.5px solid #c5ddc9;
-  background: rgba(255, 255, 255, 0.72);
+  color: #9ee0b4;
+  border: 1.5px solid rgba(178, 224, 190, 0.34);
+  background: rgba(255, 255, 255, 0.09);
   transition: all 0.15s;
 }
 
 .lg-other__item:hover .lg-other__ico {
-  background: #e7f4ea;
-  border-color: #1f6b4a;
+  background: rgba(88, 200, 120, 0.2);
+  border-color: #58c878;
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px -6px rgba(31, 107, 74, 0.4);
+  box-shadow: 0 6px 16px -6px rgba(88, 200, 120, 0.4);
 }
 
 .lg-other__item:active .lg-other__ico {
@@ -1619,22 +1642,22 @@ const LEGAL = {
 
 /* 微信未配置：灰显并标注「即将开放」，不与已启用渠道同等展示 */
 .lg-other__item--pending .lg-other__ico {
-  color: #7d8a81;
-  border-color: #e2e8e4;
-  background: #f4f6f4;
+  color: rgba(206, 228, 212, 0.45);
+  border-color: rgba(178, 224, 190, 0.16);
+  background: rgba(255, 255, 255, 0.04);
 }
 .lg-other__item--pending:hover .lg-other__ico {
-  background: #f4f6f4;
-  border-color: #e2e8e4;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(178, 224, 190, 0.16);
   transform: none;
   box-shadow: none;
 }
-.lg-other__item--pending em { color: #7d8a81; }
+.lg-other__item--pending em { color: rgba(206, 228, 212, 0.45); }
 
 .lg-other__item em {
   font-style: normal;
   font-size: 12.5px;
-  color: #4e5d54;
+  color: rgba(226, 242, 228, 0.78);
   letter-spacing: 0.5px;
 }
 
@@ -1643,11 +1666,11 @@ const LEGAL = {
   margin-top: 12px;
   padding: 9px 12px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.6);
-  border: 1px solid rgba(31, 107, 74, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(178, 224, 190, 0.18);
   font-size: 12px;
   line-height: 1.6;
-  color: #2f5b42;
+  color: rgba(226, 242, 228, 0.82);
   text-align: left;
   animation: hintIn 0.5s ease-out both, hintBreath 3.8s 0.8s ease-in-out infinite;
 }
@@ -1684,11 +1707,11 @@ const LEGAL = {
   margin-top: 10px;
   padding: 9px 13px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.58);
-  border: 1px solid rgba(31, 107, 74, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(178, 224, 190, 0.16);
   font-size: 12.5px;
   line-height: 1.7;
-  color: #4e5d54;
+  color: rgba(226, 242, 228, 0.78);
   text-align: left;
 }
 
@@ -1698,7 +1721,7 @@ const LEGAL = {
   padding: 1px 7px;
   border-radius: 6px;
   font-size: 12.5px;
-  background: #1f6b4a;
+  background: linear-gradient(100deg, #2f9a5f, #56c47c);
   color: #fff;
 }
 
@@ -1711,7 +1734,7 @@ const LEGAL = {
   margin-top: 10px;
   font-size: 12.5px;
   letter-spacing: 0.4px;
-  color: #5e6b63;
+  color: rgba(206, 228, 212, 0.72);
 }
 
 /* 手动刷新小图标 */
@@ -1721,14 +1744,14 @@ const LEGAL = {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  color: #6e7c73;
+  color: rgba(206, 228, 212, 0.72);
   background: transparent;
   transition: background 0.15s, color 0.15s, transform 0.15s;
 }
 
 .lg-kbstat__refresh:hover {
-  background: #e7f4ea;
-  color: #1f6b4a;
+  background: rgba(88, 200, 120, 0.2);
+  color: #8ee0a8;
   transform: rotate(30deg);
 }
 
@@ -1751,7 +1774,7 @@ const LEGAL = {
   margin-top: 7px;
   font-size: 12.5px;
   letter-spacing: 1px;
-  color: #8a9a90;
+  color: rgba(206, 228, 212, 0.5);
 }
 
 /* 合规页脚 */
@@ -1850,7 +1873,7 @@ const LEGAL = {
 }
 
 .lg-kbstat.is-fail {
-  color: #a06a22;
+  color: #e0b066;
 }
 
 .lg-kbstat__dot {
@@ -1910,11 +1933,11 @@ const LEGAL = {
   overflow-y: auto;
   border-radius: var(--r-lg);
   background:
-    radial-gradient(90% 55% at 8% 0%, rgba(88, 190, 138, 0.34), transparent 64%),
-    linear-gradient(158deg, #dff2e6 0%, #d3ead9 55%, #eae8ce 100%);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 28px 70px rgba(3, 18, 9, 0.55), 0 0 0 5px rgba(178, 229, 196, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.82);
-  color: #163b28;
+    radial-gradient(90% 55% at 8% 0%, rgba(86, 158, 116, 0.26), transparent 64%),
+    linear-gradient(160deg, rgba(28, 60, 44, 0.97), rgba(15, 38, 28, 0.98));
+  border: 1px solid rgba(178, 224, 190, 0.28);
+  box-shadow: 0 28px 70px rgba(2, 12, 7, 0.7), 0 0 0 5px rgba(150, 210, 170, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #eaf5ec;
 }
 
 .om__head {
@@ -1922,7 +1945,7 @@ const LEGAL = {
   align-items: center;
   justify-content: space-between;
   padding: 15px 18px;
-  border-bottom: 1px solid #e8eee8;
+  border-bottom: 1px solid rgba(178, 224, 190, 0.16);
   font-size: 14.5px;
   font-weight: 700;
 }
@@ -1931,15 +1954,15 @@ const LEGAL = {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #f1f6f1;
-  color: #4e5d54;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(226, 242, 228, 0.82);
   font-size: 13px;
   transition: background 0.15s, transform 0.15s;
 }
 
 .om__close:hover {
-  background: #e2eee4;
-  color: #1f6b4a;
+  background: rgba(88, 200, 120, 0.24);
+  color: #fff;
 }
 
 .om__close:active {
@@ -1997,7 +2020,7 @@ const LEGAL = {
 
 .om__note {
   font-size: 12.5px;
-  color: #5e6b63;
+  color: rgba(226, 242, 228, 0.75);
   line-height: 1.7;
   margin-bottom: 12px;
 }
@@ -2021,16 +2044,16 @@ const LEGAL = {
 .om__refresh {
   padding: 7px 16px;
   border-radius: 999px;
-  border: 1px solid #c5ddc9;
-  background: #f3f9f4;
-  color: #1f6b4a;
+  border: 1px solid rgba(178, 224, 190, 0.34);
+  background: rgba(255, 255, 255, 0.1);
+  color: #eaffef;
   font-size: 12px;
   font-weight: 700;
   transition: background 0.15s, transform 0.15s;
 }
 
 .om__refresh:hover {
-  background: #e7f4ea;
+  background: rgba(88, 200, 120, 0.22);
 }
 
 .om__refresh:active {
@@ -2057,9 +2080,9 @@ const LEGAL = {
   flex-shrink: 0;
   padding: 0 14px;
   border-radius: 12px;
-  border: 1px solid #c5ddc9;
-  background: #f3f9f4;
-  color: #1f6b4a;
+  border: 1px solid rgba(178, 224, 190, 0.3);
+  background: rgba(255, 255, 255, 0.1);
+  color: #eaffef;
   font-size: 12.5px;
   font-weight: 700;
   white-space: nowrap;
@@ -2067,7 +2090,7 @@ const LEGAL = {
 }
 
 .lg-code-btn:hover:not(:disabled) {
-  background: #e7f4ea;
+  background: rgba(88, 200, 120, 0.2);
 }
 
 .lg-code-btn:active:not(:disabled) {
@@ -2082,21 +2105,18 @@ const LEGAL = {
 .lg-code-hint {
   display: block;
   font-size: 12.5px;
-  color: #8a6420;
+  color: rgba(226, 242, 228, 0.66);
   margin-top: 6px;
   font-style: normal;
 }
 
 .lg-code-hint b {
-  color: #a06a22;
+  color: #e0b066;
   letter-spacing: 2px;
 }
 
-/* 矮屏（笔记本小窗口）压缩纵向留白：隐藏装饰图标与跑马灯，收紧间距 */
+/* 矮屏（笔记本小窗口）压缩纵向留白：隐藏跑马灯，收紧间距 */
 @media (max-height: 900px) {
-  .lg-card__icons {
-    display: none;
-  }
   .lg-tip {
     display: none;
   }
@@ -2169,8 +2189,12 @@ const LEGAL = {
   }
 }
 
-/* 矮屏（笔记本小窗口）压缩纵向留白 */
-
+/* 极矮屏才隐藏封面装饰双图标，保证常见桌面视口与图一一致 */
+@media (max-height: 760px) {
+  .lg-card__icons {
+    display: none;
+  }
+}
 
 /* 两个体验账号的用途常驻可见，不必悬停才知道区别 */
 .lg-demo__notes {
@@ -2181,9 +2205,75 @@ const LEGAL = {
   margin-top: 8px;
   font-size: 12px;
   line-height: 1.5;
-  color: #8a9a90;
+  color: rgba(206, 228, 212, 0.6);
 }
 .lg-demo__notes span {
   white-space: nowrap;
+}
+
+/* ===== 封面深色主题：表单组件内部样式穿透覆盖（AppInput / AppButton / LoginForm 只在本页使用） ===== */
+.lg-card :deep(.ai-field__label) {
+  color: rgba(226, 242, 228, 0.82);
+}
+.lg-card :deep(.ai-field:focus-within .ai-field__label) {
+  color: #8ee0a8;
+}
+.lg-card :deep(.ai-field__box input) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(178, 224, 190, 0.22);
+  color: #f2fbf3;
+}
+.lg-card :deep(.ai-field__box input::placeholder) {
+  color: rgba(206, 228, 212, 0.46);
+}
+.lg-card :deep(.ai-field__box input:focus) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: #58c878;
+  box-shadow: 0 0 0 3px rgba(88, 200, 120, 0.18);
+}
+.lg-card :deep(.ai-field__box.is-bad input) {
+  border-color: #d98a80;
+  background: rgba(180, 70, 60, 0.18);
+}
+.lg-card :deep(.ai-field__eye) {
+  color: rgba(206, 228, 212, 0.7);
+}
+.lg-card :deep(.ai-field__eye:hover) {
+  background: rgba(88, 200, 120, 0.2);
+  color: #eaffef;
+}
+.lg-card :deep(.ai-field__err::before) {
+  background: rgba(180, 70, 60, 0.3);
+  border-color: rgba(217, 138, 128, 0.6);
+  color: #ffd9d2;
+}
+/* 主登录按钮：图一为亮绿渐变；未填时仍是绿色调而非浅白 */
+.lg-card :deep(.abtn--primary) {
+  background: linear-gradient(100deg, #2f9a5f, #56c47c);
+  border-color: #56c47c;
+  box-shadow: 0 8px 22px -8px rgba(88, 200, 120, 0.7);
+}
+.lg-card :deep(.abtn--primary:hover:not(:disabled)) {
+  background: linear-gradient(100deg, #2b8f57, #4bb872);
+}
+.lg-card :deep(.abtn--primary:disabled) {
+  background: linear-gradient(100deg, rgba(47, 154, 95, 0.78), rgba(86, 196, 124, 0.78));
+  border-color: rgba(120, 216, 160, 0.65);
+  color: #f2fff5;
+  box-shadow: none;
+}
+.lg-card :deep(.lform__check) {
+  color: rgba(226, 242, 228, 0.78);
+}
+.lg-card :deep(.lform__forgot) {
+  color: rgba(206, 228, 212, 0.72);
+}
+.lg-card :deep(.lform__forgot:hover) {
+  color: #8ee0a8;
+}
+.lg-card :deep(.lform__server-err) {
+  color: #ffd9d2;
+  background: rgba(180, 70, 60, 0.2);
+  border-color: rgba(217, 138, 128, 0.5);
 }
 </style>
