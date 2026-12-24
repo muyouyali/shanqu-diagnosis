@@ -825,4 +825,16 @@ describe('登录页封面深色主题', () => {
     assert.match(src, /saturate\(70%\) brightness\(0\.86\)/)
     assert.ok(!src.includes('linear-gradient(158deg, #dff2e6'), '不应回退到浅青绿→暖米卡片')
   })
+
+  test('卡片相对视口垂直居中且上下留白对称，双图标统一绿色系', async () => {
+    const fs = await import('node:fs')
+    const src = fs.readFileSync(new URL('../../src/views/Login.vue', import.meta.url), 'utf8')
+    assert.match(src, /--legal-space: 60px/)
+    assert.match(src, /max-height: calc\(100dvh - 2 \* var\(--legal-space\)\)/)
+    assert.match(src, /\.lg__wrap \{[\s\S]*?padding: 16px;/)
+    assert.match(src, /\.lg__topbar \{[\s\S]*?position: absolute/)
+    assert.match(src, /\.lg-legal \{[\s\S]*?position: absolute/)
+    assert.match(src, /linear-gradient\(140deg, #6fd493, #2a8a57\)/)
+    assert.ok(!src.includes('#8a76e0'), 'AI 徽标不应回退到紫色')
+  })
 })

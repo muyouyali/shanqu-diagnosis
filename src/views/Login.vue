@@ -991,6 +991,8 @@ const LEGAL = {
 
 <style scoped>
 .lg {
+  /* 上下两条悬浮信息各自占位，卡片在满屏容器里居中，上下留白严格相等 */
+  --legal-space: 60px;
   position: fixed;
   inset: 0;
   overflow: auto;
@@ -1051,15 +1053,19 @@ const LEGAL = {
   pointer-events: none;
 }
 
-/* 顶部品牌条 */
+/* 顶部品牌条：绝对定位脱离 flex 流，登录卡才能相对整个视口垂直居中（上下留白相等） */
 .lg__topbar {
-  position: relative;
-  z-index: 2;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 12px 26px;
   color: #fff;
+  pointer-events: none;
 }
 
 .lg__logo {
@@ -1102,12 +1108,13 @@ const LEGAL = {
   flex: 1;
   display: grid;
   place-items: center;
-  padding: 10px 16px 6px;
+  /* 上下内边距对称，卡片居中后视口上下留白完全一致 */
+  padding: 16px;
 }
 
 .lg-card {
   width: min(432px, 100%);
-  max-height: calc(100dvh - 96px);
+  max-height: calc(100dvh - 2 * var(--legal-space));
   overflow-y: auto;
   /* 图一封面：深墨绿磨砂玻璃卡片，透出雾山层次，白色文字与亮绿按钮形成对比 */
   background:
@@ -1123,7 +1130,7 @@ const LEGAL = {
     0 0 0 6px rgba(150, 210, 170, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
     inset 0 -1px 0 rgba(0, 0, 0, 0.24);
-  padding: 25px 30px 18px;
+  padding: 22px 30px;
   color: #eaf5ec;
   text-align: center;
   scrollbar-width: thin;
@@ -1163,14 +1170,17 @@ const LEGAL = {
 
 .lg-card__ico--leaf {
   color: #8be0a8;
-  filter: drop-shadow(0 2px 8px rgba(88, 200, 120, 0.45));
+  background: rgba(88, 200, 120, 0.14);
+  border: 1px solid rgba(178, 224, 190, 0.22);
+  filter: drop-shadow(0 2px 8px rgba(88, 200, 120, 0.35));
 }
 
-/* 图一封面右上角的紫色 AI 徽标 */
+/* 封面 AI 徽标：与绿芽、亮绿按钮同色系，避免紫色块跳出深墨绿主题 */
 .lg-card__ico--agent {
-  background: linear-gradient(140deg, #8a76e0, #5b4bb4);
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(50, 34, 130, 0.45);
+  background: linear-gradient(140deg, #6fd493, #2a8a57);
+  color: #f2fff5;
+  border: 1px solid rgba(178, 224, 190, 0.35);
+  box-shadow: 0 4px 12px rgba(28, 104, 62, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .lg-card__title {
@@ -1779,9 +1789,11 @@ const LEGAL = {
 
 /* 合规页脚 */
 .lg-legal {
-  position: relative;
-  z-index: 2;
-  margin-top: auto;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
   padding: 18px 16px 14px;
   display: flex;
   flex-wrap: wrap;
@@ -2121,7 +2133,7 @@ const LEGAL = {
     display: none;
   }
   .lg-card {
-    padding: 16px 28px 12px;
+    padding: 16px 28px;
   }
   :deep(.ai-field) {
     margin-bottom: 9px;
@@ -2150,6 +2162,9 @@ const LEGAL = {
 
 /* ===== 响应式适配：平板 / 小屏 ===== */
 @media (max-width: 720px) {
+  .lg {
+    --legal-space: 96px;
+  }
   .lg__topbar {
     padding: 14px 16px;
   }
@@ -2157,8 +2172,7 @@ const LEGAL = {
     display: none;
   }
   .lg-card {
-    padding: 22px 18px 18px;
-    max-height: calc(100dvh - 110px);
+    padding: 20px 18px;
     border-radius: var(--r-lg);
   }
   .lg-other__btns {
@@ -2168,7 +2182,7 @@ const LEGAL = {
 
 @media (max-width: 400px) {
   .lg-card {
-    padding: 18px 14px 16px;
+    padding: 18px 14px;
     border-radius: var(--r-lg);
   }
   .lg-card__title {
