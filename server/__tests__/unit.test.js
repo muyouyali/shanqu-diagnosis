@@ -838,3 +838,21 @@ describe('登录页封面深色主题', () => {
     assert.ok(!src.includes('#8a76e0'), 'AI 徽标不应回退到紫色')
   })
 })
+
+// ==================== 第三轮复评 P0-2 收口：公开检索/问答链路也隔离待审条目 ====================
+describe('RAG 检索与问答只用经核验条目', () => {
+  test('resolveKbContext 的四条调用链路统一带 verifiedOnly', async () => {
+    const fs = await import('node:fs')
+    const src = fs.readFileSync(new URL('../../server/index.js', import.meta.url), 'utf8')
+    assert.match(src, /buildContext\(question, \{ cropId, topK, verifiedOnly: true \}\)/)
+    assert.equal((src.match(/resolveKbContext\(/g) || []).length, 4, '检索面板/咨询/问答/流式问答共 4 个调用点')
+  })
+
+  test('retrieve 的 verifiedOnly 过滤确实生效', async () => {
+    const { retrieve } = await import('../kb/retriever.js')
+    const all = retrieve('三七白绢病 白色绢丝菌丝 菌核', { topK: 5 })
+    const verified = retrieve('三七白绢病 白色绢丝菌丝 菌核', { topK: 5, verifiedOnly: true })
+    assert.ok(all.some((h) => String(h.id).startsWith('kb4-')), '全量检索确实能召回待审条目')
+    assert.ok(verified.every((h) => h.disease.reviewStatus !== 'pending_review'), '核验集检索不得出现待审条目')
+  })
+})

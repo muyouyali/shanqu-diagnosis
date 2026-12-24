@@ -58,7 +58,9 @@ const resolveKbContext = (question, cropId, topK = 4) => {
   })
   if (otherMentioned) cropId = null
 
-  const kb = buildContext(question, { cropId, topK })
+  // 第三轮复评 P0-2：公开检索面板、问答（含 SSE 流式）、Function Calling 咨询一律
+  // 只用 74 条经核验条目；227 条待审资料不进入 RAG 检索与引用来源
+  const kb = buildContext(question, { cropId, topK, verifiedOnly: true })
   if (cropId) {
     // 与全库检索对比：若全库最优结果绝对分更高，说明问题指向别的作物
     const alt = buildContext(question, { cropId: null, topK })

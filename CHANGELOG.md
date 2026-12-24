@@ -277,6 +277,18 @@
 
 **验收**：`typecheck` / `build` / **66 例单测**（新增「视口居中 + 绿色图标」契约断言）全通过；Playwright 实测 1600×1080 上下留白 `63/63`、1440×900 `60/60`、390×844 `96/96`，无重叠、无横向溢出、无脚本报错；线上构建号更新为 `index-BeXJSur-.js`。
 
+## 阶段十八 · 第三轮复评最后一项代码缺口：问答/检索隔离待审条目（12-24）
+
+> 复查报告 P0-2 建议 1 时发现：阶段十四/十五已把诊断候选、诊断链 RAG、规则兜底、预防建议、处方证据切到 74 条经核验条目，但 `resolveKbContext` 未带 `verifiedOnly`，导致公开检索面板 `/api/kb/search`、Function Calling 咨询 `/api/advisory`、问答 `/api/qa` 与流式 `/api/qa/stream` 这 4 条链路仍可把 `kb4-*` 待审条目当作引用来源。实测线上「三七白绢病」返回 5 条 `kb4-*` 命中。
+
+| 编号 | 整改内容 |
+|---|---|
+| 检索隔离 | `server/index.js` 的 `resolveKbContext` 统一 `buildContext(question, { cropId, topK, verifiedOnly: true })`，4 个调用点一次覆盖；`filterValidHits` 仍只做分数/作物过滤，无需改动 |
+| 契约单测 | 新增 2 组：源码断言 4 个调用点共用带 `verifiedOnly` 的上下文；直接调用 `retrieve()` 验证全量能召回 `kb4-*`、核验集绝不出现 `pending_review` |
+| 文档 | README 第三轮复评护栏段补齐公开检索/问答/咨询链路的口径说明 |
+
+**验收**：`typecheck` / `build` / **68 例单测** 全通过；线上「三七白绢病」检索命中改为 `my-stem-rot / sq-blught / sq-nutrient / sq-grey-mold / sq-black-spot`，无 `kb4-*`；评审只读账号实测问答「三七黑斑病怎么防？」引用来源仅 `三七黑斑病`，「三七白绢病」「茶根腐病」也只引用经核验条目；金标准 3 轮仍为 3/3「三七黑斑病 92%」、处方仅代森锰锌 + 苯醚甲环唑。
+
 ---
 
 *本文档随每次功能提交同步更新。*
