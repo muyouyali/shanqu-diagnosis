@@ -337,9 +337,9 @@
 | 布局统一 | `FollowUp.vue` 与 `CarePlan.vue` 根容器 `max-width` 由 860px 改为 1280px（与主内容区同宽）；`Archive.vue` 两处桌面区块 `max-width` 由 1020px 改为 1248px、`width` 由 `calc(100% - 64px)` 改为 `calc(100% - 32px)`。1440 视口实测：前三页卡片 1248px、诊断结果页 1216px，仅差 32px 内边距，左右边界视觉对齐 |
 | 文案 | `QA.vue` 折叠按钮改为「更多作物 23」，说明行改为「以下是知识库收录的更多作物（不在云南主栽范围内）」，全页不再出现「其他地区」字样；「切换地区」入口保留，换地区由 `RegionPicker.openPicker()` 唤起 |
 | 已发送可删除 | `admin/Notify.vue` 删除按钮取消 `canManage` 限制并常驻可见（不再依赖 hover）；`server/index.js` 把 `DELETE /api/messages/sent/:id` 从 admin 独占与评审只读名单中移出，保留 `requireExpert` 与 `store.deleteSentMessage` 的 `from=expert` 对象限制，并补写审计日志。演示横幅与 README 同步说明「唯一的只读例外是演示消息清理」 |
-| 只读边界 | 公告发布、数据清空、记录改写、资料修改、发送新消息 5 类管理写操作对评审账号仍返回 403 `readonly:true`；演示数据经 `npm run demo:reset` 与消息回补后回到干净种子（已发送 2 条） |
+| 只读边界 | 公告发布、数据清空、记录改写、资料修改、发送新消息 5 类管理写操作对评审账号仍返回 403 `readonly:true`；非管理员的「接收对象」默认改为演示农户，避免下拉空白；演示数据经 `npm run demo:reset` 与消息回补后回到干净种子（已发送 2 条） |
 
-**验收**：`typecheck` / `build` / 64 例单测通过；1440 视口四页宽度差 ≤ 32px，问答文案、切换入口、删除按钮可见性、确认框、删除接口放行（真实删除实测 2→1）与只读边界 5 项全通过；390px 六个相关页面无横向溢出、无脚本异常；线上构建号 `index-XaoXoiXR.js` 与本地一致。
+**验收**：`typecheck` / `build` / 64 例单测通过；1440 视口四页宽度差 ≤ 32px，问答文案、切换入口、删除按钮可见性、确认框、删除接口放行（真实删除实测 2→1）与只读边界 5 项全通过；390px 六个相关页面无横向溢出、无脚本异常；线上构建号 `index-C_RoosF4.js` 与本地一致。
 
 ---
 
