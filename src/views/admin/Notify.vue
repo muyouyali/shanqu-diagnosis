@@ -32,7 +32,11 @@ const load = async () => {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  // 非管理员没有「全体公告」选项，默认收件人改为演示农户，避免下拉框空白
+  if (!store.user?.canManage) form.value.userId = '9002'
+  load()
+})
 
 const send = async () => {
   if (!form.value.title.trim() || !form.value.content.trim() || sending.value) return
