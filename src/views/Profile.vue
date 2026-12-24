@@ -1025,6 +1025,9 @@ onMounted(async () => {
 }
 
 .pf-field input {
+  /* grid 子项默认 min-width:auto 会以 input 的固有宽度撑列，390px 屏两列会把整页撑宽 */
+  width: 100%;
+  min-width: 0;
   height: 42px;
   padding: 0 12px;
   border-radius: 11px;
@@ -1042,8 +1045,12 @@ onMounted(async () => {
 
 .pf-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 12px;
+}
+
+.pf-grid > * {
+  min-width: 0;
 }
 
 .pf-save {

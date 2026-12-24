@@ -781,3 +781,14 @@ describe('RAG 检索与问答只用经核验条目', () => {
     assert.ok(verified.every((h) => h.disease.reviewStatus !== 'pending_review'), '核验集检索不得出现待审条目')
   })
 })
+
+// ==================== 最终自测：移动端档案页表单栅格不得撑宽视口 ====================
+describe('最终版移动端栅格约束', () => {
+  test('个人中心两列表单可收缩，避免 390px 屏被 input 固有宽度撑到 489px', async () => {
+    const fs = await import('node:fs')
+    const src = fs.readFileSync(new URL('../../src/views/Profile.vue', import.meta.url), 'utf8')
+    assert.match(src, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+    assert.match(src, /\.pf-grid > \* \{[\s\S]*?min-width: 0/)
+    assert.match(src, /\.pf-field input \{[\s\S]*?min-width: 0/)
+  })
+})
