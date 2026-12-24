@@ -132,7 +132,6 @@ const removeSent = async (m: Message) => {
           <h4>{{ m.title }}<AppIcon name="arrow-right" :size="13" class="nt-msg__arrow" /></h4>
           <p>{{ m.content }}</p>
           <button
-            v-if="store.user?.canManage"
             class="nt-msg__del"
             title="删除这条消息"
             @click.stop="askRemoveSent(m)"
@@ -357,12 +356,14 @@ const removeSent = async (m: Message) => {
   background: transparent;
   font-size: 12px;
   color: #d9534f;
-  opacity: 0;
+  opacity: 0.85;
   transition: all var(--dur-fast);
 }
 
+/* 删除入口常驻可见，不依赖 hover，评审/触屏也能直接操作 */
 .nt-msg:hover .nt-msg__del {
   opacity: 1;
+  border-color: #d9534f;
 }
 
 .nt-msg__del:hover {

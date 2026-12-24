@@ -2024,10 +2024,10 @@ const submitSample = async () => {
   .qa-hint,
   .sm-list,
   .tk-list {
-    max-width: 1020px;
+    max-width: 1248px;
     margin-left: auto;
     margin-right: auto;
-    width: calc(100% - 64px);
+    width: calc(100% - 32px);
   }
   /* 标签行：桌面端按钮自适应宽度、允许换行，清空按钮靠右 */
   .tabs {
@@ -2047,7 +2047,7 @@ const submitSample = async () => {
     overflow-x: visible;
   }
   .record-list {
-    width: calc(100% - 64px);
+    width: calc(100% - 32px);
   }
 }
 
@@ -2608,10 +2608,10 @@ const submitSample = async () => {
   .qa-hint,
   .sm-list,
   .tk-list {
-    max-width: 1020px;
+    max-width: 1248px;
     margin-left: auto;
     margin-right: auto;
-    width: calc(100% - 64px);
+    width: calc(100% - 32px);
   }
 }
 </style>

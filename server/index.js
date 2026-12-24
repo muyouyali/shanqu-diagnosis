@@ -204,7 +204,7 @@ const ROLE_MATRIX = [
   { pattern: /^\/consults\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
   { pattern: /^\/crops\/submissions\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
   { pattern: /^\/kb\/ai-entries\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
-  { pattern: /^\/messages\/sent\/\d+$/, methods: ['DELETE'], roles: ['admin'] },
+  // 已发送的演示消息允许专家/评审自行清理（对象限制在 from=expert 的演示消息，见 deleteSentMessage）
   { pattern: /^\/messages$/, methods: ['POST'], roles: ['expert', 'admin'] },
   // 转归回流审核：候选列表与审核写入仅专家/管理员
   { pattern: /^\/outcome-feedback$/, methods: ['GET'], roles: ['expert', 'admin'] },
@@ -222,7 +222,7 @@ const REVIEWER_READONLY = [
   /^\/consults\/\d+$/,
   /^\/review-requests\/\d+$/,
   /^\/messages$/,
-  /^\/messages\/sent\/\d+$/,
+  // 例外：清理自己发出的演示消息，不改变真实样本与统计，开放给评审体验闭环
   /^\/samples$/,
   /^\/samples\/\d+$/,
   /^\/kb\/ai-expand$/,
@@ -2678,12 +2678,16 @@ app.get('/api/messages/sent', (req, res) => {
   res.json(store.listSentMessages())
 })
 
-// 删除一条已发送消息
+// 删除一条已发送消息（演示消息清理：专家/评审可用，仍限于 from=expert 的消息）
 app.delete('/api/messages/sent/:id', (req, res) => {
   const expert = requireExpert(req, res)
   if (!expert) return
   const ok = store.deleteSentMessage(req.params.id)
   if (!ok) return res.status(404).json({ error: '消息不存在' })
+  console.info('[audit] 演示消息清理', {
+    role: effectiveRole(expert), account: expert.account, id: req.params.id,
+    reviewer: expert.isReviewer === true, at: new Date().toISOString()
+  })
   res.json({ ok: true })
 })
 

@@ -308,7 +308,7 @@ onMounted(load)
   min-height: 100dvh;
   padding: 20px 16px calc(120px + env(safe-area-inset-bottom, 0px));
   background: var(--c-bg-page);
-  max-width: 860px;
+  max-width: 1280px;
   margin: 0 auto;
 }
 .fu__head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }

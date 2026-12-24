@@ -519,7 +519,7 @@ const RAG_STEPS = [
           :class="{ 'is-open': showRemote }"
           @click="showRemote = !showRemote"
         >
-          其他地区作物 {{ remoteCrops.length }}
+          更多作物 {{ remoteCrops.length }}
           <AppIcon :name="showRemote ? 'chevron-up' : 'chevron-down'" :size="11" />
         </button>
         <button
@@ -550,7 +550,7 @@ const RAG_STEPS = [
     <div v-if="showRemote" class="crop-switch crop-switch--remote">
       <div class="crop-switch__tip">
         <span>
-          以下是其他地区的主栽作物（在 {{ store.cropsProvince || '当前地区' }} 非主产区），知识库已收录，可按需选择；
+          以下是知识库收录的更多作物（不在 {{ store.cropsProvince || '当前地区' }} 主栽范围内），可按需选择；
           想换地区请点
         </span>
         <button class="crop-switch__pick" @click="regionPickerRef?.openPicker()">

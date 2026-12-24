@@ -30,7 +30,7 @@ const close = () => {
     <div v-if="visible" class="demo-bar" :class="{ 'is-reviewer': isReviewer }" role="note">
       <span class="demo-bar__icon"><AppIcon name="alert" :size="14" /></span>
       <p class="demo-bar__text" v-if="store.user?.isReviewer">
-        当前为<b>只读评审模式</b>（免手机号、免口令，有意开放给评委）：可查看农户端主流程与专家后台，复核确认/删除/发布等写操作已禁用；诊断记录归入演示口径，<b>不计入真实样本统计</b>
+        当前为<b>只读评审模式</b>（免手机号、免口令，有意开放给评委）：可查看农户端主流程与专家后台，复核确认/公告发布/数据清空等管理写操作已禁用（消息通知页可清理演示消息）；诊断记录归入演示口径，<b>不计入真实样本统计</b>
       </p>
       <p class="demo-bar__text" v-else>
         当前为<b>演示账号</b>，部分 AI 推理数据为模拟演示，用于作品展示
