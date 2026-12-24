@@ -42,6 +42,10 @@ const pick = (r: string) => {
   store.showToast(`定位已切换到 ${r}`, 'success')
 }
 
+/** 供页面内其他入口（如「切换地区」按钮）直接唤起地区选择弹层 */
+const openPicker = () => { open.value = true }
+defineExpose({ openPicker })
+
 /** 从地名候选中匹配地区库（精确 → 包含 → 省会映射） */
 const matchRegion = (...candidates: string[]): string | null => {
   const names = candidates.filter(Boolean)

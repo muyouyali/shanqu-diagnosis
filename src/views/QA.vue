@@ -36,6 +36,7 @@ interface Msg {
 }
 
 const store = useAppStore()
+const regionPickerRef = ref<InstanceType<typeof RegionPicker> | null>(null)
 const input = ref('')
 const messages = ref<Msg[]>([])
 const sending = ref(false)
@@ -501,7 +502,7 @@ const RAG_STEPS = [
     <!-- 作物切换：跟随所选地区 -->
     <div class="crop-switch-bar">
       <div class="crop-switch">
-        <RegionPicker class="qa-region" />
+        <RegionPicker ref="regionPickerRef" class="qa-region" />
         <button
           v-for="c in regionCrops"
           :key="c.id"
@@ -518,7 +519,7 @@ const RAG_STEPS = [
           :class="{ 'is-open': showRemote }"
           @click="showRemote = !showRemote"
         >
-          其他地区 {{ remoteCrops.length }}
+          其他地区作物 {{ remoteCrops.length }}
           <AppIcon :name="showRemote ? 'chevron-up' : 'chevron-down'" :size="11" />
         </button>
         <button
@@ -547,6 +548,16 @@ const RAG_STEPS = [
     </div>
 
     <div v-if="showRemote" class="crop-switch crop-switch--remote">
+      <div class="crop-switch__tip">
+        <span>
+          以下是其他地区的主栽作物（在 {{ store.cropsProvince || '当前地区' }} 非主产区），知识库已收录，可按需选择；
+          想换地区请点
+        </span>
+        <button class="crop-switch__pick" @click="regionPickerRef?.openPicker()">
+          <AppIcon name="map-pin" :size="11" />
+          切换地区
+        </button>
+      </div>
       <button
         v-for="c in remoteCrops"
         :key="c.id"
@@ -910,6 +921,38 @@ const RAG_STEPS = [
   flex: 0 0 auto;
   padding: 7px 20px;
   background: var(--c-bg-muted);
+}
+
+/* 跨区作物面板：先说清「这是作物、不是地区」，并给出真正的地区切换入口 */
+.crop-switch__tip {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--c-text-4);
+}
+
+.crop-switch__pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 10px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--c-primary-200);
+  background: var(--c-primary-50, #eaf5ee);
+  color: var(--c-primary-700, #256b47);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: all var(--dur-fast);
+}
+
+.crop-switch__pick:hover {
+  border-color: var(--c-primary-600);
+  background: #dcf0e4;
 }
 
 /* 自定义作物输入：紧凑单行 */
