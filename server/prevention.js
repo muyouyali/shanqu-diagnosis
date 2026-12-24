@@ -168,7 +168,7 @@ export const buildPreventionAdvice = ({ crop, region, altitude, weather }) => {
 
   // 知识库已有预防措施：按病害严重度取前 2 条，逐条标注出处
   if (crop?.id) {
-    // 首页常驻建议属于可执行农事指导：只用经核验条目，待审扩充包的模板句不进入建议
+    // 首页常驻建议属于可执行农事指导：只用经核验的病害图谱条目
     const diseases = getVerifiedDiseasesByCrop(crop.id)
     const picks = diseases
       .slice()

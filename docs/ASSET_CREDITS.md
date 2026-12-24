@@ -16,7 +16,7 @@
 
 映射关系：作物图由 `src/data/cropImages.ts` 按名称/历史 emoji 键映射，病害实拍图由 `src/data/diseaseImages.ts` 按病害 id 映射；`src/components/CropEmoji.vue` 统一渲染实拍图，**无对应图片时回退统一线性图标，不再渲染系统 emoji 字形**。
 
-**非素材类自绘图**：`public/diseases/illus/` 下 228 张症状示意图由 `scripts/gen-symptom-illus.mjs` 用 SVG 图元按病害类型、受害器官与 id 哈希自动绘制，每条病害单独成图、不含任何第三方照片或水印，因此不属于上表「待补授权证明」的图片素材，也不计入 154 张外部素材清单。图内标注 `SYMPTOM SKETCH · NOT A PHOTO`，前端角标与详情页图注均写明「症状示意（非实拍）」，**不作为实拍症状对照图**。
+**已移除自绘图**：此前 `public/diseases/illus/` 下 228 张自动绘制的 SVG 症状示意图，因达不到实拍图谱精细度且对应条目未经专家审定，已随 227 条扩充条目整体删除，生成器与清单一并移除。现库只用 73 张病害症状实拍图；唯一没有症状实拍的三七缺素症回退作物实拍，卡片角标与详情图注标明「作物实拍」，**不作为实拍症状对照图**。
 
 ## 二、本轮整改（评审报告 P1-3 第 2、4 项，P0-3 第 3 项尾）
 
@@ -36,7 +36,7 @@
 
 | 优先级 | 事项 | 建议渠道 |
 |---|---|---|
-| P0 | 补齐**三七 5 条**（`sq-root-rot`、`sq-black-spot`、`sq-blught`、`sq-grey-mold`、`sq-nutrient`）与**主推作物**条目的授权明确图；其中 `sq-nutrient`（三七缺素症）目前无症状实拍图，暂用自绘症状示意图并标注非实拍，需补真实叶脉间黄化照片 | Wikimedia Commons（按病害英文名检索、记录作者与许可）、USDA ARS -imagegallery、中国农科院/植保站公开图谱，或团队自拍并留存拍摄说明 |
+| P0 | 补齐**三七 5 条**（`sq-root-rot`、`sq-black-spot`、`sq-blught`、`sq-grey-mold`、`sq-nutrient`）与**主推作物**条目的授权明确图；其中 `sq-nutrient`（三七缺素症）目前无症状实拍图，暂回退作物实拍并标注「作物实拍」，需补真实叶脉间黄化照片 | Wikimedia Commons（按病害英文名检索、记录作者与许可）、USDA ARS -imagegallery、中国农科院/植保站公开图谱，或团队自拍并留存拍摄说明 |
 | P0 | 为 55 张作物图逐张补作者、原始链接与许可版本，替换许可不明的条目 | Wikimedia Commons 文件页、自拍 |
 | P1 | 为 26 张横幅补图库来源与许可（或换成已明确授权/自拍的云南农情照片） | 同上 |
 | P1 | 将授权结果回填 `ASSET_MANIFEST.csv` 的 `license_status`，并把逐张署名整理为 `CREDITS` 页面 | 本台账 |

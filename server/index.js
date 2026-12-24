@@ -59,7 +59,7 @@ const resolveKbContext = (question, cropId, topK = 4) => {
   if (otherMentioned) cropId = null
 
   // 第三轮复评 P0-2：公开检索面板、问答（含 SSE 流式）、Function Calling 咨询一律
-  // 只用 74 条经核验条目；227 条待审资料不进入 RAG 检索与引用来源
+  // 只用经核验的病害图谱条目，verifiedOnly 作为显式契约保留
   const kb = buildContext(question, { cropId, topK, verifiedOnly: true })
   if (cropId) {
     // 与全库检索对比：若全库最优结果绝对分更高，说明问题指向别的作物
@@ -2144,7 +2144,7 @@ app.get('/api/kb/stats', (req, res) => {
     ok: true,
     crops: CROPS.length,
     diseases: DISEASES.length,
-    /** 第三轮复评：区分经核验（进入诊断/处方链路）与待专家审定的图文条目 */
+    /** 全部为经核验条目；待审定数如实为 0（未审扩充包已整体移除） */
     verifiedDiseases: VERIFIED_DISEASES.length,
     pendingReviewDiseases: DISEASES.length - VERIFIED_DISEASES.length,
     docs: getDocCount(),

@@ -1,7 +1,6 @@
 import { CROPS_EXT, DISEASES_EXT, PESTICIDE_SAFETY_EXT } from './diseases-ext.js'
 import { CROPS_EXT2, DISEASES_EXT2, PESTICIDE_SAFETY_EXT2 } from './diseases-ext2.js'
 import { CROPS_EXT3, DISEASES_EXT3, PESTICIDE_SAFETY_EXT3 } from './diseases-ext3.js'
-import { DISEASES_EXT4 } from './diseases-ext4.js'
 
 /**
  * 云南山地特色作物病害知识库
@@ -85,7 +84,6 @@ export const DISEASES = [
   ...DISEASES_EXT,
   ...DISEASES_EXT2,
   ...DISEASES_EXT3,
-  ...DISEASES_EXT4,
   // ==================== 三七 ====================
   {
     id: 'sq-root-rot',
@@ -692,10 +690,9 @@ export const PESTICIDE_SAFETY = [
 ]
 
 /**
- * 第三轮复评整改：诊断链路（候选列表 / 病名合法性 / 诊断 RAG / 规则兜底 / 处方证据）
- * 只使用经核验的条目。图谱扩充包 kb4-* 共 227 条标记 pending_review，
- * 仍完整参与图谱展示、示意图与检索文档，但不进入任何影响诊断结论与用药的环节，
- * 直到逐条补齐审定专家、来源页码/链接与鉴别要点后再放行。
+ * 第三轮复评整改 + 用户最终拍板：未经专家逐条审定、仅能配自动绘制示意图的
+ * 227 条 kb4-* 扩充条目已从图谱、检索语料与素材中整体移除，只保留配有症状实拍图、
+ * 经核验的 74 条病害图谱。全站数量、检索、诊断、处方与展示口径由此完全一致。
  */
 export const VERIFIED_DISEASES = DISEASES.filter((d) => d.reviewStatus !== 'pending_review')
 export const getVerifiedDiseasesByCrop = (cropId) =>

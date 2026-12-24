@@ -234,16 +234,15 @@ watch(() => store.selectedCropId, load)
         <div v-if="photoOf(d.id)" class="disease-card__media">
           <img
             :src="photoOf(d.id)!.url"
-            :alt="photoOf(d.id)!.kind === 'symptom' ? `${d.name}典型症状实拍` : `${d.name}症状示意图（非实拍）`"
+            :alt="photoOf(d.id)!.kind === 'symptom' ? `${d.name}典型症状实拍` : `${d.name}所在作物实拍（非症状对照图）`"
             class="disease-card__thumb"
-            :class="{ 'is-illustration': photoOf(d.id)!.kind === 'illustration' }"
             loading="lazy"
           />
           <span
             v-if="photoOf(d.id)!.kind !== 'symptom'"
             class="disease-card__thumb-tag"
-            :title="photoOf(d.id)!.kind === 'illustration' ? '按病害类型与症状要点自动绘制的示意图，非实拍照片' : '该作物实拍，非症状对照图'"
-          >{{ photoOf(d.id)!.kind === 'illustration' ? '症状示意' : '作物实拍' }}</span>
+            title="该作物实拍，非症状对照图"
+          >作物实拍</span>
         </div>
         <div class="disease-card__body">
           <div class="disease-card__top">
@@ -255,7 +254,6 @@ watch(() => store.selectedCropId, load)
               >
                 {{ severityMeta[d.severity].label }}
               </span>
-              <span v-if="d.reviewStatus === 'pending_review'" class="disease-card__review" title="图谱扩充条目，待植保专家逐条审定，不参与诊断与处方">待审定</span>
             </div>
             <span class="disease-card__type">{{ d.type }}</span>
           </div>
@@ -772,16 +770,6 @@ watch(() => store.selectedCropId, load)
   border-radius: 6px;
   font-size: 12.5px;
   font-weight: 700;
-}
-
-.disease-card__review {
-  padding: 2px 7px;
-  border-radius: 5px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #8a6a24;
-  background: #fbf1d8;
-  border: 1px solid #edd9a8;
 }
 
 .disease-card__type {

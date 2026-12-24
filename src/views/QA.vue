@@ -444,7 +444,7 @@ const RAG_STEPS = [
         <div class="rag-demo">
           <div class="rag-demo__head">
             <strong>实时检索演示</strong>
-            <small>知识库规模：{{ ragTotal.diseases }} 种图文条目（{{ ragTotal.verifiedDiseases }} 条经核验用于诊断）· {{ ragTotal.crops }} 种作物 · {{ ragTotal.docs }} 篇文档（含 {{ ragTotal.regions }} 份州市农情档案）</small>
+            <small>知识库规模：{{ ragTotal.verifiedDiseases }} 条经核验病害图谱 · {{ ragTotal.crops }} 种作物 · {{ ragTotal.docs }} 篇文档（含 {{ ragTotal.regions }} 份州市农情档案）</small>
           </div>
           <div class="rag-demo__bar">
             <AppIcon name="search" :size="15" class="rag-demo__icon" />

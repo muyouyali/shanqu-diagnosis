@@ -162,7 +162,7 @@ export const retrieve = (query, opts = {}) => {
   if (!qTokens.length) return []
 
   // 候选集：若指定作物则只在作物范围内检索（提升精确率）
-  // 诊断链可要求只检索经核验条目：未审扩充包仍留在图谱/问答语料，但不影响诊断结论
+  // 语料已全部是经核验条目；verifiedOnly 保留为诊断链的显式契约
   let candidates = cropId ? DOCS.filter((d) => d.cropId === cropId) : DOCS
   if (verifiedOnly) candidates = candidates.filter((d) => d.verified !== false)
   const candStats = cropId ? buildStats(candidates) : stats

@@ -3,11 +3,9 @@
  * 图片存放于 /diseases/img/{id}.jpg，全 73 张统一 720×540（4:3）与色调/锐化规范。
  * 本轮已清除可见的第三方叠加字与站名水印，但这只解决显示质量，不代表取得授权；
  * 来源类型、许可状态与待补授权项见 docs/ASSET_CREDITS.md 与 docs/ASSET_MANIFEST.csv。
- * 未收录的病害使用按病害类型与症状关键词自动绘制的「症状示意图」（public/diseases/illus/），
- * 每张各不相同；示意图必须标注「症状示意」，不得冒充实拍图。
+ * 未收录症状实拍图的条目回退作物实拍图，并如实标注「作物实拍」，不得冒充实拍病斑。
  */
 import { cropImageOf } from './cropImages'
-import { ILLUSTRATION_IDS } from './diseaseIllustrationIds'
 
 const SET = new Set([
   'tea-blister-blight', 'tea-anthracnose', 'tea-green-leafhopper', 'tea-tea-moth',
@@ -32,15 +30,11 @@ const SET = new Set([
 export const diseaseImageOf = (diseaseId: string): string | null =>
   SET.has(diseaseId) ? `/diseases/img/${diseaseId}.jpg` : null
 
-export type DiseasePhoto = { url: string; kind: 'symptom' | 'illustration' | 'crop' }
-
-/** 自动绘制的症状示意图（每条病害独立一张，非实拍） */
-export const diseaseIllustrationOf = (diseaseId: string): string | null =>
-  ILLUSTRATION_IDS.has(diseaseId) ? `/diseases/illus/${diseaseId}.svg` : null
+export type DiseasePhoto = { url: string; kind: 'symptom' | 'crop' }
 
 /**
- * 列表/卡片配图：优先症状实拍图；无实拍图的条目使用各自独立的症状示意图，
- * 最后才回退作物实拍图。kind 供界面如实标注，避免把示意图或作物照冒充症状实拍。
+ * 列表/卡片配图：优先症状实拍图；没有症状实拍的条目回退作物实拍图。
+ * kind 供界面如实标注，避免把作物照冒充症状实拍。
  */
 export const diseasePhotoOf = (
   diseaseId: string,
@@ -49,8 +43,6 @@ export const diseasePhotoOf = (
 ): DiseasePhoto | null => {
   const symptom = diseaseImageOf(diseaseId)
   if (symptom) return { url: symptom, kind: 'symptom' }
-  const illustration = diseaseIllustrationOf(diseaseId)
-  if (illustration) return { url: illustration, kind: 'illustration' }
   const crop = cropImageOf(cropEmoji, cropName)
   return crop ? { url: crop, kind: 'crop' } : null
 }

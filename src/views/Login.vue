@@ -445,7 +445,7 @@ const kbFail = ref(false)
 const kbLoading = ref(false)
 const kbText = computed(() =>
   kbStat.value
-    ? `知识库已收录 ${kbStat.value.crops} 种山地作物 · ${kbStat.value.diseases} 种图文病害条目（其中 ${kbStat.value.verifiedDiseases} 条经核验用于诊断）`
+    ? `知识库已收录 ${kbStat.value.crops} 种山地作物 · ${kbStat.value.verifiedDiseases} 条经核验病害图谱（配症状实拍）`
     : kbLoading.value
       ? '知识库数据加载中…'
       : '知识库数据暂时无法获取',

@@ -460,15 +460,17 @@ describe('州市农情知识库', () => {
   })
 })
 
-// ==================== 作物病害图谱扩充包 v4 ====================
-describe('病害图谱扩充包 v4（每作物病害充足 + 诚信口径）', () => {
-  test('全库 301 条病害，30 种作物每种不少于 8 条', () => {
+// ==================== 经核验病害图谱（74 条实拍图谱口径） ====================
+describe('病害图谱数据契约', () => {
+  test('全库 74 条经核验病害，30 种作物每种 2–5 条，无待审/扩充条目', () => {
     const perCrop = {}
     for (const d of DISEASES) perCrop[d.cropId] = (perCrop[d.cropId] || 0) + 1
     assert.equal(CROPS.length, 30)
-    assert.equal(DISEASES.length, 301)
+    assert.equal(DISEASES.length, 74)
+    assert.ok(DISEASES.every((d) => d.reviewStatus !== 'pending_review'), '不应残留待审条目')
+    assert.ok(DISEASES.every((d) => !String(d.id).startsWith('kb4-')), '不应残留扩充包条目')
     for (const c of CROPS) {
-      assert.ok(perCrop[c.id] >= 8, `${c.name} 仅 ${perCrop[c.id] || 0} 条病害`)
+      assert.ok(perCrop[c.id] >= 2 && perCrop[c.id] <= 5, `${c.name} 病害数 ${perCrop[c.id] || 0} 超出核验图谱范围`)
     }
     const ids = new Set(DISEASES.map((d) => d.id))
     const names = new Set(DISEASES.map((d) => d.name))
@@ -476,7 +478,7 @@ describe('病害图谱扩充包 v4（每作物病害充足 + 诚信口径）', (
     assert.equal(names.size, DISEASES.length, '病害名不得重复')
   })
 
-  test('全库字段齐全，v4 条目症状/成因/处置/预防各 4 条且关键词 5 个', () => {
+  test('全库字段齐全，参考资料不虚构待审定说明', () => {
     for (const d of DISEASES) {
       for (const key of ['id', 'cropId', 'name', 'alias', 'type', 'severity', 'pathogen', 'safetyNote']) {
         assert.ok(d[key] !== undefined && d[key] !== '', `病害 ${d.id} 缺 ${key}`)
@@ -485,33 +487,12 @@ describe('病害图谱扩充包 v4（每作物病害充足 + 诚信口径）', (
         assert.ok(Array.isArray(d[key]) && d[key].length > 0, `${d.name} 的 ${key} 为空`)
       }
       assert.ok(Array.isArray(d.references) && d.references.length >= 1, `${d.name} 缺参考资料`)
-    }
-    for (const d of DISEASES.filter((x) => x.id.startsWith('kb4-'))) {
-      assert.equal(d.symptomKeywords.length, 5, `${d.name} 症状关键词应为 5 个`)
-      for (const key of ['symptoms', 'causes', 'treatment', 'prevention']) {
-        assert.equal(d[key].length, 4, `${d.name} 的 ${key} 应为 4 条`)
-      }
+      assert.ok(d.references.every((r) => !r.includes('待审定')), `${d.name} 不应有待审定占位文献`)
     }
   })
 
-  test('诚信口径：不写具体剂量，生理性病害标注非侵染性，虫害类不误用杀菌剂', () => {
-    const ext = DISEASES.filter((d) => d.id.startsWith('kb4-'))
-    assert.equal(ext.length, 227)
-    const dose = /\d+\s*(倍液|ml|g\/L|克\/亩|毫升)/
-    for (const d of ext) {
-      const text = [...d.treatment, ...d.causes, ...d.prevention].join(' ')
-      assert.ok(!dose.test(text), `${d.name} 出现具体剂量：${text.match(dose)?.[0]}`)
-      if (d.type === '生理性病害') assert.match(d.pathogen, /^非侵染性/, `${d.name} 未标注非侵染性`)
-      if (d.type.includes('虫害')) assert.ok(!d.treatment.join('').includes('杀菌剂'), `${d.name} 虫害误用杀菌剂`)
-      assert.match(d.safetyNote, /农药标签登记范围/, `${d.name} 缺用药免责声明`)
-    }
-  })
-
-  test('新增条目可被 RAG 检索与静态兜底计数同步', async () => {
+  test('静态兜底作物病害数与知识库一致，且扩充包生成器已移除', async () => {
     const fs = await import('node:fs')
-    const hits = retrieve('辣椒青枯病 维管束褐变 细菌溢脓', { cropId: 'pepper', topK: 3 })
-    assert.ok(hits.some((h) => h.disease.id === 'kb4-pepper-01'), '扩充条目应能被检索命中')
-    // 静态兜底（无后端时）作物标签的病害数必须与知识库一致
     const src = fs.readFileSync(new URL('../../src/data/crops-static.ts', import.meta.url), 'utf8')
     let checked = 0
     for (const c of CROPS) {
@@ -523,43 +504,41 @@ describe('病害图谱扩充包 v4（每作物病害充足 + 诚信口径）', (
       checked++
     }
     assert.equal(checked, 30)
+    for (const f of ['scripts/gen-disease-kb.mjs', 'scripts/kb4-catalog.mjs', 'scripts/gen-symptom-illus.mjs',
+                     'server/kb/diseases-ext4.js', 'src/data/diseaseIllustrationIds.ts']) {
+      assert.ok(!fs.existsSync(new URL('../../' + f, import.meta.url)), `${f} 应已删除`)
+    }
+    assert.ok(!fs.existsSync(new URL('../../public/diseases/illus/', import.meta.url)), '示意图目录应已删除')
+    const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+    assert.ok(!pkg.scripts['kb:gen'] && !pkg.scripts['illus:gen'], '不应保留已删除生成器的脚本入口')
   })
 })
 
-// ==================== 病害配图唯一性与诚信标注 ====================
-describe('病害配图：全部唯一 + 诚信标注', () => {
-  test('301 条病害各有独立配图，228 张示意图内容两两不同', async () => {
+// ==================== 病害配图：只留实拍图谱 ====================
+describe('病害配图：实拍唯一 + 诚实标注', () => {
+  test('73 张症状实拍覆盖 74 条中的 73 条，仅三七缺素症回退作物实拍', async () => {
     const fs = await import('node:fs')
-    const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
-    const photoSrc = read('../../src/data/diseaseImages.ts')
+    const photoSrc = fs.readFileSync(new URL('../../src/data/diseaseImages.ts', import.meta.url), 'utf8')
     const body = photoSrc.slice(photoSrc.indexOf('new Set(['), photoSrc.indexOf('])', photoSrc.indexOf('new Set([')))
     const photoIds = new Set([...body.matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]))
-    const illSrc = read('../../src/data/diseaseIllustrationIds.ts')
-    const illIds = new Set([...illSrc.matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]))
-    assert.equal(DISEASES.length, 301)
+    assert.equal(DISEASES.length, 74)
     assert.equal(photoIds.size, 73)
-    assert.equal(illIds.size, 228)
-    for (const d of DISEASES) {
-      assert.ok(photoIds.has(d.id) !== illIds.has(d.id), `${d.name}(${d.id}) 配图来源应唯一且存在`)
-    }
-    const dir = new URL('../../public/diseases/illus/', import.meta.url)
-    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.svg'))
-    assert.equal(files.length, illIds.size, '示意图文件数应与清单一致')
-    const contents = files.map((f) => fs.readFileSync(new URL(f, dir), 'utf8'))
-    assert.equal(new Set(contents).size, files.length, '出现内容重复的示意图')
-    for (let i = 0; i < files.length; i++) {
-      assert.match(contents[i], /^<svg[\s\S]*<\/svg>\s*$/, `${files[i]} 不是完整 SVG`)
-      assert.ok(illIds.has(files[i].replace('.svg', '')), `${files[i]} 不在清单中`)
+    const missing = DISEASES.filter((d) => !photoIds.has(d.id))
+    assert.deepEqual(missing.map((d) => d.id), ['sq-nutrient'])
+    for (const id of photoIds) {
+      assert.ok(fs.existsSync(new URL(`../../public/diseases/img/${id}.jpg`, import.meta.url)), `缺实拍图 ${id}`)
     }
   })
 
-  test('示意图明确标注非实拍，列表与详情页均标注「症状示意」', async () => {
+  test('前端不再引用示意图，回退作物实拍时明确标注', async () => {
     const fs = await import('node:fs')
     const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
-    assert.match(read('../../public/diseases/illus/kb4-pepper-01.svg'), /NOT A PHOTO/)
-    assert.match(read('../../src/views/Knowledge.vue'), /症状示意/)
-    assert.match(read('../../src/views/DiseaseDetail.vue'), /症状示意图（非实拍）/)
-    assert.match(read('../../src/components/AssetNotice.vue'), /不冒充实拍照片/)
+    for (const f of ['src/data/diseaseImages.ts', 'src/views/Knowledge.vue', 'src/views/DiseaseDetail.vue', 'src/components/AssetNotice.vue']) {
+      const src = read('../../' + f)
+      assert.ok(!src.includes('症状示意图') && !src.includes('diseases/illus') && !src.includes('症状示意'), `${f} 仍引用示意图`)
+    }
+    assert.match(read('../../src/views/Knowledge.vue'), /作物实拍/)
+    assert.match(read('../../src/components/AssetNotice.vue'), /不冒充实拍病斑/)
   })
 })
 
@@ -567,15 +546,14 @@ describe('病害配图：全部唯一 + 诚信标注', () => {
 describe('诊断链路只用经核验条目（站内三七黑斑病示例回归）', () => {
   const SAMPLE = '近圆形褐色病斑、同心轮纹、潮湿时黑色霉层'
 
-  test('扩充包 227 条标记待审，经核验集仍为 74 条且三七候选不含新增炭疽病', async () => {
+  test('全库即核验集 74 条，三七候选以黑斑病为首且不含炭疽病', async () => {
     const { DISEASES, VERIFIED_DISEASES, getVerifiedDiseasesByCrop } = await import('../kb/diseases.js')
-    const pending = DISEASES.filter((d) => d.reviewStatus === 'pending_review')
-    assert.equal(pending.length, 227)
+    assert.equal(DISEASES.filter((d) => d.reviewStatus === 'pending_review').length, 0)
     assert.equal(VERIFIED_DISEASES.length, 74)
-    assert.equal(DISEASES.length, 301)
+    assert.equal(DISEASES.length, 74)
     const names = getVerifiedDiseasesByCrop('sanqi').map((d) => d.name)
     assert.ok(names.includes('三七黑斑病'))
-    assert.ok(!names.includes('三七炭疽病'), '新增炭疽病不得进入诊断候选')
+    assert.ok(!names.includes('三七炭疽病'), '未审炭疽病不得进入诊断候选')
   })
 
   test('初诊提示词候选列表与规则兜底均以三七黑斑病为首，无未审条目', async () => {
@@ -588,13 +566,13 @@ describe('诊断链路只用经核验条目（站内三七黑斑病示例回归�
     assert.ok(rules.every((r) => !String(r.diseaseId).startsWith('kb4-')))
   })
 
-  test('诊断链 RAG 开启 verifiedOnly 后首位为三七黑斑病，全量检索仍可查到待审图文条目', async () => {
+  test('诊断链 RAG 首位为三七黑斑病，全量检索也不含待审条目', async () => {
     const { retrieve } = await import('../kb/retriever.js')
     const verified = retrieve(SAMPLE, { cropId: 'sanqi', topK: 5, verifiedOnly: true })
     assert.equal(verified[0].disease.name, '三七黑斑病')
     assert.ok(verified.every((h) => h.disease.reviewStatus !== 'pending_review'))
-    const all = retrieve('辣椒青枯病 维管束褐变 细菌溢脓', { cropId: 'pepper', topK: 5 })
-    assert.ok(all.some((h) => h.disease.id === 'kb4-pepper-01'), '待审条目仍保留在图谱/问答检索语料中')
+    const all = retrieve('辣椒青枯病 维管束褐变 细菌溢脓', { topK: 5 })
+    assert.ok(all.every((h) => !String(h.disease.id).startsWith('kb4-')), '待审条目不得留在检索语料中')
   })
 })
 
@@ -746,62 +724,9 @@ describe('气象降级护栏', () => {
   })
 })
 
-// ==================== 第三轮复评 P0-2：待审条目内容诚信与农学适配 ====================
-describe('待审图谱条目的农学适配与审定留痕', () => {
-  const ext4 = DISEASES.filter((d) => String(d.id).startsWith('kb4-'))
-  const byName = (name) => ext4.find((d) => d.name === name)
-  const allText = (d) => [d.causes, d.prevention, d.treatment, d.symptoms, d.safetyNote].flat().join('|')
-
-  test('227 条待审条目字段齐全，审定人与来源均未伪造', () => {
-    assert.equal(ext4.length, 227)
-    for (const d of ext4) {
-      assert.equal(d.reviewStatus, 'pending_review')
-      assert.equal(d.reviewer, null, `${d.name} 不应有未签署的审定专家`)
-      assert.deepEqual(d.sourceRefs, [], `${d.name} 不应有未核实来源`)
-      assert.ok(d.organs && d.differential, `${d.name} 缺适用器官或鉴别要点`)
-      assert.ok(d.references.every((r) => r.includes('待审定')), `${d.name} 不应列泛化参考文献`)
-    }
-  })
-
-  test('清除跨作物模板句、风险等级混写与虚构来源', () => {
-    for (const d of ext4) {
-      const text = allText(d)
-      assert.ok(!text.includes('分生孢子或菌核'), `${d.name} 仍有万能越冬模板`)
-      assert.ok(!text.includes('严重度高发'), `${d.name} 仍混写发生等级与风险评级`)
-      assert.ok(!text.includes('《农作物病虫害防治手册》'), `${d.name} 仍列泛化书名`)
-      assert.ok(!text.includes('先后出现'), `${d.name} 仍有同义反复句`)
-      assert.ok(d.prevention.filter((s) => s.includes('轮作')).length <= 1, `${d.name} 轮作建议重复`)
-    }
-  })
-
-  test('报告点名条目：白绢病、锈病、茶树/咖啡根腐病不再张冠李戴', () => {
-    const white = byName('三七白绢病')
-    assert.match(white.causes[0], /菌核.*越冬/)
-    assert.match(white.causes[0], /不产生分生孢子/)
-    assert.match(white.prevention.join('|'), /扒土晾根/)
-    assert.ok(!white.prevention.join('|').includes('幼果'))
-
-    const rust = byName('三七锈病')
-    assert.match(rust.causes[0], /夏孢子|冬孢子/)
-    assert.ok(!rust.causes[0].includes('菌核'))
-    assert.equal(rust.organs, '叶片与茎')
-
-    for (const name of ['茶根腐病', '咖啡根腐病']) {
-      const d = byName(name)
-      assert.equal(d.organs, '根际与茎基部')
-      assert.ok(!d.prevention.join('|').includes('新梢、花器与幼果'), `${name} 仍套用果树模板`)
-      assert.match(d.prevention.join('|'), /扒土晾根/)
-    }
-  })
-
-  test('地下部位与食用菌不做叶面保护性喷施', () => {
-    for (const d of ext4) {
-      const protect = d.prevention.find((s) => s.includes('喷施保护性药剂')) || ''
-      assert.ok(!/根茎与茎基部|块茎与茎基部|菌棒|菌床/.test(protect), `${d.name} 部位与施药方式错配`)
-    }
-  })
-
-  test('金标准端到端验收脚本存在且写明契约与口径边界', async () => {
+// ==================== 金标准端到端验收脚本契约 ====================
+describe('金标准验收脚本', () => {
+  test('脚本存在且写明契约与口径边界', async () => {
     const fs = await import('node:fs')
     const src = fs.readFileSync(new URL('../../scripts/verify-golden.mjs', import.meta.url), 'utf8')
     const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
@@ -848,11 +773,11 @@ describe('RAG 检索与问答只用经核验条目', () => {
     assert.equal((src.match(/resolveKbContext\(/g) || []).length, 4, '检索面板/咨询/问答/流式问答共 4 个调用点')
   })
 
-  test('retrieve 的 verifiedOnly 过滤确实生效', async () => {
+  test('检索语料已全部经核验，verifiedOnly 契约保持生效', async () => {
     const { retrieve } = await import('../kb/retriever.js')
     const all = retrieve('三七白绢病 白色绢丝菌丝 菌核', { topK: 5 })
     const verified = retrieve('三七白绢病 白色绢丝菌丝 菌核', { topK: 5, verifiedOnly: true })
-    assert.ok(all.some((h) => String(h.id).startsWith('kb4-')), '全量检索确实能召回待审条目')
+    assert.ok(all.every((h) => !String(h.id).startsWith('kb4-')), '全量检索也不应再召回已删除的扩充条目')
     assert.ok(verified.every((h) => h.disease.reviewStatus !== 'pending_review'), '核验集检索不得出现待审条目')
   })
 })

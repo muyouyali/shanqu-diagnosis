@@ -289,6 +289,20 @@
 
 **验收**：`typecheck` / `build` / **68 例单测** 全通过；线上「三七白绢病」检索命中改为 `my-stem-rot / sq-blught / sq-nutrient / sq-grey-mold / sq-black-spot`，无 `kb4-*`；评审只读账号实测问答「三七黑斑病怎么防？」引用来源仅 `三七黑斑病`，「三七白绢病」「茶根腐病」也只引用经核验条目；金标准 3 轮仍为 3/3「三七黑斑病 92%」、处方仅代森锰锌 + 苯醚甲环唑。
 
+## 阶段十九 · 删除示意图条目，只留实拍精细病害图谱（12-24）
+
+> 用户最终拍板：自动绘制的「症状示意图」达不到上方实拍图谱的精细度，若无法改成同等级效果就整体删除，保留经核验的精细病害图谱。这也把第三轮复评 P0-2 建议 1 的「不进入图谱发布」从半落实状态彻底收口。
+
+| 编号 | 整改内容 |
+|---|---|
+| 数据层 | `server/kb/diseases.js` 移除 `diseases-ext4.js` 导入与合并，删除 227 条 `kb4-*` 待审条目；`DISEASES` = `VERIFIED_DISEASES` = 74 条，30 种作物每种 2–5 条。检索语料由 492 篇降为 **265 篇**（74 病害文档 + 4 社区审核条目 + 187 州市农情档案） |
+| 资产清理 | 删除 `server/kb/diseases-ext4.js`、`scripts/gen-disease-kb.mjs`、`scripts/kb4-catalog.mjs`、`scripts/gen-symptom-illus.mjs`、`src/data/diseaseIllustrationIds.ts` 与 `public/diseases/illus/` 228 张 SVG；`package.json` 移除失效的 `kb:build` 与 `kb:gen`/`illus:gen` 入口 |
+| 配图逻辑 | `diseaseImages.ts` 只保留「症状实拍 → 作物实拍」两级；`Knowledge.vue` 去掉示意图角标与「待审定」标签；`DiseaseDetail.vue` 去掉示意图分支、待审说明与审定留痕区块；`AssetNotice.vue` 改为新的诚信说明。73 条有 720×540 症状实拍，唯一无症状实拍的三七缺素症回退作物实拍并标「作物实拍」 |
+| 口径同步 | 登录页、首页、问答面板文案改为「74 条经核验病害图谱（配症状实拍）」；`crops-static.ts` 30 个 `diseaseCount` 重算；`/api/kb/stats` 与 `/api/kb/search` 返回 `diseases: 74 / verifiedDiseases: 74 / pendingReviewDiseases: 0 / docs: 265`；README 与 `docs/ASSET_CREDITS.md` 同步 |
+| 单测 | 改写 5 组受影响的单测为「74 条核验图谱 / 73 张实拍 / 生成器与示意图资产已删除 / 静态计数一致 / 全量检索不含 kb4」契约，**63 例全通过** |
+
+**验收**：`typecheck` / `build` / 63 例单测通过；线上 `/api/kb/stats` 与检索面板口径一致；Playwright 实测 1600×1080 与 390×844 的辣椒图谱只剩「辣椒疫病 / 辣椒炭疽病」两张实拍卡，无「症状示意」「待审定」、无非实拍图、无横向溢出、无脚本报错；详情页图注为「辣椒疫病 · 症状实拍参考」；线上构建号 `index-C-my0b73.js`。
+
 ---
 
 *本文档随每次功能提交同步更新。*
