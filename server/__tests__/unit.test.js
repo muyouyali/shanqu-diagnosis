@@ -638,6 +638,19 @@ describe('模拟演练口径与演示人物诚信', () => {
     assert.equal(isRealRecord({ source: 'example' }), false)
     assert.equal(isRealRecord({ source: 'expert_verified' }), true)
   })
+
+  test('带地区筛选的 live 口径不得从区域回退池混入演示记录', () => {
+    for (const region of ['文山市', '丽江市', '百色市', '不存在的地区']) {
+      const s = getStats({ days: 30, scope: 'live', region })
+      assert.equal(s.scope, 'live', `${region} 口径被改写`)
+      assert.equal(s.total, 0, `${region} 的真实口径混入了演示/模拟记录`)
+      assert.equal(s.breakdown.real, 0, `${region} 出现伪造的真实上报`)
+      assert.equal(s.breakdown.kpiTotal, 0, `${region} 口径下 KPI 应为 0`)
+      const a = getStats({ days: 30, scope: 'all', region })
+      const b = a.breakdown
+      assert.equal(b.real + b.simulation + b.demoLayer + b.otherDemo, a.total, `${region} 四层拆分不可加`)
+    }
+  })
 })
 
 // ==================== 第三轮复评 P1-2：处置计划种子与任务结构 ====================

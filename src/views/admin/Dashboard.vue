@@ -482,6 +482,12 @@ watch([days, cropFilter, scope], load)
       <span>当前为<strong>演示数据集</strong>，KPI 累计 {{ stats?.breakdown?.kpiTotal ?? stats?.total ?? 0 }} 次 = 真实上报 {{ stats?.breakdown?.real ?? 0 }} + 业务模拟 {{ stats?.breakdown?.simulation ?? 0 }} + 独立演示集 {{ stats?.breakdown?.demoLayer ?? 0 }} + 其它示例 {{ stats?.breakdown?.otherDemo ?? 0 }} 条；独立演示集时间轴已对齐到最近 29 天仅供展示，模拟与演示记录不代表真实疫情。区域预警现为模拟演练模式，依据演示库内置模拟病例触发规则。</span>
     </div>
 
+    <!-- 真实口径：明确显示真实上报为 0，避免把演示 KPI 误当真实诊疗 -->
+    <div v-else-if="scope === 'live' && (stats?.total ?? 0) === 0" class="scope-banner scope-banner--live">
+      <AppIcon name="info" :size="14" />
+      <span>当前<strong>真实上报为 0</strong>：此处只统计经授权的真实上报诊断，KPI 不来自真实诊疗；业务模拟与独立演示集请切换「含演示数据」查看，切换后横幅会给出四层拆分。</span>
+    </div>
+
     <!-- KPI -->
     <p class="kpi-scroll-hint">横向滑动查看更多指标 →</p>
     <div class="kpi-grid">
@@ -812,6 +818,11 @@ watch([days, cropFilter, scope], load)
 }
 .scope-banner strong {
   font-weight: 700;
+}
+.scope-banner--live {
+  background: var(--c-primary-50);
+  border-color: rgba(47, 152, 104, 0.2);
+  color: #276b4b;
 }
 
 /* KPI */

@@ -1015,16 +1015,23 @@ export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope 
   const effectiveScope = scope || (excludeDemo ? 'live' : 'all')
   // all 口径才合并独立演示数据集；live 口径与预警/复盘完全看不到它
   const demoLayer = effectiveScope === 'all' ? getDemoLayerRecords() : []
-  const all = [...db.records, ...demoLayer]
-  let records = all.filter((r) => new Date(r.createdAt).getTime() >= since)
+  const rawAll = [...db.records, ...demoLayer]
+  // 区域三级回退池必须与当前口径同源：live 口径绝不能回退到演示/示例记录，
+  // 否则切换地区后「真实上报」会被演示病例污染（真实上报 0 的口径失守）。
+  const scopeAll = effectiveScope === 'live'
+    ? rawAll.filter(isRealRecord)
+    : effectiveScope === 'simulation'
+      ? rawAll.filter((r) => r.seedBatch === DEMO_SAMPLE_BATCH && r.source === 'demo')
+      : rawAll
+  let records = scopeAll.filter((r) => new Date(r.createdAt).getTime() >= since)
   if (cropId) records = records.filter((r) => r.cropId === cropId)
   // 真实口径只认 live / expert_verified；示例病叶与演示种子不产生疫情信号
   const demoCount = records.filter((r) => !isRealRecord(r)).length
-  if (effectiveScope === 'live') records = records.filter(isRealRecord)
-  // 模拟演练口径：只看演示库内置的业务模拟病例，用于演示规则触发，绝不计入真实业务
-  else if (effectiveScope === 'simulation') records = records.filter((r) => r.seedBatch === DEMO_SAMPLE_BATCH && r.source === 'demo')
-  // 区域过滤：州市 → 同省（时段内）→ 同省（全量）→ 全局
-  records = inRegion(records, region, all)
+  // 区域过滤：州市 → 同省（时段内）→ 同省（全量）→ 全局，回退池已按口径约束。
+  // live 是「真实上报」统计，不能像演示口径那样用忽略时间窗的全量回退把历史记录拉来凑数，
+  // 否则切换地区后会出现真实上报 > 0 的假象（真实口径下近 N 天没有就是没有）。
+  const regionFallbackPool = effectiveScope === 'live' ? null : scopeAll
+  records = inRegion(records, region, regionFallbackPool)
 
   // 病害排行
   const diseaseCount = new Map()
