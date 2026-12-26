@@ -388,6 +388,21 @@ describe('孤儿处置计划清理（首页今日待办死链防护）', () => {
     assert.equal(pruneOrphanCarePlans(db), 0, '重复清理应幂等')
     assert.equal(pruneOrphanCarePlans({ records: [], carePlans: undefined }), 0, '无计划集合不应报错')
   })
+
+  test('记录归属被整理后与计划归属不一致的错配计划也要清掉', async () => {
+    const { pruneOrphanCarePlans } = await import('../store.js')
+    const db = {
+      records: [{ id: 14, userId: 'u_3003' }, { id: 20296, userId: 'u_3003' }],
+      carePlans: [
+        { recordId: 14, userId: '9002' },      // 归属错配：会生成打不开的待办
+        { recordId: 20296, userId: 'u_3003' }, // 一致，保留
+        { recordId: 20296, userId: '9002' }    // 同记录但错配，也要清
+      ]
+    }
+    assert.equal(pruneOrphanCarePlans(db), 2, '应清掉 2 条错配计划')
+    assert.deepEqual(db.carePlans.map((p) => [String(p.recordId), String(p.userId)]), [['20296', 'u_3003']])
+    assert.equal(pruneOrphanCarePlans(db), 0, '重复清理应幂等')
+  })
 })
 
 // ==================== 区域统计分层：精确到州市，样本不足回退同省 ====================
@@ -637,6 +652,15 @@ describe('模拟演练口径与演示人物诚信', () => {
     assert.equal(isRealRecord({ source: 'live' }), true)
     assert.equal(isRealRecord({ source: 'example' }), false)
     assert.equal(isRealRecord({ source: 'expert_verified' }), true)
+  })
+
+  test('getStats 对异常时间窗参数有上界防御，trend 与 days 同源', () => {
+    for (const d of [Infinity, NaN, 1e309, 999999999999, -1, 0, 'abc', null]) {
+      const s = getStats({ days: d, scope: 'all' })
+      assert.ok(s.days >= 1 && s.days <= 365, `days=${d} 未被钳制：${s.days}`)
+      assert.equal(s.trend.length, s.days, `days=${d} trend 长度与 days 不同源`)
+      assert.equal(s.breakdown.kpiTotal, s.total, `days=${d} 四层不可加`)
+    }
   })
 
   test('演示重置模板与运行库不得出现「标 live 但缺 isDemo」的历史污染记录', async () => {

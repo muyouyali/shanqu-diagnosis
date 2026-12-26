@@ -688,6 +688,12 @@ const errCodeIsImageRejection = (code) => code === 'IMAGE_NOT_PLANT' || code ===
 // 安全闸门自动升级工单：实现见 server/auto-review.js（判定为纯函数，已纳入单测）
 
 const diagTasks = new Map() // id -> { status, result, error, stages, createdAt }
+/**
+ * 异步诊断任务级硬超时。
+ * AI 视觉单次 90s、重试 2 次（共 270s+），若上游连续抖动，任务会一直 running，
+ * 前端轮询与金标准脚本（180s 上限）都会挂住。超时后收敛为可读错误，且不落库。
+ */
+const DIAG_TASK_TIMEOUT_MS = Number(process.env.DIAG_TASK_TIMEOUT_MS || 150000)
 const diagRecentMs = []     // 最近完成任务的真实耗时，用于 ETA P50/P95 区间
 // 进程重启后从持久化的「新链路」真实诊断记录恢复样本，避免看板空窗。
 // 只认带 decisions 的记录：整改前旧链路的耗时不混入当前优化后的 P50 口径。
@@ -726,8 +732,19 @@ app.post('/api/diagnose/submit', (req, res) => {
   const id = 'dt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
   diagTasks.set(id, {
     status: 'running', result: null, error: null, createdAt: Date.now(),
-    stage: 'triage', publicMessage: '任务已提交，等待视觉识别…', stages: [], cancelled: false
+    stage: 'triage', publicMessage: '任务已提交，等待视觉识别…', stages: [], cancelled: false, timedOut: false
   })
+  const taskTimer = setTimeout(() => {
+    const t = diagTasks.get(id)
+    if (t && t.status === 'running') {
+      t.timedOut = true
+      t.status = 'error'
+      t.error = '诊断超时，请重试或稍后再试'
+      t.errorCode = 'TASK_TIMEOUT'
+      console.warn('[diagTask] 任务级超时收敛', { taskId: id, elapsedMs: Date.now() - t.createdAt })
+    }
+  }, DIAG_TASK_TIMEOUT_MS)
+  taskTimer.unref?.()
 
   // 后台异步执行，响应不被网关超时打断
   ;(async () => {
@@ -753,7 +770,8 @@ app.post('/api/diagnose/submit', (req, res) => {
         }
       })
       const task = diagTasks.get(id)
-      if (task?.cancelled) return // 已取消：不落库、不占用演示数据
+      // 已取消或已超时收敛：不落库、不占用演示数据、不覆盖任务终态
+      if (task?.cancelled || task?.timedOut) return
       const record = store.createRecord({
         // 来源定稿：站内示例/演示数据单独标记，不污染真实统计与预警
         source: resolveRecordSource(req, body.source),
@@ -805,7 +823,8 @@ app.post('/api/diagnose/submit', (req, res) => {
     } catch (err) {
       console.error('[diagTask]', err)
       const task = diagTasks.get(id)
-      if (task) {
+      // 任务级超时已给出终态，不被迟到的 AI 异常覆盖
+      if (task && !task.timedOut) {
         task.status = 'error'
         task.error = err.message || '诊断服务异常'
         task.errorCode = err.code || 'INTERNAL_ERROR'
@@ -814,6 +833,8 @@ app.post('/api/diagnose/submit', (req, res) => {
         kind: 'diagnose', ok: false, latencyMs: Date.now() - (diagTasks.get(id)?.createdAt || Date.now()),
         model: metrics.lastModel || '', note: err.code || 'INTERNAL_ERROR', demo: true
       })
+    } finally {
+      clearTimeout(taskTimer)
     }
   })()
 
@@ -2818,8 +2839,18 @@ app.delete('/api/records', (req, res) => {
 
 // ==================== 统计与预警 ====================
 
+/**
+ * 时间窗参数统一钳制：非有限值、非正数、超上限一律回退默认值。
+ * getStats 会按 days 逐日构造 trend，若不设上界，days=1e309 / 999999999999 会撑爆内存并返回 500。
+ */
+const parseDays = (raw, fallback = 30, max = 365) => {
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n <= 0) return fallback
+  return Math.min(max, Math.floor(n))
+}
+
 app.get('/api/stats', (req, res) => {
-  const days = Number(req.query.days) || 30
+  const days = parseDays(req.query.days, 30)
   const cropId = req.query.cropId || undefined
   const region = req.query.region || undefined
   // 统计口径白名单：默认真实口径（live），all 才把演示/示例数据一并计入，
@@ -3047,7 +3078,7 @@ const computeAlert = (stats, days, region) => {
 }
 
 app.get('/api/alerts', (req, res) => {
-  const days = Number(req.query.days) || 14
+  const days = parseDays(req.query.days, 14)
   const region = String(req.query.region || '')
   const key = `${days}:${region}`
   if (alertCache.data && alertCache.key === key && Date.now() - alertCache.at < ALERT_CACHE_MS) {
@@ -3138,13 +3169,21 @@ app.get('/api/care-plans/:recordId', async (req, res) => {
   if (!user) return
   const record = store.getRecord(req.params.recordId)
   if (!record) return res.status(404).json({ error: '诊断记录不存在' })
-  if (String(record.userId) !== String(user.id) && effectiveRole(user) !== 'admin') {
+  // 只读评审账号需完整体验「7 天处置计划」农户端主流程，允许查看演示记录的既有计划；
+  // 严格只读：按记录归属者读取，不新建、不迁移、不落库。PATCH 打卡仍要求归属。
+  const reviewerReadonly = user.isReviewer === true
+  const sameOwner = String(record.userId) === String(user.id)
+  if (!sameOwner && effectiveRole(user) !== 'admin' && !reviewerReadonly) {
     return res.status(403).json({ error: '只能查看自己的处置计划' })
   }
-  let plan = store.getCarePlan(record.id, user.id)
+  const planUserId = (!sameOwner && reviewerReadonly) ? record.userId : user.id
+  let plan = store.getCarePlan(record.id, planUserId)
+  if (reviewerReadonly && !sameOwner && !plan) {
+    return res.status(404).json({ error: '该诊断记录暂无处置计划' })
+  }
   // 规则升级后按新契约重建（第二轮复评 P0-1：旧版把窗口标签挂在摘叶任务、施药排在 D3）
   const stale = plan && plan.ruleVersion !== CARE_RULE_VERSION
-  if (!plan || stale) {
+  if ((!plan || stale) && !(reviewerReadonly && !sameOwner)) {
     let forecast = null
     try {
       forecast = await getWeatherForecast(record.region || '文山市', record.cropId)
@@ -3162,7 +3201,7 @@ app.get('/api/care-plans/:recordId', async (req, res) => {
         }
       }
     }
-    plan = store.saveCarePlan(fresh, user.id)
+    plan = store.saveCarePlan(fresh, planUserId)
   }
   // 第三轮复评 P1-2：按北京时间派生「已逾期 / 窗口已过」，不改写持久化状态枚举
   const todayBj = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
@@ -3197,9 +3236,12 @@ app.get('/api/care-plans/today/mine', (req, res) => {
   if (!user) return
   const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
   // 只认仍有关联诊断记录的计划：演示重置后残留的孤儿计划不能成为首页死链
-  const plans = (store.loadAllCarePlans ? store.loadAllCarePlans() : []).filter(
-    (p) => String(p.userId) === String(user.id) && store.getRecord(p.recordId)
-  )
+  const plans = (store.loadAllCarePlans ? store.loadAllCarePlans() : []).filter((p) => {
+    if (String(p.userId) !== String(user.id)) return false
+    const rec = store.getRecord(p.recordId)
+    // 记录存在且归属一致才生成待办，避免错配计划产生打不开的 /care/:id 链接
+    return rec && String(rec.userId) === String(p.userId)
+  })
   const items = []
   for (const p of plans) {
     const hit = (p.items || []).find((x) => x.date === today && x.status === 'pending')

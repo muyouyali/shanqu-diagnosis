@@ -822,9 +822,14 @@ export const updateRecord = (id, patch) => {
  */
 export const pruneOrphanCarePlans = (db) => {
   if (!Array.isArray(db.carePlans) || !db.carePlans.length) return 0
-  const ids = new Set((db.records || []).map((r) => String(r.id)))
+  // 归属映射：诊断记录不存在，或记录归属被整理（tidyDemoPersona）后与计划归属不一致，
+  // 都会让「今日农事待办」生成 /care/:recordId 死链，必须一并剔除。
+  const owners = new Map((db.records || []).map((r) => [String(r.id), String(r.userId)]))
   const before = db.carePlans.length
-  db.carePlans = db.carePlans.filter((p) => ids.has(String(p.recordId)))
+  db.carePlans = db.carePlans.filter((p) => {
+    const owner = owners.get(String(p.recordId))
+    return owner !== undefined && String(p.userId) === owner
+  })
   return before - db.carePlans.length
 }
 
@@ -1010,16 +1015,20 @@ export const ensureDemoSamples = (db) => {
     ]
   }
   const tidied = tidyDemoPersona(db)
+  // 人物归属整理可能让历史计划与记录错配，先清掉再按锚点重建，避免首页待办死链
+  const pruned = pruneOrphanCarePlans(db)
   ensureDemoCarePlans(db, seed)
   const shiftedHours = alignDemoSamples(db)
-  if (injected || shiftedHours || tidied) persist(true)
-  return { injected, shiftedHours, tidied }
+  if (injected || shiftedHours || tidied || pruned) persist(true)
+  return { injected, shiftedHours, tidied, pruned }
 }
 
 // ==================== 统计聚合 ====================
 export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope } = {}) => {
+  // 防御层：trend 逐日构造，days 必须有限且有上界，避免异常参数撑爆内存
+  const safeDays = Number.isFinite(days) && days > 0 ? Math.min(365, Math.floor(days)) : 30
   const db = load()
-  const since = Date.now() - days * 24 * 3600 * 1000
+  const since = Date.now() - safeDays * 24 * 3600 * 1000
   const effectiveScope = scope || (excludeDemo ? 'live' : 'all')
   // all 口径才合并独立演示数据集；live 口径与预警/复盘完全看不到它
   const demoLayer = effectiveScope === 'all' ? getDemoLayerRecords() : []
@@ -1052,7 +1061,7 @@ export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope 
 
   // 按天趋势
   const dayMap = new Map()
-  for (let i = days - 1; i >= 0; i--) {
+  for (let i = safeDays - 1; i >= 0; i--) {
     const d = new Date(Date.now() - i * 86400000)
     const key = d.toISOString().slice(0, 10)
     dayMap.set(key, 0)
@@ -1106,7 +1115,7 @@ export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope 
 
   return {
     total: records.length,
-    days,
+    days: safeDays,
     breakdown,
     demoCount,
     scope: effectiveScope,
