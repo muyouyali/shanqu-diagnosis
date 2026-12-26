@@ -166,7 +166,7 @@ npm install
 
 npm run dev        # 开发（前后端并行）
 npm run build      # 类型检查 + 生产构建
-npm test           # 服务端单元测试（22 例）
+npm test           # 服务端单元测试（69 例）
 PORT=3000 node server/index.js   # 生产运行
 ```
 
