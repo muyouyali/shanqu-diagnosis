@@ -10,7 +10,7 @@
  *   images/           对应图片
  * 建议包含健康叶、模糊图、非作物图、错选作物等负样本；expectReject=true 表示期望被拒识。
  *
- * 输出：Top-1 / Top-3、拒识率、人工复核率、P50/P95 延迟、错误案例分析，全部来自真实接口调用结果。
+ * 输出：Top-1 / Top-3、拒识率、人工复核率、P50/P95 延迟、混淆矩阵、错误案例分析，全部来自真实接口调用结果。
  * 边界：不附带标注集时只打印方法与模板，不输出任何准确率数字；
  *       消融对比需要以 EVAL_ABLATION 启动两组服务并各跑一遍，脚本只做真实报告的差值，不填充推测值。
  */
@@ -60,7 +60,7 @@ const METHOD = `
 ────────────────────────────
 1. 标注集：60–100 张云南主推作物病叶（请指导老师协助收集/标注），另配健康叶、模糊图、
    非作物图、错选作物等负样本；文件名与标签写入 annotations.json。
-2. 指标：Top-1 / Top-3 命中率、拒识率、人工复核率、P50/P95 端到端延迟。
+2. 指标：Top-1 / Top-3 命中率、拒识率、人工复核率、P50/P95 端到端延迟，以及按真实标注 × 真实预测生成的混淆矩阵。
 3. 流程：逐张调用真实 /api/diagnose/submit + 轮询，记录返回候选、置信度、闸门决策与耗时，
    由脚本汇总，人工不改动单条结果。
 4. 消融：分别以 EVAL_ABLATION=none / no-rag / no-gate 启动服务，各跑一遍并写不同 --out 文件，
@@ -200,6 +200,33 @@ const stageBreakdown = stageNames.map((stage) => {
 })
 const serverTotals = valid.map((r) => r.totalMs).filter((x) => Number.isFinite(x) && x > 0)
 
+/**
+ * 混淆矩阵：标签与计数全部来自本轮真实标注和真实接口返回，无标注集时为 null。
+ * 「拒识」单列一栏，避免把业务拒识误记成某一类病害预测。
+ */
+const confusionLabels = labeled.length
+  ? [...new Set([
+      ...labeled.map((r) => r.item.label),
+      ...labeled.map((r) => r.names?.[0]).filter(Boolean)
+    ])].sort()
+  : []
+const confusionRows = confusionLabels.map((actual) => {
+  const rows = labeled.filter((r) => r.item.label === actual)
+  return {
+    actual,
+    predicted: confusionLabels.map((p) => rows.filter((r) => r.names?.[0] === p).length),
+    rejected: rows.filter((r) => r.rejected).length,
+    total: rows.length
+  }
+})
+const confusionMatrix = labeled.length
+  ? {
+      labels: confusionLabels,
+      rows: confusionRows,
+      note: '行=标注集真实标签，列=接口 Top-1 真实预测；仅统计本轮实际跑过的样本，未跑的类别不出现、不推测、不补零填充之外的数字'
+    }
+  : null
+
 const report = {
   generatedAt: new Date().toISOString(),
   base,
@@ -217,6 +244,7 @@ const report = {
   /** 服务端工作流自报的端到端耗时，与客户端计时并列，便于核对 */
   serverTotalMs: { p50: percentile(serverTotals, 0.5), p95: percentile(serverTotals, 0.95), samples: serverTotals.length },
   stageBreakdown,
+  confusionMatrix,
   cacheHitRate: valid.length ? Number((valid.filter((r) => r.templateCache).length / valid.length).toFixed(4)) : null,
   ablation: serverAblation,
   ablationCompare: serverAblation === 'none'
@@ -236,6 +264,9 @@ const report = {
 const out = path.isAbsolute(outPath) ? outPath : path.join(process.cwd(), outPath)
 fs.writeFileSync(out, JSON.stringify(report, null, 2))
 console.log(`\n已写出 ${out}`)
+if (confusionMatrix) {
+  console.log(`混淆矩阵：${confusionMatrix.labels.length} 类标签 / ${confusionMatrix.rows.reduce((s, r) => s + r.total, 0)} 个已标注样本（详见报告 confusionMatrix 字段）`)
+}
 console.log(JSON.stringify({
   ablation: report.ablation, top1: report.top1, top3: report.top3,
   rejectRate: report.rejectRate, humanReviewRate: report.humanReviewRate,
