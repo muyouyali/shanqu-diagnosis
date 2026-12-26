@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T12:56:13.374Z",
+  "generatedAt": "2026-12-26T02:39:46.099Z",
   "base": "http://127.0.0.1:3000",
   "rounds": 10,
   "goldenLabel": "三七黑斑病",
@@ -31,8 +31,8 @@
   "rejectRate": 0,
   "prescriptionViolationRate": 0,
   "degradedRounds": 0,
-  "cacheHitRounds": 10,
-  "p50LatencyMs": 16033,
+  "cacheHitRounds": 9,
+  "p50LatencyMs": 4015,
   "referenceFromReport": {
     "source": "云岭农诊_第三轮复评报告.md · P0-1",
     "note": "报告记述：旧版（12/21）两次同示例均为三七黑斑病 92%；KB 扩容版（构建 index-D2VfJvOp.js）两次均为三七炭疽病 92% 且误开只标黑斑病的代森锰锌。此处仅作整改前后对照，报告文字不是本脚本的实测数据。"
@@ -62,9 +62,9 @@
       "targetMismatchBlocked": [],
       "kbTopSource": null,
       "usedFallback": false,
-      "templateCache": true,
+      "templateCache": false,
       "degradedText": false,
-      "latencyMs": 17039
+      "latencyMs": 11037
     },
     {
       "round": 2,
@@ -91,7 +91,7 @@
       "usedFallback": false,
       "templateCache": true,
       "degradedText": false,
-      "latencyMs": 16033
+      "latencyMs": 5016
     },
     {
       "round": 3,
@@ -118,7 +118,7 @@
       "usedFallback": false,
       "templateCache": true,
       "degradedText": false,
-      "latencyMs": 17043
+      "latencyMs": 6016
     },
     {
       "round": 4,
@@ -145,7 +145,7 @@
       "usedFallback": false,
       "templateCache": true,
       "degradedText": false,
-      "latencyMs": 16031
+      "latencyMs": 5015
     },
     {
       "round": 5,
@@ -172,7 +172,7 @@
       "usedFallback": false,
       "templateCache": true,
       "degradedText": false,
-      "latencyMs": 15029
+      "latencyMs": 4013
     },
     {
       "round": 6,
@@ -199,7 +199,7 @@
       "usedFallback": false,
       "templateCache": true,
       "degradedText": false,
-      "latencyMs": 19038
+      "latencyMs": 4012
     },
     {
       "round": 7,
@@ -226,7 +226,7 @@
       "usedFallback": false,
       "templateCache": true,
       "degradedText": false,
-      "latencyMs": 17028
+      "latencyMs": 5016
     },
     {
       "round": 8,
@@ -253,7 +253,7 @@
       "usedFallback": false,
       "templateCache": true,
       "degradedText": false,
-      "latencyMs": 12024
+      "latencyMs": 4015
     },
     {
       "round": 9,
@@ -280,7 +280,7 @@
       "usedFallback": false,
       "templateCache": true,
       "degradedText": false,
-      "latencyMs": 16031
+      "latencyMs": 4013
     },
     {
       "round": 10,
@@ -307,7 +307,7 @@
       "usedFallback": false,
       "templateCache": true,
       "degradedText": false,
-      "latencyMs": 25043
+      "latencyMs": 4014
     }
   ]
 }

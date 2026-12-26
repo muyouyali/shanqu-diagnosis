@@ -587,6 +587,7 @@ app.get('/api/crops', (req, res) => {
   res.json({
     province,
     region,
+    // localCount 是「当前地区特色主栽作物数」（含社区共建图谱作物），非 items 全量长度
     localCount: localKb.length + atlasCrops.length,
     items
   })
@@ -2821,8 +2822,11 @@ app.get('/api/stats', (req, res) => {
   const days = Number(req.query.days) || 30
   const cropId = req.query.cropId || undefined
   const region = req.query.region || undefined
-  // 统计口径可切换：默认真实口径（live），scope=all 才把演示/示例数据一并计入，且返回值带 scope 供前端标注
-  const scope = req.query.scope === 'all' ? 'all' : 'live'
+  // 统计口径白名单：默认真实口径（live），all 才把演示/示例数据一并计入，
+  // simulation 为服务端预警/复盘使用的模拟演练口径。未知值不再静默降级为 live，避免契约含糊。
+  const scopeRaw = String(req.query.scope || 'live')
+  const scope = ['live', 'all', 'simulation'].includes(scopeRaw) ? scopeRaw : ''
+  if (!scope) return res.status(400).json({ error: 'scope 仅支持 live / all / simulation' })
   // 第三轮复评 P1-3：breakdown 由 store 在最终记录集上分组得到，保证与 KPI 合计严格可加
   const stats = store.getStats({ days, cropId, region, scope })
   res.json({ ...stats, cropNames: CROP_NAME })

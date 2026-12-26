@@ -104,6 +104,14 @@ const load = () => {
       r.source = r.isDemo ? 'demo' : 'live'
       backfilled = true
     }
+    // 早期跨省演示测试数据既无 source 也无 isDemo，曾被上面这条规则回填成 live，
+    // 结果在放大时间窗时冒充"真实上报"。正常记录由 createRecord 统一派生 isDemo 布尔值，
+    // 因此"标成 live 但缺 isDemo"只可能是历史演示数据，统一归入演示口径（幂等自愈）。
+    if (r.source === 'live' && typeof r.isDemo !== 'boolean') {
+      r.source = 'demo'
+      r.isDemo = true
+      backfilled = true
+    }
   }
   if (backfilled) persist(true)
   // 演示环境内置真实链路样例：注入 + 时间轴对齐 + 闭环样本补齐（幂等）
@@ -1025,8 +1033,6 @@ export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope 
       : rawAll
   let records = scopeAll.filter((r) => new Date(r.createdAt).getTime() >= since)
   if (cropId) records = records.filter((r) => r.cropId === cropId)
-  // 真实口径只认 live / expert_verified；示例病叶与演示种子不产生疫情信号
-  const demoCount = records.filter((r) => !isRealRecord(r)).length
   // 区域过滤：州市 → 同省（时段内）→ 同省（全量）→ 全局，回退池已按口径约束。
   // live 是「真实上报」统计，不能像演示口径那样用忽略时间窗的全量回退把历史记录拉来凑数，
   // 否则切换地区后会出现真实上报 > 0 的假象（真实口径下近 N 天没有就是没有）。
@@ -1095,6 +1101,8 @@ export const getStats = ({ days = 30, cropId, region, excludeDemo = true, scope 
     otherDemo: records.filter((r) => !isRealRecord(r) && !isSimulation(r) && !isDemoLayer(r)).length,
     kpiTotal: records.length
   }
+  // 演示排除数同样取自最终记录集，避免与 total / breakdown 不同源
+  const demoCount = records.filter((r) => !isRealRecord(r)).length
 
   return {
     total: records.length,
@@ -1576,7 +1584,15 @@ export const resetDemoData = () => {
     try {
       const seed = JSON.parse(fs.readFileSync(seedPath, 'utf-8'))
       const db = load()
-      if (Array.isArray(seed.records)) db.records = seed.records
+      if (Array.isArray(seed.records)) {
+        // 重置模板直接替换业务库，不走 load() 的历史口径回填，必须在这里同源派生：
+        // 模板里早期跨省演示记录没有 source/isDemo，若原样写入会被回填成 live 冒充真实上报。
+        db.records = seed.records.map((r) => ({
+          ...r,
+          source: r.source === 'example' ? 'example' : 'demo',
+          isDemo: true
+        }))
+      }
       if (Array.isArray(seed.reviewRequests)) db.reviewRequests = seed.reviewRequests
       if (Array.isArray(seed.consults)) db.consults = seed.consults
       if (Array.isArray(seed.cropSubmissions)) db.cropSubmissions = seed.cropSubmissions

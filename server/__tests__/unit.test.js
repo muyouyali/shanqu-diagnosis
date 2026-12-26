@@ -639,6 +639,30 @@ describe('模拟演练口径与演示人物诚信', () => {
     assert.equal(isRealRecord({ source: 'expert_verified' }), true)
   })
 
+  test('演示重置模板与运行库不得出现「标 live 但缺 isDemo」的历史污染记录', async () => {
+    const fs = await import('node:fs')
+    const seed = JSON.parse(fs.readFileSync(new URL('../demo-seed.json', import.meta.url), 'utf8'))
+    const bad = (seed.records || []).filter((r) => r.source === 'live' && typeof r.isDemo !== 'boolean')
+    assert.equal(bad.length, 0, '重置模板里仍有会被回填成 live 的演示记录')
+    assert.ok((seed.records || []).every((r) => typeof r.isDemo === 'boolean' && r.source !== 'live'),
+      '重置模板记录必须显式标注演示来源')
+    const db = JSON.parse(fs.readFileSync(new URL('../../../.data/records.json', import.meta.url), 'utf8'))
+    assert.ok((db.records || []).every((r) => r.source !== 'live' || typeof r.isDemo === 'boolean'),
+      '运行库存在 source=live 但缺 isDemo 的异常记录')
+  })
+
+  test('真实上报口径在任何时间窗都不含历史演示记录，demoCount 与最终记录集同源', () => {
+    for (const days of [7, 30, 90, 365, 3650]) {
+      const live = getStats({ days, scope: 'live' })
+      assert.equal(live.breakdown.real, live.total, `${days} 天真实口径混入非真实记录`)
+      assert.equal(live.breakdown.simulation + live.breakdown.demoLayer + live.breakdown.otherDemo, 0,
+        `${days} 天真实口径出现演示/模拟分层`)
+      const all = getStats({ days, scope: 'all' })
+      assert.equal(all.demoCount, all.total - all.breakdown.real, `${days} 天 demoCount 与最终记录集不同源`)
+      assert.equal(all.breakdown.real, live.total, `${days} 天 all 与 live 的 real 不一致`)
+    }
+  })
+
   test('带地区筛选的 live 口径不得从区域回退池混入演示记录', () => {
     for (const region of ['文山市', '丽江市', '百色市', '不存在的地区']) {
       const s = getStats({ days: 30, scope: 'live', region })
