@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue'
-import echarts, { type ChartInstance } from '@/data/echarts'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -13,8 +12,23 @@ const alert = ref<AlertResponse | null>(null)
 const stats = ref<StatsResponse | null>(null)
 const loading = ref(true)
 const days = ref(14)
-const mapRef = ref<HTMLElement | null>(null)
-let chart: ChartInstance | null = null
+
+/**
+ * 州市诊断量分布改为纯 Vue 模板渲染，不再依赖 ECharts 实例初始化。
+ * 原实现靠 template ref + nextTick 手动 init，在懒加载路由下容器已就位但实例未挂载，
+ * 导致卡片长期空白；这里直接由 stats.regions 派生，数据与模板同源，必然随响应渲染。
+ */
+const regionTop = computed(() => (stats.value?.regions || []).slice(0, 10))
+const regionMax = computed(() => Math.max(...regionTop.value.map((r) => r.count), 1))
+/** 同色系明度梯度：只表达「诊断量多少」，与下方四级图例一一对应，不借用风险等级色 */
+const regionTone = (count: number): string => {
+  const ratio = count / regionMax.value
+  if (ratio > 0.75) return '#1c7a4d'
+  if (ratio > 0.5) return '#3f9e6d'
+  if (ratio > 0.25) return '#7cc4a0'
+  return '#c2e6d3'
+}
+const regionWidth = (count: number): string => `${(count / regionMax.value) * 100}%`
 
 const levelMeta: Record<string, { label: string; color: string; bg: string; grad: string }> = {
   red: { label: '红色预警', color: '#b91c1c', bg: '#fee2e2', grad: 'linear-gradient(135deg,#fee2e2,#fff5f5)' },
@@ -43,63 +57,6 @@ const publishAlert = async () => {
   }
 }
 
-const renderMap = () => {
-  // 无数据时先释放旧实例，避免切换口径/地区后留下一张过期的空图
-  if (chart) { chart.dispose(); chart = null }
-  if (!mapRef.value || !stats.value || !stats.value.regions.length) return
-  chart = echarts.init(mapRef.value)
-
-  const top = stats.value.regions.slice(0, 10)
-  const max = Math.max(...top.map((r) => r.count), 1)
-
-  chart.setOption({
-    grid: { left: 10, right: 60, top: 10, bottom: 10, containLabel: true },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'shadow' },
-      backgroundColor: 'rgba(22,32,27,0.92)',
-      borderWidth: 0,
-      textStyle: { color: '#fff', fontSize: 12 },
-      formatter: (p: any) => `${p[0].name}<br/>诊断量：${p[0].value} 次`
-    },
-    xAxis: { type: 'value', show: false, max: max * 1.15 },
-    yAxis: {
-      type: 'category',
-      data: top.map((r) => r.name).reverse(),
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { color: '#3d4a43', fontSize: 12 }
-    },
-    series: [
-      {
-        type: 'bar',
-        data: top.map((r) => r.count).reverse(),
-        barWidth: 14,
-        itemStyle: {
-          borderRadius: [0, 8, 8, 0],
-          // 同色系明度梯度：只表达"诊断量多少"，不借用红/橙等风险等级色，避免语义冲突
-          color: (params: any) => {
-            const ratio = params.value / max
-            if (ratio > 0.75) return '#1c7a4d'
-            if (ratio > 0.5) return '#3f9e6d'
-            if (ratio > 0.25) return '#7cc4a0'
-            return '#c2e6d3'
-          }
-        },
-        label: {
-          show: true,
-          position: 'right',
-          color: '#6b7873',
-          fontSize: 11.5,
-          fontWeight: 600,
-          formatter: '{c} 次'
-        }
-      }
-    ]
-  })
-  chart.resize()
-}
-
 const load = async () => {
   loading.value = true
   try {
@@ -113,8 +70,6 @@ const load = async () => {
     ])
     alert.value = a
     stats.value = s
-    await nextTick()
-    renderMap()
   } catch (err) {
     store.showToast((err as Error).message, 'error')
   } finally {
@@ -122,20 +77,10 @@ const load = async () => {
   }
 }
 
-const handleResize = () => chart?.resize()
+onMounted(() => { load() })
 
-onMounted(() => {
-  load()
-  window.addEventListener('resize', handleResize)
-})
-
-// 切换地区后预警与热力图同步刷新（三级回退：州市→省→全局）
+// 切换地区后预警与两张分布图同步刷新（三级回退：州市→省→全局）
 watch(() => store.region, () => { load() })
-
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize)
-  chart?.dispose()
-})
 </script>
 
 <template>
@@ -206,12 +151,12 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 分布卡片口径横幅：与预警结论同为模拟演练，且与下方农情地图口径不同，避免误读 -->
+      <!-- 分布卡片口径横幅：与预警结论同为模拟演练；下方地图标题随所选地区变化，不写死组件名 -->
       <div class="scope-banner">
         <AppIcon name="info" :size="14" />
         <span>
           以下两张分布图与上方预警结论<strong>同为模拟演练口径</strong>（演示库内置业务模拟病例，非田间实时上报、不计入真实业务统计），当前样本
-          {{ stats?.total ?? 0 }} 条；下方「云南农情地图」为<strong>真实上报口径</strong>，两者口径不同、数值不可直接比对。
+          {{ stats?.total ?? 0 }} 条；下方地图为<strong>真实上报口径</strong>下的产区与行政区划注记，两者口径不同、数值不可直接比对。
         </span>
       </div>
 
@@ -225,7 +170,19 @@ onBeforeUnmount(() => {
             </h3>
             <span class="panel__sub">模拟演练样本 · 颜色只代表数量，不表示风险等级</span>
           </div>
-          <div v-if="stats?.regions.length" ref="mapRef" style="height: 300px; width: 100%"></div>
+          <div v-if="regionTop.length" class="rank-list region-list">
+            <div v-for="(r, i) in regionTop" :key="r.name" class="rank-item">
+              <span class="rank-item__no" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span>
+              <span class="rank-item__name">{{ r.name }}</span>
+              <div class="rank-item__bar">
+                <div
+                  class="rank-item__fill"
+                  :style="{ width: regionWidth(r.count), background: regionTone(r.count) }"
+                ></div>
+              </div>
+              <span class="rank-item__count">{{ r.count }}</span>
+            </div>
+          </div>
           <div v-else class="panel__empty">当前口径下暂无州市诊断量数据</div>
           <div class="legend">
             <span><i style="background:#c2e6d3"></i>较少</span>
@@ -606,6 +563,12 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 11px;
+}
+
+/* 州市分布与右侧病害排行同构，撑到与图表相近的视觉高度 */
+.region-list {
+  min-height: 300px;
+  justify-content: space-evenly;
 }
 
 .rank-item {
