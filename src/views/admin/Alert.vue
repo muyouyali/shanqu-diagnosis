@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick } from 'vue'
 import echarts, { type ChartInstance } from '@/data/echarts'
 import { useAppStore } from '@/stores/app'
 import AppIcon from '@/components/AppIcon.vue'
@@ -44,8 +44,9 @@ const publishAlert = async () => {
 }
 
 const renderMap = () => {
-  if (!mapRef.value || !stats.value) return
-  if (chart) chart.dispose()
+  // 无数据时先释放旧实例，避免切换口径/地区后留下一张过期的空图
+  if (chart) { chart.dispose(); chart = null }
+  if (!mapRef.value || !stats.value || !stats.value.regions.length) return
   chart = echarts.init(mapRef.value)
 
   const top = stats.value.regions.slice(0, 10)
@@ -103,13 +104,17 @@ const load = async () => {
   loading.value = true
   try {
     const region = store.region || undefined
+    // 本页预警结论、防控建议均基于模拟演练样本（mode=simulation），
+    // 两个分布卡片必须用同一口径，否则会拿到 live（真实上报 0 条）而整块空白。
+    // 口径显式写出，不做静默降级，也不把演示数据冒充真实上报。
     const [a, s] = await Promise.all([
       api.alerts(days.value, region),
-      api.stats({ days: days.value, region })
+      api.stats({ days: days.value, region, scope: 'simulation' })
     ])
     alert.value = a
     stats.value = s
-    setTimeout(renderMap, 60)
+    await nextTick()
+    renderMap()
   } catch (err) {
     store.showToast((err as Error).message, 'error')
   } finally {
@@ -201,6 +206,15 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <!-- 分布卡片口径横幅：与预警结论同为模拟演练，且与下方农情地图口径不同，避免误读 -->
+      <div class="scope-banner">
+        <AppIcon name="info" :size="14" />
+        <span>
+          以下两张分布图与上方预警结论<strong>同为模拟演练口径</strong>（演示库内置业务模拟病例，非田间实时上报、不计入真实业务统计），当前样本
+          {{ stats?.total ?? 0 }} 条；下方「云南农情地图」为<strong>真实上报口径</strong>，两者口径不同、数值不可直接比对。
+        </span>
+      </div>
+
       <div class="two-col">
         <!-- 区域分布 -->
         <div class="panel">
@@ -209,9 +223,10 @@ onBeforeUnmount(() => {
               <AppIcon name="map-pin" :size="16" />
               州市诊断量分布
             </h3>
-            <span class="panel__sub">与下方云南农情地图同源同口径，颜色只代表数量，不表示风险等级</span>
+            <span class="panel__sub">模拟演练样本 · 颜色只代表数量，不表示风险等级</span>
           </div>
-          <div ref="mapRef" style="height: 300px; width: 100%"></div>
+          <div v-if="stats?.regions.length" ref="mapRef" style="height: 300px; width: 100%"></div>
+          <div v-else class="panel__empty">当前口径下暂无州市诊断量数据</div>
           <div class="legend">
             <span><i style="background:#c2e6d3"></i>较少</span>
             <span><i style="background:#7cc4a0"></i>一般</span>
@@ -227,23 +242,24 @@ onBeforeUnmount(() => {
               <AppIcon name="trending-up" :size="16" />
               高发病害
             </h3>
-            <span class="panel__sub">Top 6</span>
+            <span class="panel__sub">模拟演练样本 · Top 6</span>
           </div>
-          <div class="rank-list">
-            <div v-for="(d, i) in stats?.topDiseases.slice(0, 6)" :key="d.name" class="rank-item">
+          <div v-if="stats?.topDiseases.length" class="rank-list">
+            <div v-for="(d, i) in stats.topDiseases.slice(0, 6)" :key="d.name" class="rank-item">
               <span class="rank-item__no" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span>
               <span class="rank-item__name">{{ d.name }}</span>
               <div class="rank-item__bar">
                 <div
                   class="rank-item__fill"
                   :style="{
-                    width: `${(d.count / (stats?.topDiseases[0]?.count || 1)) * 100}%`
+                    width: `${(d.count / (stats.topDiseases[0]?.count || 1)) * 100}%`
                   }"
                 ></div>
               </div>
               <span class="rank-item__count">{{ d.count }}</span>
             </div>
           </div>
+          <div v-else class="panel__empty">当前口径下暂无病害排行数据</div>
         </div>
       </div>
 
@@ -521,6 +537,37 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
   line-height: 1.7;
   color: var(--c-text-2);
+}
+
+/* 分布卡片口径横幅 */
+.scope-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 13px;
+  margin-bottom: 16px;
+  border-radius: var(--r-sm);
+  background: var(--c-accent-100);
+  border: 1px solid rgba(217, 119, 6, 0.2);
+  color: var(--c-accent-600);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.scope-banner :deep(.icon) {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.scope-banner strong {
+  font-weight: 700;
+}
+
+/* 空数据兜底：撑住卡片高度，避免整块留白像没加载 */
+.panel__empty {
+  min-height: 300px;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  color: var(--c-text-4);
 }
 
 .two-col {

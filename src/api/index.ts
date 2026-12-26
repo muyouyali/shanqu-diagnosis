@@ -333,7 +333,7 @@ export const api = {
 
   clearRecords: () => http.delete<{ ok: boolean; removed: number }>('/records').then((r) => r.data),
 
-  stats: (params?: { days?: number; cropId?: string; region?: string; scope?: 'live' | 'all' }) =>
+  stats: (params?: { days?: number; cropId?: string; region?: string; scope?: 'live' | 'all' | 'simulation' }) =>
     http.get<StatsResponse>('/stats', { params }).then((r) => r.data),
 
   alerts: (days = 14, region?: string) =>

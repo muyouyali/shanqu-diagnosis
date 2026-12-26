@@ -439,8 +439,10 @@ export interface StatsResponse {
   escalatedRate: number
   avgConfidence: number
   cropNames: Record<string, string>
-  /** 当前统计口径：live=仅真实诊断，all=含示例/演示记录 */
-  scope?: 'live' | 'all'
+  /** 当前统计口径：live=仅真实上报，all=含示例/演示记录，simulation=模拟演练样本 */
+  scope?: 'live' | 'all' | 'simulation'
+  /** 该口径为模拟演练样本，前端必须显著标识，不得称「真实诊断」 */
+  simulated?: boolean
   /** 被排除的示例/演示记录数（用于口径徽标） */
   demoCount?: number
   /** 独立演示数据集条数（只读、不落库） */
